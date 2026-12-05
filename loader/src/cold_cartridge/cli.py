@@ -11,7 +11,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import bundle, serve
+from . import bundle, scan as gguf_scan, serve
 
 
 @contextlib.contextmanager
@@ -263,3 +263,25 @@ pack = _main(_pack_parser, _pack)
 verify = _main(_verify_parser, _verify)
 run = _main(_run_parser, _run)
 serve_main = _main(_serve_parser, _serve)
+scan_main = gguf_scan.main
+
+
+def main(argv=None):
+    """Unified `cold-cartridge <command>` entry point (`scan`, `keygen`, `pack`, `verify`, `run`, `serve`)."""
+    args = list(sys.argv[1:] if argv is None else argv)
+    commands = {
+        "scan": gguf_scan.main,
+        "keygen": keygen,
+        "pack": pack,
+        "verify": verify,
+        "run": run,
+        "serve": serve_main,
+    }
+    if not args or args[0] in ("-h", "--help"):
+        print("usage: cold-cartridge {scan,keygen,pack,verify,run,serve} [args...]")
+        return 0
+    cmd, rest = args[0], args[1:]
+    if cmd not in commands:
+        print(f"FAIL: unknown command {cmd!r}; expected one of {', '.join(commands)}", file=sys.stderr)
+        return 1
+    return commands[cmd](rest)
