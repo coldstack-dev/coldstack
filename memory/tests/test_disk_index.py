@@ -2,7 +2,6 @@
 
 import os
 import random
-import shutil
 import sqlite3
 import stat
 from collections import defaultdict

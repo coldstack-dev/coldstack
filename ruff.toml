@@ -1,0 +1,12 @@
+target-version = "py311"
+extend-exclude = ["memory/tests/fixtures"]
+
+[lint]
+select = ["F"]
+
+[lint.per-file-ignores]
+# serve and bundle are imported on first use so cold-scan runs without cryptography.
+"loader/src/cold_cartridge/cli.py" = ["F821"]
+# Unused `array` import on line 16. release-check.json approvals are keyed to line numbers below it, so
+# removing it needs the approvals regenerated first. Delete this entry together with the import.
+"memory/coldmemory/verifier.py" = ["F401"]

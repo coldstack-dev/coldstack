@@ -12,12 +12,11 @@ PROJECT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT))
 
 from coldmemory import cartridge_spec as spec
-from coldmemory import scope_keys
-from coldmemory.hybrid import DenseIndex, VectorCache, maybe_load_encoder
+from coldmemory.hybrid import VectorCache, maybe_load_encoder
 from coldmemory.ingest import Source
 from coldmemory.mcp_server import Server
 from coldmemory.multihop_retriever import DiskEngine
-from coldmemory.verifier import NO_MATCH, Engine, _stem, parse_temporal_hint, terms
+from coldmemory.verifier import NO_MATCH, _stem, parse_temporal_hint
 
 
 def _make_vault(tmp_path, files, name="vault"):

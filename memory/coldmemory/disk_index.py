@@ -36,7 +36,6 @@ import time
 import zlib
 
 from .ingest import (
-    PARALLEL_READS,
     PARSER,
     STALE,
     Note,
@@ -45,9 +44,6 @@ from .ingest import (
     StaleNoteRead,
     _NOTION_ID,
     _candidates,
-    _named,
-    _signature,
-    _state,
     check_rel,
     frontmatter,
     parse_note,

@@ -19,7 +19,9 @@ Out of scope, and closed without review:
 3. Run the tests for what you changed:
 
    ```bash
-   pip install ./loader pytest && python -m pytest -q loader/tests
+   pip install ./loader pytest ruff==0.17.6
+   ruff check .
+   python -m pytest -q loader/tests
    (cd memory && python -m pytest -q tests)
    python -m pytest -q connectors/tests
    ```

@@ -15,7 +15,6 @@ from pathlib import Path
 import pytest
 
 from cold_cartridge import bundle, serve
-from conftest import lora, write_gguf
 
 
 class FakeLlama:
