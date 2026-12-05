@@ -2,6 +2,7 @@
 
 import argparse
 import contextlib
+import importlib
 import ipaddress
 import json
 import shutil
@@ -11,7 +12,22 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import bundle, serve
+from . import scan as gguf_scan
+
+
+def _ensure_runtime():
+    g = globals()
+    if "bundle" not in g:
+        g["bundle"] = importlib.import_module(".bundle", __package__)
+    if "serve" not in g:
+        g["serve"] = importlib.import_module(".serve", __package__)
+
+
+def __getattr__(name):
+    if name in ("bundle", "serve"):
+        _ensure_runtime()
+        return globals()[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 @contextlib.contextmanager
@@ -30,6 +46,7 @@ def _workdir(prefix, *, reraise=False):
 
 def _main(build, run):
     def main(argv=None):
+        _ensure_runtime()
         argv = list(sys.argv[1:] if argv is None else argv)
         cut = argv.index("--") if "--" in argv else len(argv)
         argv, extra = argv[:cut], argv[cut + 1:]
@@ -263,3 +280,24 @@ pack = _main(_pack_parser, _pack)
 verify = _main(_verify_parser, _verify)
 run = _main(_run_parser, _run)
 serve_main = _main(_serve_parser, _serve)
+
+
+def main(argv=None):
+    """Unified `cold-cartridge <command>` entry point (`scan`, `keygen`, `pack`, `verify`, `run`, `serve`)."""
+    args = list(sys.argv[1:] if argv is None else argv)
+    commands = {
+        "scan": gguf_scan.main,
+        "keygen": keygen,
+        "pack": pack,
+        "verify": verify,
+        "run": run,
+        "serve": serve_main,
+    }
+    if not args or args[0] in ("-h", "--help"):
+        print("usage: cold-cartridge {scan,keygen,pack,verify,run,serve} [args...]")
+        return 0
+    cmd, rest = args[0], args[1:]
+    if cmd not in commands:
+        print(f"FAIL: unknown command {cmd!r}; expected one of {', '.join(commands)}", file=sys.stderr)
+        return 1
+    return commands[cmd](rest)
