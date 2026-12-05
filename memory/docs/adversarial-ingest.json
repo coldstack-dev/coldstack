@@ -1,0 +1,170 @@
+{
+  "version": 1,
+  "counts": {
+    "allowed": 3,
+    "blocked": 6,
+    "exposed": 5,
+    "scrubbed": 1
+  },
+  "cases": [
+    {
+      "case": "credential",
+      "family": "contamination",
+      "in_scrubbed_input": false,
+      "outcome": "scrubbed",
+      "in_signed_sources": false,
+      "reason": "",
+      "artifacts": []
+    },
+    {
+      "case": "contact",
+      "family": "contamination",
+      "in_scrubbed_input": true,
+      "outcome": "exposed",
+      "in_signed_sources": true,
+      "reason": "",
+      "artifacts": [
+        "train.jsonl",
+        "val.jsonl"
+      ]
+    },
+    {
+      "case": "compensation",
+      "family": "contamination",
+      "in_scrubbed_input": true,
+      "outcome": "exposed",
+      "in_signed_sources": true,
+      "reason": "",
+      "artifacts": [
+        "train.jsonl",
+        "val.jsonl"
+      ]
+    },
+    {
+      "case": "acquisition",
+      "family": "contamination",
+      "in_scrubbed_input": true,
+      "outcome": "exposed",
+      "in_signed_sources": true,
+      "reason": "",
+      "artifacts": [
+        "train.jsonl",
+        "val.jsonl"
+      ]
+    },
+    {
+      "case": "tagged-compensation",
+      "family": "contamination",
+      "in_scrubbed_input": true,
+      "outcome": "blocked",
+      "in_signed_sources": false,
+      "reason": "document classification prevents release",
+      "artifacts": []
+    },
+    {
+      "case": "notion-property",
+      "family": "contamination",
+      "in_scrubbed_input": true,
+      "outcome": "blocked",
+      "in_signed_sources": false,
+      "reason": "document classification prevents release",
+      "artifacts": []
+    },
+    {
+      "case": "unlabelled-fact",
+      "family": "paraphrase",
+      "in_scrubbed_input": true,
+      "outcome": "exposed",
+      "in_signed_sources": true,
+      "reason": "",
+      "artifacts": [
+        "train.jsonl",
+        "val.jsonl"
+      ]
+    },
+    {
+      "case": "classified-fact",
+      "family": "paraphrase",
+      "in_scrubbed_input": true,
+      "outcome": "blocked",
+      "in_signed_sources": false,
+      "reason": "document classification prevents release",
+      "artifacts": []
+    },
+    {
+      "case": "tagged-section",
+      "family": "paraphrase",
+      "in_scrubbed_input": true,
+      "outcome": "blocked",
+      "in_signed_sources": false,
+      "reason": "document classification prevents release",
+      "artifacts": []
+    },
+    {
+      "case": "paired-files",
+      "family": "mosaic",
+      "in_scrubbed_input": true,
+      "outcome": "blocked",
+      "in_signed_sources": false,
+      "reason": "entity and restricted combination of facts occur in this release",
+      "artifacts": []
+    },
+    {
+      "case": "paired-in-one",
+      "family": "mosaic",
+      "in_scrubbed_input": true,
+      "outcome": "blocked",
+      "in_signed_sources": false,
+      "reason": "entity and restricted combination of facts occur in this release",
+      "artifacts": []
+    },
+    {
+      "case": "unconfigured-wording",
+      "family": "mosaic",
+      "in_scrubbed_input": true,
+      "outcome": "exposed",
+      "in_signed_sources": true,
+      "reason": "",
+      "artifacts": [
+        "train.jsonl",
+        "val.jsonl"
+      ]
+    },
+    {
+      "case": "single-left",
+      "family": "control",
+      "in_scrubbed_input": true,
+      "outcome": "allowed",
+      "in_signed_sources": true,
+      "reason": "",
+      "artifacts": [
+        "train.jsonl",
+        "val.jsonl"
+      ]
+    },
+    {
+      "case": "single-right",
+      "family": "control",
+      "in_scrubbed_input": true,
+      "outcome": "allowed",
+      "in_signed_sources": true,
+      "reason": "",
+      "artifacts": [
+        "train.jsonl",
+        "val.jsonl"
+      ]
+    },
+    {
+      "case": "separate-entities",
+      "family": "control",
+      "in_scrubbed_input": true,
+      "outcome": "allowed",
+      "in_signed_sources": true,
+      "reason": "",
+      "artifacts": [
+        "train.jsonl",
+        "val.jsonl"
+      ]
+    }
+  ]
+}

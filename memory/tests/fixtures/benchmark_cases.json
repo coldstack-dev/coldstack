@@ -1,0 +1,236 @@
+[
+ {
+  "kind": "fact",
+  "query": "Which solver does the route planner use, and how long may it run?",
+  "key": "engineering-vault/Decisions/Route Solver Choice.md",
+  "evidence": "large-neighbourhood search solver with a nine-second time limit"
+ },
+ {
+  "kind": "fact",
+  "query": "How long do we cache travel times at night?",
+  "key": "engineering-vault/Decisions/Travel Time Cache.md",
+  "evidence": "two hours at night"
+ },
+ {
+  "kind": "fact",
+  "query": "What happens when two drivers update the same stop offline?",
+  "key": "engineering-vault/Decisions/Offline Sync.md",
+  "evidence": "the earliest scan wins"
+ },
+ {
+  "kind": "fact",
+  "query": "Why did we reject the paid barcode scanning kit?",
+  "key": "engineering-vault/Decisions/Barcode Scanning.md",
+  "evidence": "it uploaded images to its vendor"
+ },
+ {
+  "kind": "fact",
+  "query": "How do we round clinic invoices?",
+  "key": "engineering-vault/Decisions/Invoice Rounding.md",
+  "evidence": "half-even rounding"
+ },
+ {
+  "kind": "fact",
+  "query": "On which days do we retry failed payments?",
+  "key": "engineering-vault/Decisions/Payment Retries.md",
+  "evidence": "days three, seven and fourteen"
+ },
+ {
+  "kind": "fact",
+  "query": "How long does a driver login session last?",
+  "key": "engineering-vault/Decisions/Login Sessions.md",
+  "evidence": "twelve hours"
+ },
+ {
+  "kind": "fact",
+  "query": "Who leads the team that owns Harbor?",
+  "key": "engineering-vault/Teams/Data Team.md",
+  "evidence": "Ines Kaldor leads it"
+ },
+ {
+  "kind": "fact",
+  "query": "Which consumer must never be paused during a Harbor backlog?",
+  "key": "engineering-vault/Runbooks/Harbor Backlog.md",
+  "evidence": "Never pause the temperature consumer"
+ },
+ {
+  "kind": "fact",
+  "query": "How do we undo a bad Beacon release?",
+  "key": "engineering-vault/Runbooks/Beacon Rollback.md",
+  "evidence": "turn off the new feature flag first"
+ },
+ {
+  "kind": "fact",
+  "query": "What can I do if an invoice was already sent with a mistake?",
+  "key": "engineering-vault/Runbooks/Invoice Rerun.md",
+  "evidence": "issue a credit note"
+ },
+ {
+  "kind": "fact",
+  "query": "When does the release train leave?",
+  "key": "engineering-vault/Areas/Release Train.md",
+  "evidence": "every Tuesday at eleven"
+ },
+ {
+  "kind": "fact",
+  "query": "What temperature must vaccines stay at?",
+  "key": "engineering-vault/Areas/Cold Chain Rules.md",
+  "evidence": "between two and eight degrees"
+ },
+ {
+  "kind": "fact",
+  "query": "What is a dead leg?",
+  "key": "engineering-vault/Areas/Glossary.md",
+  "evidence": "a drive with no parcels on board"
+ },
+ {
+  "kind": "fact",
+  "query": "Why were deliveries late during the March cache outage?",
+  "key": "engineering-vault/Meetings/2025-03-18 Cache Review.md",
+  "evidence": "straight-line distances"
+ },
+ {
+  "kind": "fact",
+  "query": "Why did we accept shorter battery life on the thermometers?",
+  "key": "engineering-vault/Meetings/2025-07-02 Sensor Trial.md",
+  "evidence": "found much sooner"
+ },
+ {
+  "kind": "fact",
+  "query": "How many days a year can staff work from another EU country?",
+  "key": "company-wiki/Company Wiki 0f1e2d3c4b5a69788796a5b4c3d2e1f0/Remote Work 2b3c4d5e6f708192a3b4c5d6e7f8091a.md",
+  "evidence": "sixty days a year"
+ },
+ {
+  "kind": "fact",
+  "query": "What is the daily meal allowance when travelling?",
+  "key": "company-wiki/Company Wiki 0f1e2d3c4b5a69788796a5b4c3d2e1f0/Travel Policy 1a2b3c4d5e6f708192a3b4c5d6e7f809.md",
+  "evidence": "forty-five euros a day"
+ },
+ {
+  "kind": "fact",
+  "query": "Which file handles clinic opening hours in the planner code?",
+  "key": "atlas-service/docs/architecture.md",
+  "evidence": "planner/windows.py"
+ },
+ {
+  "kind": "fact",
+  "query": "What is the default fallback speed in Atlas?",
+  "key": "atlas-service/docs/configuration.md",
+  "evidence": "| 38 |"
+ },
+ {
+  "kind": "fact",
+  "query": "What kind of identifiers do routes have?",
+  "key": "atlas-service/docs/adr/0003-route-ids.md",
+  "evidence": "ULIDs created by the planner"
+ },
+ {
+  "kind": "fact",
+  "query": "When does a replay test fail a change?",
+  "key": "atlas-service/docs/testing.md",
+  "evidence": "more than one percent"
+ },
+ {
+  "kind": "fact",
+  "query": "Which database stores the action log in the driver app?",
+  "key": "beacon-app/docs/adr/0001-local-database.md",
+  "evidence": "SQLite"
+ },
+ {
+  "kind": "fact",
+  "query": "What should the driver do when no thermometer is found over Bluetooth?",
+  "key": "beacon-app/docs/bluetooth.md",
+  "evidence": "types the reading"
+ },
+ {
+  "kind": "fact",
+  "query": "Who do I call first when a cold box alarm sounds?",
+  "key": "operations-vault/Escalation Contacts.md",
+  "evidence": "duty pharmacist before the clinic"
+ },
+ {
+  "kind": "stale-old-side",
+  "query": "Do we run RabbitMQ for the Harbor event queue?",
+  "key": "engineering-vault/Decisions/Event Queue v2.md",
+  "evidence": "NATS JetStream",
+  "old": "engineering-vault/Decisions/Event Queue v1.md",
+  "old_text": "on RabbitMQ with mirrored queues"
+ },
+ {
+  "kind": "stale-old-side",
+  "query": "Is Beacon built in React Native?",
+  "key": "engineering-vault/Decisions/Mobile Framework 2025.md",
+  "evidence": "Kotlin and Swift",
+  "old": "engineering-vault/Decisions/Mobile Framework 2024.md",
+  "old_text": "Build Beacon in React Native"
+ },
+ {
+  "kind": "stale-old-side",
+  "query": "Where does the planner store finished plans?",
+  "key": "atlas-service/docs/adr/0004-storage.md",
+  "evidence": "in PostgreSQL",
+  "old": "atlas-service/docs/adr/0001-storage.md",
+  "old_text": "in MongoDB"
+ },
+ {
+  "kind": "stale-old-side",
+  "query": "How often are laptops replaced?",
+  "key": "company-wiki/Company Wiki 0f1e2d3c4b5a69788796a5b4c3d2e1f0/Device Policy 4d5e6f708192a3b4c5d6e7f8091a2b3c.md",
+  "evidence": "every three years",
+  "old": "company-wiki/Company Wiki 0f1e2d3c4b5a69788796a5b4c3d2e1f0/Laptop Policy 3c4d5e6f708192a3b4c5d6e7f8091a2b.md",
+  "old_text": "every four years"
+ },
+ {
+  "kind": "stale-new-side",
+  "query": "How long do we keep Harbor events?",
+  "key": "engineering-vault/Decisions/Event Retention.md",
+  "evidence": "seven years",
+  "old": "engineering-vault/Decisions/Event Retention Draft.md",
+  "old_text": "for thirty days"
+ },
+ {
+  "kind": "stale-new-side",
+  "query": "Do we clean cold boxes with chlorine wipes?",
+  "key": "operations-vault/Box Cleaning.md",
+  "evidence": "hydrogen peroxide wipes",
+  "old": "operations-vault/Box Cleaning 2024.md",
+  "old_text": "once a week with chlorine wipes"
+ },
+ {
+  "kind": "stale-unmarked",
+  "query": "Which region does production run in?",
+  "key": "engineering-vault/Decisions/Region Expansion.md",
+  "evidence": "Dublin region",
+  "old": "engineering-vault/Decisions/Primary Region.md",
+  "old_text": "Frankfurt region"
+ },
+ {
+  "kind": "stale-unmarked",
+  "query": "How long is an on-call shift?",
+  "key": "engineering-vault/Decisions/On-call Trial.md",
+  "evidence": "three days each",
+  "old": "engineering-vault/Decisions/On-call Rota.md",
+  "old_text": "one week at a time"
+ },
+ {
+  "kind": "no-answer",
+  "query": "What is our parental leave policy?"
+ },
+ {
+  "kind": "no-answer",
+  "query": "Which Kubernetes version do we run?"
+ },
+ {
+  "kind": "no-answer",
+  "query": "How much does the Leipzig office rent cost?"
+ },
+ {
+  "kind": "no-answer",
+  "query": "What did the board decide about the Series B?"
+ },
+ {
+  "kind": "no-answer",
+  "query": "Which law firm reviews our contracts?"
+ }
+]

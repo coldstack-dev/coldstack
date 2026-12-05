@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=70.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "coldmemory"
+dynamic = ["version"]
+description = "Private memory bundles, checked against live disk, served over local MCP."
+readme = "README.md"
+license = {text = "Apache-2.0"}
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+hybrid = ["numpy", "onnxruntime", "tokenizers"]
+
+[project.scripts]
+coldmemory = "coldmemory.__main__:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "coldmemory.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["coldmemory"]
+
+[tool.setuptools.data-files]
+"share/coldmemory/skills/coldmemory" = ["skills/coldmemory/SKILL.md"]
+"share/coldmemory/integrations/hermes/coldmemory" = [
+    "integrations/hermes/coldmemory/__init__.py",
+    "integrations/hermes/coldmemory/plugin.yaml",
+]

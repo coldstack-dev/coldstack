@@ -1,0 +1,653 @@
+import json
+import os
+import signal
+import socket
+from ipaddress import IPv4Address
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+from cold_cartridge import bundle, serve
+from conftest import lora, write_gguf
+
+
+class FakeLlama:
+    """Stands in for llama-server: records request bodies, lists adapters, streams on request."""
+
+    def __init__(self, adapters, delay=0.0):
+        self.adapters, self.bodies, self.delay = adapters, [], delay
+        owner = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def _send(self, status, payload, kind="application/json"):
+                data = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self):
+                if self.path == "/health":
+                    return self._send(200, {"status": "ok"})
+                self._send(200, [{"id": i, "path": p, "scale": 0.0} for i, p in enumerate(owner.adapters)])
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                owner.bodies.append((self.path, body))
+                time.sleep(owner.delay)
+                if body.get("max_tokens") == -1:
+                    return self._send(400, {"error": {"message": "bad max_tokens"}})
+                if body.get("stream"):
+                    events = b"".join(b'data: {"n": %d}\n\n' % i for i in range(3)) + b"data: [DONE]\n\n"
+                    return self._send(200, events, "text/event-stream")
+                active = [a["id"] for a in body["lora"] if a["scale"] == 1.0]
+                self._send(200, {"choices": [{"message": {"content": f"adapter {active}"}}]})
+
+        self.server = ThreadingHTTPServer(("localhost", 0), Handler)
+        self.url = f"http://localhost:{self.server.server_address[1]}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+@pytest.fixture
+def two(env):
+    return [bundle.verify(env.make(cid), env.trust, env.base) for cid in ("alpha", "beta")]
+
+
+@pytest.fixture
+def stack(two):
+    backend = FakeLlama([str(v.adapter) for v in two])
+    proxy = serve.make_proxy(backend.url, two)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    url = f"http://localhost:{proxy.server_address[1]}"
+    yield url, backend
+    proxy.shutdown()
+    proxy.server_close()
+    backend.close()
+
+
+def post(url, body):
+    request = urllib.request.Request(url, data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=10) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read()
+
+
+def test_models_lists_each_cartridge(stack):
+    url, _ = stack
+    with urllib.request.urlopen(url + "/v1/models") as r:
+        data = json.load(r)["data"]
+    assert [(m["id"], m["owned_by"]) for m in data] == [("cold/alpha", "tester"), ("cold/beta", "tester")]
+
+
+@pytest.mark.parametrize("model, scales", [("cold/alpha", [1.0, 0.0]), ("cold/beta", [0.0, 1.0])])
+def test_requests_route_to_their_own_adapter(stack, model, scales):
+    url, backend = stack
+    status, body = post(url + "/v1/chat/completions",
+                        {"model": model, "messages": [{"role": "user", "content": "hi"}]})
+    assert status == 200
+    path, sent = backend.bodies[-1]
+    assert path == "/v1/chat/completions"
+    assert sent["lora"] == [{"id": 0, "scale": scales[0]}, {"id": 1, "scale": scales[1]}]
+    assert sent["messages"] == [{"role": "user", "content": "hi"}]
+    assert json.loads(body)["choices"][0]["message"]["content"] == f"adapter [{scales.index(1.0)}]"
+
+
+def test_interleaved_requests_keep_their_routes(stack):
+    url, backend = stack
+    for model in ("cold/beta", "cold/alpha", "cold/beta"):
+        post(url + "/v1/completions", {"model": model, "prompt": "x"})
+    assert [[a["scale"] for a in b["lora"]] for _, b in backend.bodies] == [[0.0, 1.0], [1.0, 0.0], [0.0, 1.0]]
+
+
+def test_unknown_model_is_404_and_never_reaches_backend(stack):
+    url, backend = stack
+    status, body = post(url + "/v1/chat/completions", {"model": "gpt-4", "messages": []})
+    assert status == 404
+    assert json.loads(body)["error"]["type"] == "model_not_found"
+    assert backend.bodies == []
+
+
+def test_streaming_is_passed_through(stack):
+    url, _ = stack
+    status, body = post(url + "/v1/chat/completions", {"model": "cold/alpha", "stream": True, "messages": []})
+    assert status == 200
+    assert body.count(b"data: ") == 4 and body.endswith(b"data: [DONE]\n\n")
+
+
+def test_backend_errors_are_relayed(stack):
+    url, _ = stack
+    status, body = post(url + "/v1/completions", {"model": "cold/alpha", "prompt": "x", "max_tokens": -1})
+    assert status == 400
+    assert json.loads(body)["error"]["message"] == "bad max_tokens"
+
+
+def test_bad_json_and_other_paths(stack):
+    url, _ = stack
+    request = urllib.request.Request(url + "/v1/chat/completions", data=b"{nope", method="POST")
+    with pytest.raises(urllib.error.HTTPError) as exc:
+        urllib.request.urlopen(request)
+    assert exc.value.code == 400
+    status, _ = post(url + "/v1/embeddings", {"model": "cold/alpha"})
+    assert status == 404
+
+
+def test_check_backend_accepts_matching_adapters(two):
+    backend = FakeLlama([str(v.adapter) for v in two])
+    try:
+        serve.check_backend(backend.url, two)
+    finally:
+        backend.close()
+
+
+@pytest.mark.parametrize("order", ["swapped", "missing", "foreign"])
+def test_check_backend_rejects_other_adapters(two, env, order):
+    paths = [str(v.adapter) for v in two]
+    paths = {"swapped": list(reversed(paths)), "missing": paths[:1], "foreign": [paths[0], str(env.adapter)]}[order]
+    backend = FakeLlama(paths)
+    try:
+        with pytest.raises(serve.ServeError, match="differ from the verified cartridges"):
+            serve.check_backend(backend.url, two)
+    finally:
+        backend.close()
+
+
+def test_duplicate_cartridge_ids_are_refused(env, two):
+    copy = bundle.verify(env.make("alpha", out=env.tmp / "again" / "alpha.cold"), env.trust)
+    with pytest.raises(serve.ServeError, match="share the id 'alpha'"):
+        serve.routes([two[0], copy])
+
+
+def test_server_command_loads_every_adapter_unapplied(two, env):
+    cmd = serve.server_command("llama-server", env.base, two, "localhost", 9000, ["-c", "4096"])
+    assert cmd == ["llama-server", "-m", str(env.base), "--host", "localhost", "--port", "9000",
+                   "--lora", str(two[0].adapter), "--lora", str(two[1].adapter),
+                   "--lora-init-without-apply", "-c", "4096"]
+
+
+FAKE_SERVER = r'''
+import json, os, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+if os.environ.get("COLD_TEST_PIDFILE"):
+    open(os.environ["COLD_TEST_PIDFILE"], "w").write(str(os.getpid()))
+if any(k.startswith("LLAMA_ARG_") for k in os.environ):
+    raise SystemExit(4)
+args = sys.argv[1:]
+port = int(args[args.index("--port") + 1])
+adapters = [args[i + 1] for i, a in enumerate(args) if a == "--lora"]
+assert "--lora-init-without-apply" in args
+scales = [1.0] * len(adapters)
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def _send(self, body):
+        data = json.dumps(body).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(data))); self.end_headers()
+        self.wfile.write(data)
+    def do_GET(self):
+        self._send({"status": "ok"} if self.path == "/health" else [
+            {"id": i, "path": p, "scale": scales[i]} for i, p in enumerate(adapters)])
+    def do_POST(self):
+        for item in json.loads(self.rfile.read(int(self.headers["Content-Length"]))):
+            scales[item["id"]] = item["scale"]
+        self._send({"success": True})
+HTTPServer(("localhost", port), H).serve_forever()
+'''
+
+
+@pytest.mark.skipif(os.name == "nt", reason="uses a shebang script as the fake llama-server")
+def test_launch_starts_server_and_checks_its_adapters(two, env):
+    exe = env.tmp / "fake-llama-server"
+    exe.write_text(f"#!{sys.executable}\n{FAKE_SERVER}")
+    exe.chmod(0o755)
+    process, url = serve.launch(str(exe), env.base, two)
+    try:
+        serve.check_backend(url, two)
+        with urllib.request.urlopen(url + "/lora-adapters") as r:
+            assert [a["scale"] for a in json.load(r)] == [0.0, 0.0]
+    finally:
+        process.terminate()
+        process.wait(timeout=10)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="uses a shebang script as the fake llama-server")
+def test_launch_reports_a_server_that_exits(two, env):
+    exe = env.tmp / "broken-llama-server"
+    exe.write_text(f"#!{sys.executable}\nraise SystemExit(3)\n")
+    exe.chmod(0o755)
+    with pytest.raises(serve.ServeError, match="exited with code 3"):
+        serve.launch(str(exe), env.base, two)
+
+
+def fake_exe(env, name, body):
+    exe = env.tmp / name
+    exe.write_text(f"#!{sys.executable}\n{body}")
+    exe.chmod(0o755)
+    return str(exe)
+
+
+HANG = r'''
+import os, signal, time
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+if os.environ.get("COLD_TEST_PIDFILE"):
+    open(os.environ["COLD_TEST_PIDFILE"], "w").write(str(os.getpid()))
+time.sleep(600)
+'''
+
+
+def gone(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
+
+
+@pytest.mark.parametrize("extra", [
+    ["-m", "other.gguf"], ["--lora=evil.gguf"], ["--host", str(IPv4Address(socket.INADDR_ANY))],
+    ["-hf", "someone/model"], ["--lora-scaled", "x:1"], ["--port", "1"],
+    ["--lora_scaled", "x:1"], ["--override_kv", "k=int:1"], ["--model_url", "https://example.org/m.gguf"],
+    ["--spec-draft-model", "draft.gguf"], ["--spec_draft_model", "draft.gguf"],
+    ["--models-dir", "models"], ["--models-preset", "preset.ini"], ["--fim-qwen-7b-default"],
+    ["--connect"], ["-p", "prompt"], ["-c"], ["-c", "4096", "stray.gguf"],
+])
+def test_forwarded_arguments_cannot_replace_verified_inputs(two, env, extra):
+    with pytest.raises(serve.ServeError, match="not an allowed|requires a value"):
+        serve.server_command("llama-server", env.base, two, "localhost", 9000, ["-c", "4096", *extra])
+
+
+def test_check_extra_normalizes_allowed_options_and_separates_cli_from_server():
+    assert serve.check_extra(["--ctx_size", "4096", "--jinja", "-ngl", "0", "--reasoning", "off"], mode="server") == [
+        "--ctx-size", "4096", "--jinja", "-ngl", "0", "--reasoning", "off"]
+    assert serve.check_extra(["-p", "Review", "-n", "64"], mode="cli") == ["-p", "Review", "-n", "64"]
+    with pytest.raises(serve.ServeError, match="not an allowed cli option"):
+        serve.check_extra(["-np", "2"], mode="cli")
+    with pytest.raises(serve.ServeError, match="not an allowed cli option"):
+        serve.check_extra(["--spec-draft-model", "draft.gguf"], mode="cli")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="uses a shebang script as the fake llama-server")
+def test_launch_hides_llama_arg_environment_from_the_server(two, env, monkeypatch):
+    monkeypatch.setenv("LLAMA_ARG_MODEL", str(env.tmp / "other.gguf"))
+    process, url = serve.launch(fake_exe(env, "fake-llama-server", FAKE_SERVER), env.base, two)
+    try:
+        serve.check_backend(url, two)
+    finally:
+        serve.stop(process)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+def test_stop_kills_and_reaps_a_child_that_ignores_sigterm(env):
+    process = subprocess.Popen([fake_exe(env, "hang", HANG)])
+    time.sleep(0.5)
+    assert serve.stop(process, grace=0.5) == -signal.SIGKILL
+    assert gone(process.pid)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+def test_launch_that_never_gets_healthy_reaps_an_unresponsive_child(two, env, monkeypatch):
+    monkeypatch.setattr(serve, "STARTUP_TIMEOUT", 1)
+    monkeypatch.setattr(serve, "STOP_GRACE", 0.5)
+    owned = []
+    with pytest.raises(serve.ServeError, match="did not become healthy"):
+        serve.launch(fake_exe(env, "hang", HANG), env.base, two, owner=owned.append)
+    assert owned[0].returncode == -signal.SIGKILL and gone(owned[0].pid)
+
+
+def cold_serve_cmd(env, *args):
+    return [sys.executable, "-c", "import sys; from cold_cartridge.cli import serve_main; sys.exit(serve_main())",
+            *map(str, args)]
+
+
+@pytest.fixture
+def child_env(env, monkeypatch):
+    pidfile = env.tmp / "child.pid"
+    monkeypatch.setenv("COLD_TEST_PIDFILE", str(pidfile))
+    monkeypatch.setenv("PYTHONPATH", str(Path(serve.__file__).parent.parent))
+    return pidfile
+
+
+@pytest.mark.skipif(os.name == "nt", reason="uses a shebang script as the fake llama-server")
+def test_failed_proxy_bind_stops_the_launched_server(env, child_env, capsys):
+    from cold_cartridge import cli
+    env.make("alpha")
+    busy = socket.socket()
+    busy.bind(("localhost", 0))
+    busy.listen()
+    try:
+        code = cli.serve_main([str(env.tmp / "bundles" / "alpha.cold"), "--base", str(env.base),
+                               "--trust", str(env.trust_file), "--port", str(busy.getsockname()[1]),
+                               "--llama-server", fake_exe(env, "fake-llama-server", FAKE_SERVER)])
+    finally:
+        busy.close()
+    pid = int(child_env.read_text())
+    alive = not gone(pid)
+    if alive:
+        os.kill(pid, signal.SIGKILL)
+    assert code == 1
+    err = capsys.readouterr().err
+    assert "starting llama-server" in err and "FAIL:" in err
+    assert not alive
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+def test_sigterm_during_backend_startup_stops_the_backend(env, child_env, monkeypatch):
+    env.make("alpha")
+    exe = fake_exe(env, "hang", HANG.replace("signal.SIG_IGN", "signal.SIG_DFL"))
+    cmd = cold_serve_cmd(env, env.tmp / "bundles" / "alpha.cold", "--base", env.base, "--trust", env.trust_file,
+                         "--llama-server", exe)
+    proxy = subprocess.Popen(cmd, stderr=subprocess.PIPE)
+    deadline = time.monotonic() + 20
+    while not child_env.exists() or not child_env.read_text():
+        assert time.monotonic() < deadline and proxy.poll() is None
+        time.sleep(0.05)
+    pid = int(child_env.read_text())
+    proxy.send_signal(signal.SIGTERM)
+    try:
+        proxy.wait(timeout=20)
+    finally:
+        if not gone(pid):
+            os.kill(pid, signal.SIGKILL)
+    assert gone(pid)
+
+
+def raw(url, head, body=b"", timeout=5):
+    host, port = url.split("//")[1].split(":")
+    with socket.create_connection((host, int(port)), timeout=timeout) as s:
+        s.sendall(head.encode() + b"\r\n" + body)
+        data = b""
+        while chunk := s.recv(65536):
+            data += chunk
+    return int(data.split(b" ", 2)[1]), data
+
+
+@pytest.mark.parametrize("headers, status", [
+    ("Content-Length: abc\r\n", 400),
+    ("Content-Length: 2\r\nContent-Length: 2\r\n", 400),
+    ("Transfer-Encoding: chunked\r\n", 411),
+    ("", 411),
+    (f"Content-Length: {serve.BODY_LIMIT + 1}\r\n", 413),
+])
+def test_ambiguous_or_oversized_framing_is_refused(stack, headers, status):
+    url, backend = stack
+    code, _ = raw(url, f"POST /v1/completions HTTP/1.1\r\nHost: x\r\n{headers}", b"{}")
+    assert code == status
+    assert backend.bodies == []
+
+
+@pytest.mark.parametrize("model", [["cold/alpha"], {"id": 1}, 7, None])
+def test_non_string_model_is_a_clean_400(stack, model):
+    url, backend = stack
+    status, body = post(url + "/v1/chat/completions", {"model": model, "messages": []})
+    assert status == 400 and "model must be a string" in json.loads(body)["error"]["message"]
+    assert backend.bodies == []
+
+
+def test_slow_body_times_out(two, monkeypatch):
+    monkeypatch.setattr(serve, "READ_TIMEOUT", 0.5)
+    proxy = serve.make_proxy("http://localhost:9", two)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    try:
+        started = time.monotonic()
+        code, _ = raw(f"http://localhost:{proxy.server_address[1]}",
+                      "POST /v1/completions HTTP/1.1\r\nContent-Length: 50\r\n", b'{"mo')
+        assert code == 408 and time.monotonic() - started < 4
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+
+
+def test_open_connections_are_bounded(two):
+    proxy = serve.make_proxy("http://localhost:9", two, limit=1)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    port = proxy.server_address[1]
+    holder = socket.create_connection(("localhost", port))
+    try:
+        holder.sendall(b"POST /v1/completions HTTP/1.1\r\n")
+        time.sleep(0.3)
+        code, body = raw(f"http://localhost:{port}", "GET /v1/models HTTP/1.1\r\n")
+        assert code == 503 and b"too many open requests" in body
+    finally:
+        holder.close()
+        proxy.shutdown()
+        proxy.server_close()
+
+
+def test_health_reports_backend_availability(two):
+    backend = FakeLlama([str(v.adapter) for v in two])
+    proxy = serve.make_proxy(backend.url, two)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    url = f"http://localhost:{proxy.server_address[1]}/health"
+    try:
+        with urllib.request.urlopen(url) as r:
+            assert r.status == 200
+        backend.close()
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            urllib.request.urlopen(url)
+        assert exc.value.code == 503
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+
+
+def test_empty_listen_host_is_refused(two):
+    with pytest.raises(serve.ServeError, match="must not be empty"):
+        serve.make_proxy("http://localhost:9", two, host="")
+
+
+def test_concurrent_requests_keep_their_own_adapter(two):
+    backend = FakeLlama([str(v.adapter) for v in two], delay=0.2)
+    proxy = serve.make_proxy(backend.url, two)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    url = f"http://localhost:{proxy.server_address[1]}/v1/chat/completions"
+    models = ["cold/alpha", "cold/beta"] * 6
+    answers = [None] * len(models)
+
+    def ask(i):
+        answers[i] = post(url, {"model": models[i], "messages": []})
+
+    threads = [threading.Thread(target=ask, args=(i,)) for i in range(len(models))]
+    started = time.monotonic()
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    try:
+        assert time.monotonic() - started < 0.2 * len(models) * 0.75
+        for model, (status, body) in zip(models, answers):
+            assert status == 200
+            want = [0] if model == "cold/alpha" else [1]
+            assert json.loads(body)["choices"][0]["message"]["content"] == f"adapter {want}"
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+        backend.close()
+
+
+def test_slow_headers_exceeding_wall_clock_budget_time_out(two, monkeypatch):
+    monkeypatch.setattr(serve, "READ_TIMEOUT", 0.4)
+    proxy = serve.make_proxy("http://localhost:9", two)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    try:
+        started = time.monotonic()
+        with socket.create_connection(("localhost", proxy.server_address[1]), timeout=5) as s:
+            s.sendall(b"POST /v1/completions HTTP/1.1\r\n")
+            for i in range(6):
+                time.sleep(0.12)
+                try:
+                    s.sendall(f"X-Pad-{i}: 1\r\n".encode())
+                except OSError:
+                    break
+            data = b""
+            while chunk := s.recv(65536):
+                data += chunk
+        assert int(data.split(b" ", 2)[1]) == 408
+        assert time.monotonic() - started < 3.0
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+
+
+def test_final_body_read_completing_after_deadline_is_rejected(two, monkeypatch):
+    monkeypatch.setattr(serve, "READ_TIMEOUT", 0.4)
+    backend = FakeLlama([str(v.adapter) for v in two])
+    proxy = serve.make_proxy(backend.url, two)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    payload = b'{"model":"cold/alpha"}'
+    try:
+        with socket.create_connection(("localhost", proxy.server_address[1]), timeout=5) as s:
+            head = f"POST /v1/completions HTTP/1.1\r\nContent-Length: {len(payload)}\r\n\r\n".encode()
+            s.sendall(head + payload[:10])
+            time.sleep(0.25)
+            s.sendall(payload[10:15])
+            time.sleep(0.25)
+            try:
+                s.sendall(payload[15:])
+            except OSError:
+                pass
+            data = b""
+            while chunk := s.recv(65536):
+                data += chunk
+        assert int(data.split(b" ", 2)[1]) == 408
+        assert backend.bodies == []
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+        backend.close()
+
+
+def test_huge_decimal_content_length_and_deep_json_return_client_errors(stack):
+    url, backend = stack
+    code, _ = raw(url, f"POST /v1/completions HTTP/1.1\r\nHost: x\r\nContent-Length: {'9' * 5000}\r\n", b"{}")
+    assert code == 413
+    deep = b"[" * 2500 + b"]" * 2500
+    code, _ = raw(url, f"POST /v1/completions HTTP/1.1\r\nHost: x\r\nContent-Length: {len(deep)}\r\n", deep)
+    assert code == 400
+    assert backend.bodies == []
+
+
+def test_short_read_body_buffers_by_byte_count(two):
+    import tracemalloc
+    proxy = serve.make_proxy("http://localhost:9", two)
+    try:
+        handler = proxy.RequestHandlerClass.__new__(proxy.RequestHandlerClass)
+        handler._deadline = time.monotonic() + 10
+
+        class ShortReader:
+            def read1(self, n):
+                return bytearray(b"ab").__bytes__() if hasattr(bytearray, "__bytes__") else bytes(bytearray(b"ab"))
+
+        handler.rfile = ShortReader()
+        tracemalloc.start()
+        try:
+            data = handler._read_body(20_000)
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        assert bytes(data) == b"ab" * 10_000
+        assert peak < 100_000
+    finally:
+        proxy.server_close()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+def test_sigterm_during_spawn_registration_still_stops_child(two, env, monkeypatch):
+    from cold_cartridge import cli
+    exe = fake_exe(env, "hang-spawn", HANG)
+    real_popen = subprocess.Popen
+    spawned = []
+
+    def popen_then_sigterm(*args, **kwargs):
+        proc = real_popen(*args, **kwargs)
+        spawned.append(proc)
+        os.kill(os.getpid(), signal.SIGTERM)
+        return proc
+
+    monkeypatch.setattr(serve.subprocess, "Popen", popen_then_sigterm)
+    monkeypatch.setattr(serve, "STOP_GRACE", 0.3)
+    prev = signal.signal(signal.SIGTERM, cli._interrupt)
+    owned = []
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            serve.launch(exe, env.base, two, owner=owned.append)
+    finally:
+        signal.signal(signal.SIGTERM, prev)
+        for proc in spawned:
+            if not gone(proc.pid):
+                os.kill(proc.pid, signal.SIGKILL)
+                proc.wait()
+    assert len(spawned) == 1
+    assert owned == spawned
+    assert gone(spawned[0].pid)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+def test_sigterm_during_stop_still_kills_and_reaps_child(env):
+    from cold_cartridge import cli
+    process = subprocess.Popen([fake_exe(env, "hang-stop", HANG)])
+    time.sleep(0.3)
+    prev = signal.signal(signal.SIGTERM, cli._interrupt)
+    timer = threading.Timer(0.15, lambda: os.kill(os.getpid(), signal.SIGTERM))
+    timer.start()
+    try:
+        rc = serve.stop(process, grace=0.4)
+    finally:
+        timer.cancel()
+        signal.signal(signal.SIGTERM, prev)
+        if not gone(process.pid):
+            os.kill(process.pid, signal.SIGKILL)
+            process.wait()
+    assert rc == -signal.SIGKILL
+    assert gone(process.pid)
+
+
+@pytest.mark.parametrize("prefix", [
+    b"",
+    b"POST /v1/comp",
+    b"POST /v1/completions HTTP/1.1\r\nX-Pad: 1\r\n",
+])
+def test_timeout_before_or_after_request_line_returns_408_cleanly(two, monkeypatch, prefix):
+    monkeypatch.setattr(serve, "READ_TIMEOUT", 0.3)
+    proxy = serve.make_proxy("http://localhost:9", two)
+    server_errors = []
+
+    def record_error(request, client_address):
+        server_errors.append(sys.exc_info()[1])
+
+    proxy.handle_error = record_error
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    try:
+        started = time.monotonic()
+        with socket.create_connection(("localhost", proxy.server_address[1]), timeout=5) as s:
+            if prefix:
+                s.sendall(prefix)
+            data = b""
+            while chunk := s.recv(65536):
+                data += chunk
+        elapsed = time.monotonic() - started
+        assert server_errors == []
+        assert elapsed < 3.0
+        head, _, body = data.partition(b"\r\n\r\n")
+        assert int(head.split(b" ", 2)[1]) == 408
+        assert json.loads(body) == {
+            "error": {"message": "request was not received in time", "type": "invalid_request_error"},
+        }
+    finally:
+        proxy.shutdown()
+        proxy.server_close()

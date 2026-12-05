@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cold-loader"
+version = "0.1.0"
+description = "Pack, sign, verify and run .cold v2 LoRA cartridges on llama.cpp"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+dependencies = ["cryptography>=42"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.scripts]
+cold-try = "cold_cartridge.try_cli:main"
+cold-keygen = "cold_cartridge.cli:keygen"
+cold-pack = "cold_cartridge.cli:pack"
+cold-verify = "cold_cartridge.cli:verify"
+cold-run = "cold_cartridge.cli:run"
+cold-serve = "cold_cartridge.cli:serve_main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.data-files]
+"share/cold-loader" = ["trusted-keys.txt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]

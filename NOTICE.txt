@@ -1,0 +1,2 @@
+ColdStack open core
+Copyright 2026 ColdStack contributors. Licensed under the Apache License, Version 2.0.

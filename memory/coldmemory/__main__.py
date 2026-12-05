@@ -1,0 +1,127 @@
+"""Build and manage ColdMemory bundles."""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+from . import cartridge_spec as spec
+from . import init_cmd
+from . import sessions as sessions_
+from .ingest import parse_source
+from .mcp_server import Server
+
+def compile_(args):
+    policy = json.loads(args.policy.read_text(encoding="utf-8")) if args.policy else None
+    bundle = spec.compile_bundle(args.store, args.id, [parse_source(s) for s in args.source], args.scope,
+                                 sign_key=args.sign_key, policy=policy)
+    counts = bundle.manifest["counts"]
+    print(f"{args.id} {bundle.revision}: {counts['notes']} notes, {counts['train']} train rows, "
+          f"{counts['val']} validation rows")
+    for reason, count in sorted(bundle.manifest["skipped"].items()):
+        print(f"skipped {count}: {reason}")
+    if counts["outdated_approved_notes"]:
+        print(f"left out {counts['outdated_approved_notes']} approved notes because their sources changed")
+    return bundle
+
+
+def ask(args):
+    print(Server(args.store, [args.scope], args.backend, args.url, trust_keys=args.trust_key,
+                 local_unsigned=args.local_unsigned).memory_ask(args.query, args.id or "auto"))
+
+
+def brief(args):
+    """Check a signed scope against COLD_ALLOWED_SCOPES (default public) before any store is opened.
+
+    A local unsigned store is the owner's own single scope, so it needs no allowlist."""
+    configured = os.environ.get("COLD_ALLOWED_SCOPES", "public")
+    if not args.local_unsigned and (args.scope not in configured.split(",")
+                                    or not re.fullmatch("[a-z0-9][a-z0-9-]*", args.scope)):
+        raise ValueError(f"scope denied: {args.scope!r} is not a valid scope listed in COLD_ALLOWED_SCOPES={configured!r}")
+    print(Server(args.store, [args.scope], trust_keys=args.trust_key,
+                 local_unsigned=args.local_unsigned).memory_brief())
+
+
+def status(args):
+    print(Server(args.store, [args.scope], trust_keys=args.trust_key, local_unsigned=args.local_unsigned).memory_status())
+
+
+def activate(args):
+    print(f"live: {spec.activate(args.store, args.id, args.revision).revision}")
+
+
+def queue(args):
+    for entry in spec.read_queue(args.store, args.id):
+        print(f"{entry['id']} {'approved' if entry['approved'] else 'waiting'}: {entry['title']}: {entry['decision']}")
+        print("  sources: " + ", ".join(s["key"] for s in entry["sources"]))
+
+
+def approve(args):
+    print(f"approved: {spec.approve(args.store, args.id, args.entry)['title']}")
+
+
+def sessions(args):
+    print(json.dumps(sessions_.ingest(args.root or None, args.out)))
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="coldmemory", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    def command(name, run, text, ident=True):
+        sub = commands.add_parser(name, help=text)
+        sub.set_defaults(run=run)
+        sub.add_argument("--store", required=True)
+        if ident is not None:
+            sub.add_argument("--id", required=ident)
+        return sub
+
+    sub = command("compile", compile_, "build a bundle from notes and repos (CPU)")
+    sub.add_argument("--source", action="append", required=True, help="obsidian:/path, notion:/path or repo:/path")
+    sub.add_argument("--scope", default="private")
+    sub.add_argument("--sign-key", type=Path)
+    sub.add_argument("--policy", type=Path, help="release policy JSON for non-private scopes")
+    sub = command("activate", activate, "make a revision live; with no --revision, go back one")
+    sub.add_argument("--revision")
+    command("queue", queue, "list notes that agents recorded")
+    command("approve", approve, "approve one recorded note").add_argument("entry")
+    sub = command("status", status, "show what changed since compile", ident=None)
+    sub.add_argument("--scope", default="private")
+    sub = command("ask", ask, "ask one question", ident=False)
+    sub.add_argument("--scope", default="private")
+    sub.add_argument("--backend", choices=("disk", "mock", "llama-server"), default="disk")
+    sub.add_argument("--url")
+    sub.add_argument("query")
+
+    sub = command("brief", brief, "print the L0 brief: newest rules and decisions with file:line, for a session hook",
+                  ident=None)
+    sub.add_argument("--scope", required=True)
+
+    for name in ("ask", "status", "brief"):
+        commands.choices[name].add_argument("--trust-key", action="append", default=[], metavar="SCOPE=PUBKEY")
+        commands.choices[name].add_argument("--local-unsigned", action="store_true")
+    sub = commands.add_parser("sessions", help="copy new Claude Code and Codex transcript lines into Markdown notes")
+    sub.set_defaults(run=sessions)
+    sub.add_argument("--out", type=Path, help="default: $XDG_DATA_HOME/coldmemory-sessions")
+    sub.add_argument("root", nargs="*", type=Path, help="default: ~/.claude/projects and ~/.codex/sessions")
+    init_cmd.register(commands)
+    for name in ("decide", "decisions", "forget"):
+        commands.add_parser(name, add_help=False, help=f"decision ledger: python -m coldmemory.ledger {name} --help")
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] and argv[0] in ("decide", "decisions", "forget"):
+        from . import ledger
+        return ledger.main(["list" if argv[0] == "decisions" else argv[0], *argv[1:]])
+    args = parser.parse_args(argv)
+    try:
+        code = args.run(args)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f"coldmemory: {error}")
+    if isinstance(code, int) and code:
+        sys.exit(code)
+
+
+if __name__ == "__main__":
+    main()

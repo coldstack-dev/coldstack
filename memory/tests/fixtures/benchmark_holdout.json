@@ -1,0 +1,102 @@
+[
+ {
+  "kind": "fact",
+  "query": "Route planning is taking over a minute. How do I split a big batch?",
+  "key": "engineering-vault/Runbooks/Atlas Slow Plans.md",
+  "evidence": "`--by-depot` flag"
+ },
+ {
+  "kind": "fact",
+  "query": "I pasted a password into a note by accident. What comes first?",
+  "key": "engineering-vault/Runbooks/Secrets Handling.md",
+  "evidence": "rotate it first"
+ },
+ {
+  "kind": "fact",
+  "query": "How quickly must a lead accept a proposal?",
+  "key": "engineering-vault/Areas/Decision Process.md",
+  "evidence": "within five working days"
+ },
+ {
+  "kind": "fact",
+  "query": "What is the deadline for writing up a severity one incident?",
+  "key": "engineering-vault/Areas/Incident Process.md",
+  "evidence": "within three working days"
+ },
+ {
+  "kind": "fact",
+  "query": "How often do we check who can access production?",
+  "key": "engineering-vault/Areas/Access Reviews.md",
+  "evidence": "first Monday of each quarter"
+ },
+ {
+  "kind": "fact",
+  "query": "How long can a candidate spend on the work sample?",
+  "key": "engineering-vault/Areas/Hiring.md",
+  "evidence": "at most three hours"
+ },
+ {
+  "kind": "fact",
+  "query": "Who supplies our maps?",
+  "key": "engineering-vault/Areas/Vendors.md",
+  "evidence": "Corvid Maps"
+ },
+ {
+  "kind": "fact",
+  "query": "How many parcels does the flat price for small clinics include?",
+  "key": "engineering-vault/Meetings/2025-06-10 Pricing Review.md",
+  "evidence": "up to forty parcels"
+ },
+ {
+  "kind": "fact",
+  "query": "What did the loaders in Leipzig ask for?",
+  "key": "engineering-vault/Meetings/2025-08-12 Depot Visit.md",
+  "evidence": "print loading order on the route sheet"
+ },
+ {
+  "kind": "fact",
+  "query": "Who asked for dark mode?",
+  "key": "engineering-vault/Meetings/2025-05-06 Mobile Planning.md",
+  "evidence": "Drivers on night shifts"
+ },
+ {
+  "kind": "fact",
+  "query": "How many deliveries are escorted for a new clinic?",
+  "key": "operations-vault/Clinic Onboarding.md",
+  "evidence": "first four deliveries"
+ },
+ {
+  "kind": "fact",
+  "query": "What extra equipment do vans carry in winter?",
+  "key": "operations-vault/Winter Plan.md",
+  "evidence": "snow chains"
+ },
+ {
+  "kind": "fact",
+  "query": "At what crash rate do we halt an app rollout?",
+  "key": "beacon-app/docs/release.md",
+  "evidence": "half a percent"
+ },
+ {
+  "kind": "fact",
+  "query": "What language is the solver core written in?",
+  "key": "atlas-service/docs/adr/0002-language.md",
+  "evidence": "Rust"
+ },
+ {
+  "kind": "no-answer",
+  "query": "Which payroll provider do we use?"
+ },
+ {
+  "kind": "no-answer",
+  "query": "What colour is the company logo?"
+ },
+ {
+  "kind": "no-answer",
+  "query": "How many vans did we buy last year?"
+ },
+ {
+  "kind": "no-answer",
+  "query": "What is the wifi network name in Dublin?"
+ }
+]

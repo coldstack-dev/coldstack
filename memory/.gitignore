@@ -1,0 +1,17 @@
+/.worktrees/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+.env
+.env.*
+*.cold/
+*.gguf
+*.safetensors
+*.bin
+*.pt
+.DS_Store

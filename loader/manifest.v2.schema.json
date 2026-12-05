@@ -1,0 +1,191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Cold Voice v2 creator cartridge",
+  "description": "Schema for manifest.v2.json. The loader also checks raw JSON rules, unique plugin IDs, trust, local pins and payloads.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "version",
+    "id",
+    "creator",
+    "release",
+    "kind",
+    "parent_sha256",
+    "registers",
+    "plugins",
+    "license",
+    "base",
+    "files"
+  ],
+  "properties": {
+    "type": {
+      "const": "coldvoice-cartridge"
+    },
+    "version": {
+      "type": "integer",
+      "const": 2
+    },
+    "id": {
+      "$ref": "#/$defs/slug"
+    },
+    "creator": {
+      "$ref": "#/$defs/slug"
+    },
+    "release": {
+      "type": "string",
+      "pattern": "^(?:(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*))$"
+    },
+    "kind": {
+      "enum": [
+        "voice",
+        "expert"
+      ]
+    },
+    "parent_sha256": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/sha256"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "registers": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^(?:[a-z][a-z0-9_-]{0,63})$"
+      }
+    },
+    "plugins": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "version",
+          "sha256"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/slug"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^(?:[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6})$"
+          },
+          "sha256": {
+            "$ref": "#/$defs/sha256"
+          }
+        }
+      }
+    },
+    "license": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "base",
+        "adapter",
+        "commercial_safe",
+        "rights_sha256"
+      ],
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/license"
+        },
+        "adapter": {
+          "$ref": "#/$defs/license"
+        },
+        "commercial_safe": {
+          "type": "boolean"
+        },
+        "rights_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "base": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sha256",
+        "runtime_sha256",
+        "architecture"
+      ],
+      "properties": {
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "runtime_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "architecture": {
+          "type": "string",
+          "pattern": "^(?:[a-z0-9][a-z0-9_.-]{0,63})$"
+        }
+      }
+    },
+    "files": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "adapter.gguf",
+        "LICENSE.txt",
+        "NOTICE.txt"
+      ],
+      "properties": {
+        "adapter.gguf": {
+          "$ref": "#/$defs/file"
+        },
+        "LICENSE.txt": {
+          "$ref": "#/$defs/file"
+        },
+        "NOTICE.txt": {
+          "$ref": "#/$defs/file"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "slug": {
+      "type": "string",
+      "pattern": "^(?:[a-z0-9][a-z0-9-]{0,63})$"
+    },
+    "sha256": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "license": {
+      "enum": [
+        "Apache-2.0",
+        "MIT",
+        "BSD-2-Clause",
+        "BSD-3-Clause"
+      ]
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bytes",
+        "sha256"
+      ],
+      "properties": {
+        "bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    }
+  }
+}

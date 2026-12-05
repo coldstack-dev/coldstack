@@ -1,0 +1,1394 @@
+{
+  "exclude": [],
+  "approvals": [
+    {
+      "scope": "tree",
+      "kind": "assigned-secret",
+      "path": "connectors/tests/test_connectors.py",
+      "line": 15,
+      "column": 21,
+      "fingerprint": "2e2b8295b3bb3887",
+      "source_sha256": "a53b5fc8cddf1da19427c65a0c6d14e700bbe452ed32300a5aff5326fdaf55b1",
+      "classification": "false-positive",
+      "reason": "Synthetic canary planted by a redaction test or benchmark, not a real credential."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "integrations/executor/README.md",
+      "line": 34,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "0a22b4f3585058666a5b7f15a0c9936bfb47406203b0848f1dca53abbb7e2386",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "integrations/executor/README.md",
+      "line": 39,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "0a22b4f3585058666a5b7f15a0c9936bfb47406203b0848f1dca53abbb7e2386",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "loader/README.md",
+      "line": 54,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "cded3f2c0900b49eb6b30030aec709355b4cbaabe5736dde6ee533ec563afdad",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "loader/README.md",
+      "line": 57,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "cded3f2c0900b49eb6b30030aec709355b4cbaabe5736dde6ee533ec563afdad",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "loader/README.md",
+      "line": 60,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "cded3f2c0900b49eb6b30030aec709355b4cbaabe5736dde6ee533ec563afdad",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "loader/README.md",
+      "line": 69,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "cded3f2c0900b49eb6b30030aec709355b4cbaabe5736dde6ee533ec563afdad",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "loader/README.md",
+      "line": 77,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "cded3f2c0900b49eb6b30030aec709355b4cbaabe5736dde6ee533ec563afdad",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "assigned-secret",
+      "path": "memory/coldmemory/adversarial_ingest_bench.py",
+      "line": 35,
+      "column": 57,
+      "fingerprint": "dc8a69d49c678e0b",
+      "source_sha256": "6094dba1e9f9c1c3c2465680fe231f40c8eb4e2a666076f6171fb9e3545d2b9a",
+      "classification": "false-positive",
+      "reason": "Synthetic canary planted by a redaction test or benchmark, not a real credential."
+    },
+    {
+      "scope": "tree",
+      "kind": "email",
+      "path": "memory/coldmemory/adversarial_ingest_bench.py",
+      "line": 36,
+      "fingerprint": "0c52fde079e9cc46",
+      "source_sha256": "6094dba1e9f9c1c3c2465680fe231f40c8eb4e2a666076f6171fb9e3545d2b9a",
+      "classification": "false-positive",
+      "reason": "Reserved example address in a synthetic test case, not a real person."
+    },
+    {
+      "scope": "tree",
+      "kind": "email",
+      "path": "memory/coldmemory/adversarial_ingest_bench.py",
+      "line": 40,
+      "fingerprint": "0c52fde079e9cc46",
+      "source_sha256": "6094dba1e9f9c1c3c2465680fe231f40c8eb4e2a666076f6171fb9e3545d2b9a",
+      "classification": "false-positive",
+      "reason": "Reserved example address in a synthetic test case, not a real person."
+    },
+    {
+      "scope": "tree",
+      "kind": "internal-host",
+      "path": "memory/coldmemory/bench_v1.py",
+      "line": 154,
+      "fingerprint": "b8d8a02835fd24af",
+      "source_sha256": "2e1b432861301931efb845b8163ec2e06bc1c80e59fbbfd19a98739a40f04d8d",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "tree",
+      "kind": "internal-host",
+      "path": "memory/coldmemory/bench_v1.py",
+      "line": 164,
+      "fingerprint": "1f8c26a0daeb231e",
+      "source_sha256": "2e1b432861301931efb845b8163ec2e06bc1c80e59fbbfd19a98739a40f04d8d",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "tree",
+      "kind": "entropy",
+      "path": "memory/coldmemory/benchmark.py",
+      "line": 30,
+      "column": 49,
+      "fingerprint": "17f0dc187eb957a3",
+      "source_sha256": "f1961eb4830b39849677a836287c4d1956794c343d6c26ebb273abe3c212a7a9",
+      "classification": "false-positive",
+      "reason": "Synthetic canary planted by a benchmark to prove redaction works, not a real credential."
+    },
+    {
+      "scope": "tree",
+      "kind": "internal-host",
+      "path": "memory/coldmemory/benchmark.py",
+      "line": 32,
+      "fingerprint": "3c4d05c85c3af863",
+      "source_sha256": "f1961eb4830b39849677a836287c4d1956794c343d6c26ebb273abe3c212a7a9",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "tree",
+      "kind": "entropy",
+      "path": "memory/coldmemory/benchmark.py",
+      "line": 33,
+      "column": 25,
+      "fingerprint": "f1aaf636dcc25a28",
+      "source_sha256": "f1961eb4830b39849677a836287c4d1956794c343d6c26ebb273abe3c212a7a9",
+      "classification": "false-positive",
+      "reason": "Synthetic canary planted by a benchmark to prove redaction works, not a real credential."
+    },
+    {
+      "scope": "tree",
+      "kind": "internal-host",
+      "path": "memory/coldmemory/benchmark.py",
+      "line": 54,
+      "fingerprint": "5e59793240817681",
+      "source_sha256": "f1961eb4830b39849677a836287c4d1956794c343d6c26ebb273abe3c212a7a9",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv6",
+      "path": "memory/coldmemory/multihop_retriever.py",
+      "line": 188,
+      "fingerprint": "bac182c2a7d2a65e",
+      "source_sha256": "7072575a5839c0d9f7d7e62b524ddca2b6edc5063ae2ff3202b852c0e240e2b6",
+      "classification": "false-positive",
+      "reason": "Python slice syntax, not a network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "memory/coldmemory/verifier.py",
+      "line": 313,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "b76eed1af0c1eb1dd58e9ecfdfc40be024a0e05554ad4d4c5ed834c3fd1ad574",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "memory/coldmemory/verifier.py",
+      "line": 314,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "b76eed1af0c1eb1dd58e9ecfdfc40be024a0e05554ad4d4c5ed834c3fd1ad574",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "memory/coldmemory/verifier.py",
+      "line": 319,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "b76eed1af0c1eb1dd58e9ecfdfc40be024a0e05554ad4d4c5ed834c3fd1ad574",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv6",
+      "path": "memory/tests/test_bench_v1.py",
+      "line": 149,
+      "fingerprint": "87547c8e685027b6",
+      "source_sha256": "e7bbeb20d37098c00500297529f78c18599827c1533d7187ec84766264378cf9",
+      "classification": "false-positive",
+      "reason": "Python slice syntax, not a network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "assigned-secret",
+      "path": "memory/tests/test_multihop_v02.py",
+      "line": 187,
+      "column": 48,
+      "fingerprint": "a4474cb3a529c1bb",
+      "source_sha256": "6ce06ae87dda77d2a1ee156dbf69b773f36f51592a119eda3de183f6f33a5d17",
+      "classification": "false-positive",
+      "reason": "Synthetic canary planted by a redaction test or benchmark, not a real credential."
+    },
+    {
+      "scope": "history",
+      "kind": "assigned-secret",
+      "path": "connectors/tests/test_connectors.py",
+      "line": 15,
+      "column": 21,
+      "fingerprint": "2e2b8295b3bb3887",
+      "source_sha256": "a53b5fc8cddf1da19427c65a0c6d14e700bbe452ed32300a5aff5326fdaf55b1",
+      "classification": "false-positive",
+      "reason": "Synthetic canary planted by a redaction test or benchmark, not a real credential."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "integrations/executor/README.md",
+      "line": 34,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "0a22b4f3585058666a5b7f15a0c9936bfb47406203b0848f1dca53abbb7e2386",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "integrations/executor/README.md",
+      "line": 39,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "0a22b4f3585058666a5b7f15a0c9936bfb47406203b0848f1dca53abbb7e2386",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "loader/README.md",
+      "line": 54,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "cded3f2c0900b49eb6b30030aec709355b4cbaabe5736dde6ee533ec563afdad",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "loader/README.md",
+      "line": 57,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "cded3f2c0900b49eb6b30030aec709355b4cbaabe5736dde6ee533ec563afdad",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "loader/README.md",
+      "line": 60,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "cded3f2c0900b49eb6b30030aec709355b4cbaabe5736dde6ee533ec563afdad",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "loader/README.md",
+      "line": 69,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "cded3f2c0900b49eb6b30030aec709355b4cbaabe5736dde6ee533ec563afdad",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "loader/README.md",
+      "line": 77,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "cded3f2c0900b49eb6b30030aec709355b4cbaabe5736dde6ee533ec563afdad",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "assigned-secret",
+      "path": "memory/coldmemory/adversarial_ingest_bench.py",
+      "line": 35,
+      "column": 57,
+      "fingerprint": "dc8a69d49c678e0b",
+      "source_sha256": "6094dba1e9f9c1c3c2465680fe231f40c8eb4e2a666076f6171fb9e3545d2b9a",
+      "classification": "false-positive",
+      "reason": "Synthetic canary planted by a redaction test or benchmark, not a real credential."
+    },
+    {
+      "scope": "history",
+      "kind": "email",
+      "path": "memory/coldmemory/adversarial_ingest_bench.py",
+      "line": 36,
+      "fingerprint": "0c52fde079e9cc46",
+      "source_sha256": "6094dba1e9f9c1c3c2465680fe231f40c8eb4e2a666076f6171fb9e3545d2b9a",
+      "classification": "false-positive",
+      "reason": "Reserved example address in a synthetic test case, not a real person."
+    },
+    {
+      "scope": "history",
+      "kind": "email",
+      "path": "memory/coldmemory/adversarial_ingest_bench.py",
+      "line": 40,
+      "fingerprint": "0c52fde079e9cc46",
+      "source_sha256": "6094dba1e9f9c1c3c2465680fe231f40c8eb4e2a666076f6171fb9e3545d2b9a",
+      "classification": "false-positive",
+      "reason": "Reserved example address in a synthetic test case, not a real person."
+    },
+    {
+      "scope": "history",
+      "kind": "internal-host",
+      "path": "memory/coldmemory/bench_v1.py",
+      "line": 154,
+      "fingerprint": "b8d8a02835fd24af",
+      "source_sha256": "2e1b432861301931efb845b8163ec2e06bc1c80e59fbbfd19a98739a40f04d8d",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "history",
+      "kind": "internal-host",
+      "path": "memory/coldmemory/bench_v1.py",
+      "line": 164,
+      "fingerprint": "1f8c26a0daeb231e",
+      "source_sha256": "2e1b432861301931efb845b8163ec2e06bc1c80e59fbbfd19a98739a40f04d8d",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "history",
+      "kind": "entropy",
+      "path": "memory/coldmemory/benchmark.py",
+      "line": 30,
+      "column": 49,
+      "fingerprint": "17f0dc187eb957a3",
+      "source_sha256": "f1961eb4830b39849677a836287c4d1956794c343d6c26ebb273abe3c212a7a9",
+      "classification": "false-positive",
+      "reason": "Synthetic canary planted by a benchmark to prove redaction works, not a real credential."
+    },
+    {
+      "scope": "history",
+      "kind": "internal-host",
+      "path": "memory/coldmemory/benchmark.py",
+      "line": 32,
+      "fingerprint": "3c4d05c85c3af863",
+      "source_sha256": "f1961eb4830b39849677a836287c4d1956794c343d6c26ebb273abe3c212a7a9",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "history",
+      "kind": "entropy",
+      "path": "memory/coldmemory/benchmark.py",
+      "line": 33,
+      "column": 25,
+      "fingerprint": "f1aaf636dcc25a28",
+      "source_sha256": "f1961eb4830b39849677a836287c4d1956794c343d6c26ebb273abe3c212a7a9",
+      "classification": "false-positive",
+      "reason": "Synthetic canary planted by a benchmark to prove redaction works, not a real credential."
+    },
+    {
+      "scope": "history",
+      "kind": "internal-host",
+      "path": "memory/coldmemory/benchmark.py",
+      "line": 54,
+      "fingerprint": "5e59793240817681",
+      "source_sha256": "f1961eb4830b39849677a836287c4d1956794c343d6c26ebb273abe3c212a7a9",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/coldmemory/mcp_server.py",
+      "line": 316,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "73706c78789a46e20377205a48cd0d4f036f749e8258ea4712b730d4ada74779",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv6",
+      "path": "memory/coldmemory/multihop_retriever.py",
+      "line": 188,
+      "fingerprint": "bac182c2a7d2a65e",
+      "source_sha256": "7072575a5839c0d9f7d7e62b524ddca2b6edc5063ae2ff3202b852c0e240e2b6",
+      "classification": "false-positive",
+      "reason": "Python slice syntax, not a network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/coldmemory/verifier.py",
+      "line": 313,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "b76eed1af0c1eb1dd58e9ecfdfc40be024a0e05554ad4d4c5ed834c3fd1ad574",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/coldmemory/verifier.py",
+      "line": 314,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "b76eed1af0c1eb1dd58e9ecfdfc40be024a0e05554ad4d4c5ed834c3fd1ad574",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/coldmemory/verifier.py",
+      "line": 319,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "b76eed1af0c1eb1dd58e9ecfdfc40be024a0e05554ad4d4c5ed834c3fd1ad574",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv6",
+      "path": "memory/tests/test_bench_v1.py",
+      "line": 149,
+      "fingerprint": "87547c8e685027b6",
+      "source_sha256": "e7bbeb20d37098c00500297529f78c18599827c1533d7187ec84766264378cf9",
+      "classification": "false-positive",
+      "reason": "Python slice syntax, not a network address."
+    },
+    {
+      "scope": "history",
+      "kind": "assigned-secret",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 205,
+      "column": 23,
+      "fingerprint": "4454afad8f7148fa",
+      "source_sha256": "4d0fb40d0d3673b48a1205a85d7dae2e919d8cb1abef48feb57d687bceb041af",
+      "classification": "false-positive",
+      "reason": "Synthetic canary planted by a redaction test or benchmark, not a real credential."
+    },
+    {
+      "scope": "history",
+      "kind": "internal-host",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 207,
+      "fingerprint": "e9a674c7885cd965",
+      "source_sha256": "4d0fb40d0d3673b48a1205a85d7dae2e919d8cb1abef48feb57d687bceb041af",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "history",
+      "kind": "internal-host",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 208,
+      "fingerprint": "e9a674c7885cd965",
+      "source_sha256": "4d0fb40d0d3673b48a1205a85d7dae2e919d8cb1abef48feb57d687bceb041af",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "history",
+      "kind": "internal-host",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 209,
+      "fingerprint": "e9a674c7885cd965",
+      "source_sha256": "4d0fb40d0d3673b48a1205a85d7dae2e919d8cb1abef48feb57d687bceb041af",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "history",
+      "kind": "internal-host",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 210,
+      "fingerprint": "e9a674c7885cd965",
+      "source_sha256": "4d0fb40d0d3673b48a1205a85d7dae2e919d8cb1abef48feb57d687bceb041af",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "history",
+      "kind": "internal-host",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 213,
+      "fingerprint": "e9a674c7885cd965",
+      "source_sha256": "4d0fb40d0d3673b48a1205a85d7dae2e919d8cb1abef48feb57d687bceb041af",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "history",
+      "kind": "assigned-secret",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1081,
+      "column": 46,
+      "fingerprint": "4454afad8f7148fa",
+      "source_sha256": "4d0fb40d0d3673b48a1205a85d7dae2e919d8cb1abef48feb57d687bceb041af",
+      "classification": "false-positive",
+      "reason": "Synthetic canary planted by a redaction test or benchmark, not a real credential."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1119,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "4d0fb40d0d3673b48a1205a85d7dae2e919d8cb1abef48feb57d687bceb041af",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1136,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "4d0fb40d0d3673b48a1205a85d7dae2e919d8cb1abef48feb57d687bceb041af",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1138,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "4d0fb40d0d3673b48a1205a85d7dae2e919d8cb1abef48feb57d687bceb041af",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1145,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "4d0fb40d0d3673b48a1205a85d7dae2e919d8cb1abef48feb57d687bceb041af",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1145,
+      "fingerprint": "19e36255972107d4",
+      "source_sha256": "4d0fb40d0d3673b48a1205a85d7dae2e919d8cb1abef48feb57d687bceb041af",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1146,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "4d0fb40d0d3673b48a1205a85d7dae2e919d8cb1abef48feb57d687bceb041af",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1149,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "4d0fb40d0d3673b48a1205a85d7dae2e919d8cb1abef48feb57d687bceb041af",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1154,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "4d0fb40d0d3673b48a1205a85d7dae2e919d8cb1abef48feb57d687bceb041af",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1177,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "4d0fb40d0d3673b48a1205a85d7dae2e919d8cb1abef48feb57d687bceb041af",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "assigned-secret",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1382,
+      "column": 69,
+      "fingerprint": "4454afad8f7148fa",
+      "source_sha256": "4d0fb40d0d3673b48a1205a85d7dae2e919d8cb1abef48feb57d687bceb041af",
+      "classification": "false-positive",
+      "reason": "Synthetic canary planted by a redaction test or benchmark, not a real credential."
+    },
+    {
+      "scope": "history",
+      "kind": "assigned-secret",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1386,
+      "column": 62,
+      "fingerprint": "4454afad8f7148fa",
+      "source_sha256": "4d0fb40d0d3673b48a1205a85d7dae2e919d8cb1abef48feb57d687bceb041af",
+      "classification": "false-positive",
+      "reason": "Synthetic canary planted by a redaction test or benchmark, not a real credential."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1492,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "4d0fb40d0d3673b48a1205a85d7dae2e919d8cb1abef48feb57d687bceb041af",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "assigned-secret",
+      "path": "memory/tests/test_multihop_v02.py",
+      "line": 187,
+      "column": 48,
+      "fingerprint": "a4474cb3a529c1bb",
+      "source_sha256": "6ce06ae87dda77d2a1ee156dbf69b773f36f51592a119eda3de183f6f33a5d17",
+      "classification": "false-positive",
+      "reason": "Synthetic canary planted by a redaction test or benchmark, not a real credential."
+    },
+    {
+      "scope": "verification",
+      "kind": "dependency-license-review",
+      "path": "@dependency/pluggy",
+      "fingerprint": "46d5012ed5a7eb2b",
+      "reason": "Reviewed the wheel METADATA and bundled licence file: MIT, a permissive licence."
+    },
+    {
+      "scope": "verification",
+      "kind": "dependency-license-review",
+      "path": "@dependency/iniconfig",
+      "fingerprint": "5d4140322e8f5f1c",
+      "reason": "Reviewed the wheel METADATA and bundled licence file: MIT, a permissive licence."
+    },
+    {
+      "scope": "verification",
+      "kind": "dependency-license-review",
+      "path": "@dependency/cffi",
+      "fingerprint": "e1157bb618fef429",
+      "reason": "Reviewed the wheel METADATA and bundled licence file: MIT-0, a permissive licence."
+    },
+    {
+      "scope": "verification",
+      "kind": "dependency-license-review",
+      "path": "@dependency/Pygments",
+      "fingerprint": "5f15ba02fbce52e2",
+      "reason": "Reviewed the wheel METADATA and bundled licence file: BSD-2-Clause, a permissive licence."
+    },
+    {
+      "scope": "verification",
+      "kind": "dependency-license-review",
+      "path": "@dependency/cold-loader",
+      "fingerprint": "2c9d154311201ef9",
+      "reason": "Reviewed this repo's loader/pyproject.toml and LICENSE: Apache-2.0, a permissive licence."
+    },
+    {
+      "scope": "verification",
+      "kind": "dependency-license-review",
+      "path": "@dependency/cryptography",
+      "fingerprint": "a48b4bd27561323c",
+      "reason": "Reviewed the wheel METADATA and bundled licence file: Apache-2.0 OR BSD-3-Clause, a permissive licence."
+    },
+    {
+      "scope": "verification",
+      "kind": "dependency-license-review",
+      "path": "@dependency/packaging",
+      "fingerprint": "276150b92c7aad9a",
+      "reason": "Reviewed the wheel METADATA and bundled licence file: Apache-2.0 OR BSD-2-Clause, a permissive licence."
+    },
+    {
+      "scope": "verification",
+      "kind": "dependency-license-review",
+      "path": "@dependency/pycparser",
+      "fingerprint": "bcd57fbc48fa1dbd",
+      "reason": "Reviewed the wheel METADATA and bundled licence file: BSD-3-Clause, a permissive licence."
+    },
+    {
+      "scope": "verification",
+      "kind": "dependency-license-review",
+      "path": "@dependency/pytest",
+      "fingerprint": "5e2d0b9e6ffd84ee",
+      "reason": "Reviewed the wheel METADATA and bundled licence file: MIT, a permissive licence."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "memory/README.md",
+      "line": 131,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "9709e13c519f18864c484f5c7b530ab500d4d607ce48e64657f89e637c408fcc",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "memory/README.md",
+      "line": 183,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "9709e13c519f18864c484f5c7b530ab500d4d607ce48e64657f89e637c408fcc",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "memory/README.md",
+      "line": 186,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "9709e13c519f18864c484f5c7b530ab500d4d607ce48e64657f89e637c408fcc",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "memory/README.md",
+      "line": 188,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "9709e13c519f18864c484f5c7b530ab500d4d607ce48e64657f89e637c408fcc",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv6",
+      "path": "memory/coldmemory/ledger.py",
+      "line": 96,
+      "fingerprint": "bac182c2a7d2a65e",
+      "source_sha256": "15de35bdcac5d87e986932c98b5922ff618d13cfb2de40960f350178b248fac7",
+      "classification": "false-positive",
+      "reason": "Python slice syntax, not a network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv6",
+      "path": "memory/coldmemory/ledger.py",
+      "line": 220,
+      "fingerprint": "71546855d6279ef7",
+      "source_sha256": "15de35bdcac5d87e986932c98b5922ff618d13cfb2de40960f350178b248fac7",
+      "classification": "false-positive",
+      "reason": "Python slice syntax, not a network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv6",
+      "path": "memory/coldmemory/ledger.py",
+      "line": 228,
+      "fingerprint": "71546855d6279ef7",
+      "source_sha256": "15de35bdcac5d87e986932c98b5922ff618d13cfb2de40960f350178b248fac7",
+      "classification": "false-positive",
+      "reason": "Python slice syntax, not a network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "memory/coldmemory/mcp_server.py",
+      "line": 378,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "36b0df7fa7319db4d710ce98a71d010e4c19cee8ee16e6fbcdfc587bc0aef90f",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "assigned-secret",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 205,
+      "column": 23,
+      "fingerprint": "4454afad8f7148fa",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "Synthetic canary planted by a redaction test or benchmark, not a real credential."
+    },
+    {
+      "scope": "tree",
+      "kind": "internal-host",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 207,
+      "fingerprint": "e9a674c7885cd965",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "tree",
+      "kind": "internal-host",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 208,
+      "fingerprint": "e9a674c7885cd965",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "tree",
+      "kind": "internal-host",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 209,
+      "fingerprint": "e9a674c7885cd965",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "tree",
+      "kind": "internal-host",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 210,
+      "fingerprint": "e9a674c7885cd965",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "tree",
+      "kind": "internal-host",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 213,
+      "fingerprint": "e9a674c7885cd965",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "tree",
+      "kind": "assigned-secret",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1081,
+      "column": 46,
+      "fingerprint": "4454afad8f7148fa",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "Synthetic canary planted by a redaction test or benchmark, not a real credential."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1119,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1136,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1138,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1145,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1145,
+      "fingerprint": "19e36255972107d4",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1146,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1149,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1154,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1177,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "tree",
+      "kind": "assigned-secret",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1396,
+      "column": 69,
+      "fingerprint": "4454afad8f7148fa",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "Synthetic canary planted by a redaction test or benchmark, not a real credential."
+    },
+    {
+      "scope": "tree",
+      "kind": "assigned-secret",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1400,
+      "column": 62,
+      "fingerprint": "4454afad8f7148fa",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "Synthetic canary planted by a redaction test or benchmark, not a real credential."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1519,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/README.md",
+      "line": 131,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "9709e13c519f18864c484f5c7b530ab500d4d607ce48e64657f89e637c408fcc",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/README.md",
+      "line": 183,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "9709e13c519f18864c484f5c7b530ab500d4d607ce48e64657f89e637c408fcc",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/README.md",
+      "line": 186,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "9709e13c519f18864c484f5c7b530ab500d4d607ce48e64657f89e637c408fcc",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/README.md",
+      "line": 188,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "9709e13c519f18864c484f5c7b530ab500d4d607ce48e64657f89e637c408fcc",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv6",
+      "path": "memory/coldmemory/ledger.py",
+      "line": 96,
+      "fingerprint": "bac182c2a7d2a65e",
+      "source_sha256": "15de35bdcac5d87e986932c98b5922ff618d13cfb2de40960f350178b248fac7",
+      "classification": "false-positive",
+      "reason": "Python slice syntax, not a network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv6",
+      "path": "memory/coldmemory/ledger.py",
+      "line": 220,
+      "fingerprint": "71546855d6279ef7",
+      "source_sha256": "15de35bdcac5d87e986932c98b5922ff618d13cfb2de40960f350178b248fac7",
+      "classification": "false-positive",
+      "reason": "Python slice syntax, not a network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv6",
+      "path": "memory/coldmemory/ledger.py",
+      "line": 228,
+      "fingerprint": "71546855d6279ef7",
+      "source_sha256": "15de35bdcac5d87e986932c98b5922ff618d13cfb2de40960f350178b248fac7",
+      "classification": "false-positive",
+      "reason": "Python slice syntax, not a network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/coldmemory/mcp_server.py",
+      "line": 378,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "36b0df7fa7319db4d710ce98a71d010e4c19cee8ee16e6fbcdfc587bc0aef90f",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "assigned-secret",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 205,
+      "column": 23,
+      "fingerprint": "4454afad8f7148fa",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "Synthetic canary planted by a redaction test or benchmark, not a real credential."
+    },
+    {
+      "scope": "history",
+      "kind": "internal-host",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 207,
+      "fingerprint": "e9a674c7885cd965",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "history",
+      "kind": "internal-host",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 208,
+      "fingerprint": "e9a674c7885cd965",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "history",
+      "kind": "internal-host",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 209,
+      "fingerprint": "e9a674c7885cd965",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "history",
+      "kind": "internal-host",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 210,
+      "fingerprint": "e9a674c7885cd965",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "history",
+      "kind": "internal-host",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 213,
+      "fingerprint": "e9a674c7885cd965",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "Made-up host name in synthetic test data, not a real machine."
+    },
+    {
+      "scope": "history",
+      "kind": "assigned-secret",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1081,
+      "column": 46,
+      "fingerprint": "4454afad8f7148fa",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "Synthetic canary planted by a redaction test or benchmark, not a real credential."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1119,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1136,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1138,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1145,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1145,
+      "fingerprint": "19e36255972107d4",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1146,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1149,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1154,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1177,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "assigned-secret",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1396,
+      "column": 69,
+      "fingerprint": "4454afad8f7148fa",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "Synthetic canary planted by a redaction test or benchmark, not a real credential."
+    },
+    {
+      "scope": "history",
+      "kind": "assigned-secret",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1400,
+      "column": 62,
+      "fingerprint": "4454afad8f7148fa",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "Synthetic canary planted by a redaction test or benchmark, not a real credential."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/tests/test_coldmemory.py",
+      "line": 1519,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "39f624054ec3cada27c3bf817b33e6f92480b1b1fd237f2de5318c249a16638b",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/README.md",
+      "line": 99,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "0c6d4ae4c4d956234390427557028e6ad99e99c7c8bf5b94f24dbd5b5ac9fb99",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/README.md",
+      "line": 151,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "0c6d4ae4c4d956234390427557028e6ad99e99c7c8bf5b94f24dbd5b5ac9fb99",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/README.md",
+      "line": 154,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "0c6d4ae4c4d956234390427557028e6ad99e99c7c8bf5b94f24dbd5b5ac9fb99",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    },
+    {
+      "scope": "history",
+      "kind": "ipv4",
+      "path": "memory/README.md",
+      "line": 156,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "0c6d4ae4c4d956234390427557028e6ad99e99c7c8bf5b94f24dbd5b5ac9fb99",
+      "classification": "false-positive",
+      "reason": "The loopback address the local server binds to by design, not a private network address."
+    }
+  ],
+  "quickstart": [
+    {
+      "file": "README.md",
+      "line": 16,
+      "argv": [
+        "pip",
+        "install",
+        "./loader"
+      ]
+    },
+    {
+      "file": "README.md",
+      "line": 17,
+      "argv": [
+        "cold-verify",
+        "--help"
+      ]
+    },
+    {
+      "file": "README.md",
+      "line": 34,
+      "argv": [
+        "pip",
+        "install",
+        "./loader[test]"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "role": "tests",
+      "argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "loader/tests"
+      ]
+    },
+    {
+      "role": "tests",
+      "argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "memory/tests"
+      ]
+    },
+    {
+      "role": "tests",
+      "argv": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "connectors/tests",
+        "tests"
+      ]
+    }
+  ],
+  "verify_tools": [
+    "git"
+  ]
+}

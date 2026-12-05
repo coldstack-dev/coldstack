@@ -1,0 +1,559 @@
+"""Private, versioned memory bundles. Trained weights sit in a strict signed v2 `.cold` folder.
+
+    <store>/<id>/current.json              which revision is live
+    <store>/<id>/queue.jsonl               notes agents recorded and the owner's approvals
+    <store>/<id>/<revision>/memory.json    base pin, source hashes, scope, build time
+    <store>/<id>/<revision>/graph.json     file hashes, links and replacements at compile time
+    <store>/<id>/<revision>/{train,val}.jsonl
+    <store>/<id>/<revision>/SHA256SUMS
+    <store>/<id>/<revision>/<id>.cold/     present only after weights are attached
+"""
+
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import tempfile
+import time
+from collections.abc import Mapping
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
+from .ingest import Corpus, Source, compile_dataset
+from .redact import scrub
+from . import scope_keys
+from .ingest_policy import check_release
+
+BASE = {"model": "Qwen/Qwen3.5-9B", "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a"}
+SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+HEX = re.compile(r"[0-9a-f]{64}")
+PAYLOAD = ("adapter.gguf", "LICENSE.txt", "NOTICE.txt")
+COLD = {"manifest.v2.json", "manifest.v2.sig", *PAYLOAD}
+FILES = {"memory.json", "graph.json", "train.jsonl", "val.jsonl"}
+PRIVATE = "private-local"
+OPEN_LICENSES = ("Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause")
+PRIVATE_NOTICE = (
+    "Private memory cartridge (license: private-local). It may contain facts from its owner's notes.\n"
+    "Use it only on the owner's machines. Do not share, publish or sell it.\n")
+
+
+_LAZY_GRAPH_BYTES = 256 * 1024
+
+
+class LazyGraph(Mapping):
+    """On-demand view over a verified graph.json; delegates to DiskIndex.bundle_graph when attached."""
+
+    def __init__(self, path, expected_sha256):
+        self._path = Path(path)
+        self._sha256 = expected_sha256
+        self._disk_index = None
+        self._data = None
+
+    def attach_disk_index(self, disk_index):
+        if disk_index is not None and disk_index.has_bundle_graph and not getattr(disk_index, "_closed", False):
+            self._disk_index = disk_index
+            self._data = None
+
+    def detach_disk_index(self, disk_index):
+        if self._disk_index is disk_index:
+            self._disk_index = None
+
+    def _backing(self):
+        idx = self._disk_index
+        if idx is not None and idx.has_bundle_graph and not getattr(idx, "_closed", False):
+            return idx.bundle_graph
+        if self._data is None:
+            raw = self._path.read_bytes()
+            if hashlib.sha256(raw).hexdigest() != self._sha256:
+                raise ValueError("graph.json changed during load")
+            self._data = json.loads(raw)
+        return self._data
+
+    def __contains__(self, key):
+        return key in self._backing()
+
+    def __getitem__(self, key):
+        return self._backing()[key]
+
+    def get(self, key, default=None):
+        return self._backing().get(key, default)
+
+    def __len__(self):
+        return len(self._backing())
+
+    def __iter__(self):
+        return iter(self._backing())
+
+
+@dataclass(frozen=True)
+class Bundle:
+    id: str
+    revision: str
+    path: Path
+    manifest: dict
+    graph: Mapping
+
+    @property
+    def sources(self):
+        return [Source(s["kind"], s["label"], s["root"]) for s in self.manifest["sources"]]
+
+    @property
+    def trained(self):
+        return self.manifest["cartridge"] is not None
+
+
+def encode(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()
+
+
+def sha256_file(path):
+    with open(path, "rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def slug(value):
+    if not isinstance(value, str) or not SLUG.fullmatch(value):
+        raise ValueError("names use lowercase letters, digits and hyphens, up to 64 characters")
+    return value
+
+
+def _hex(value):
+    if not isinstance(value, str) or not HEX.fullmatch(value):
+        raise ValueError("expected a SHA-256 value")
+    return value
+
+
+def _write(path, data):
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "wb") as out:
+        out.write(data)
+        out.flush()
+        os.fsync(out.fileno())
+
+
+def _check_private(path, directory=False):
+    info = os.lstat(path)
+    kind, mode = (stat.S_ISDIR, 0o700) if directory else (stat.S_ISREG, 0o600)
+    if not kind(info.st_mode) or stat.S_IMODE(info.st_mode) != mode or info.st_uid != os.getuid():
+        raise ValueError(f"{Path(path).name} must be your own {'0700 folder' if directory else '0600 file'}")
+
+
+def _home(store, ident, create=False):
+    home = Path(store).expanduser().absolute() / slug(ident)
+    if create:
+        home.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        home.mkdir(mode=0o700, exist_ok=True)
+    _check_private(home.parent, directory=True)
+    _check_private(home, directory=True)
+    return home
+
+
+@contextmanager
+def _locked(home):
+    with open(os.open(home / "lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600), "r+") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def _pointer(home):
+    try:
+        _check_private(home / "current.json")
+        state = json.loads((home / "current.json").read_bytes())
+    except FileNotFoundError:
+        return {"active": None, "previous": None}
+    if not isinstance(state, dict) or state.keys() != {"active", "previous"}:
+        raise ValueError("invalid revision pointer")
+    for revision in state.values():
+        if revision is not None:
+            _hex(revision)
+    return state
+
+
+def _swap(home, active, previous):
+    pending = home / ".current.new"
+    pending.unlink(missing_ok=True)
+    _write(pending, encode({"active": active, "previous": previous}))
+    os.replace(pending, home / "current.json")
+    _sync(home)
+
+
+def _sync(folder):
+    handle = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(handle)
+    finally:
+        os.close(handle)
+
+
+def check(path, weights=True):
+    """Check exact members, private modes and SHA256SUMS. Skip the large adapter when weights is False."""
+    _check_private(path, directory=True)
+    expected = set(FILES)
+    colds = [p for p in path.iterdir() if p.suffix == ".cold"]
+    for cold in colds:
+        _check_private(cold, directory=True)
+        expected |= {f"{cold.name}/{name}" for name in COLD}
+    found = {str(p.relative_to(path)) for p in path.rglob("*") if p.is_symlink() or not p.is_dir()}
+    _check_private(path / "SHA256SUMS")
+    rows = (line.split("  ", 1) for line in (path / "SHA256SUMS").read_text().splitlines())
+    sums = {name: digest for digest, name in rows}
+    if len(colds) > 1 or found != expected | {"SHA256SUMS"} or sums.keys() != expected:
+        raise ValueError("the bundle has missing or unexpected files")
+    for name in found:
+        _check_private(path / name)
+    for name, digest in sums.items():
+        if (weights or not name.endswith("/adapter.gguf")) and sha256_file(path / name) != digest:
+            raise ValueError(f"{name} does not match SHA256SUMS")
+    return sums
+
+
+def load(store, ident, revision=None, weights=False, *, trusted=None):
+    home = _home(store, ident)
+    revision = _hex(revision or _pointer(home)["active"])
+    path = home / revision
+    sums = check(path, weights)
+    raw = (path / "memory.json").read_bytes()
+    manifest = json.loads(raw)
+    if not isinstance(manifest, dict):
+        raise ValueError("invalid memory manifest")
+    if trusted is not None:
+        scope_keys.verify(manifest, trusted)
+    if hashlib.sha256(raw).hexdigest() != revision or manifest["id"] != ident:
+        raise ValueError("the bundle does not match its revision name")
+    if manifest["type"] != "coldmemory" or manifest["version"] not in (1, 2):
+        raise ValueError("unsupported bundle version")
+    if set(manifest["files"]) != FILES - {"memory.json"}:
+        raise ValueError("unexpected manifest files")
+    if trusted is not None and manifest["version"] != 2:
+        raise ValueError("unsupported signed bundle version")
+    if manifest["cartridge"]:
+        cold = path / f"{ident}.cold"
+        cartridge = (cold / "manifest.v2.json").read_bytes()
+        if hashlib.sha256(cartridge).hexdigest() != manifest["cartridge"]:
+            raise ValueError("the weights do not belong to this revision")
+        if trusted is not None:
+            payload = json.loads(cartridge)["files"]
+            if set(payload) != set(PAYLOAD) or any(
+                    sha256_file(cold / name) != payload[name]["sha256"] for name in PAYLOAD):
+                raise ValueError("signed cartridge payload mismatch")
+    graph_path = path / "graph.json"
+    if any(sums[name] != manifest["files"][name] for name in ("graph.json", "train.jsonl", "val.jsonl")):
+        raise ValueError("the data does not belong to this revision")
+    if graph_path.stat().st_size <= _LAZY_GRAPH_BYTES:
+        raw_graph = graph_path.read_bytes()
+        if hashlib.sha256(raw_graph).hexdigest() != manifest["files"]["graph.json"]:
+            raise ValueError("the data does not belong to this revision")
+        graph = json.loads(raw_graph)
+    else:
+        graph = LazyGraph(graph_path, manifest["files"]["graph.json"])
+    return Bundle(ident, revision, path, manifest, graph)
+
+
+def _stamp(home):
+    """Stat of the bundle folder, its pointer, and the live revision with every file in it.
+    Any write or chmod changes ctime, even one that keeps mtime."""
+    revision = home / _hex(_pointer(home)["active"])
+    stamp = []
+    for path in [home, home / "current.json", revision, *sorted(revision.rglob("*"))]:
+        info = os.lstat(path)
+        stamp.append((str(path), info.st_mode, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns))
+    return stamp
+
+
+def list_bundles(store, scopes, *, trusted=None, cache=None):
+    """Return the bundles these scopes may see, and how many bundles could not be read.
+
+    With a cache dict, a bundle whose files and trust anchors are unchanged since its last full check is reused."""
+    root = Path(store).expanduser().absolute()
+    _check_private(root, directory=True)
+    bundles, broken = [], 0
+    for home in sorted(root.iterdir()):
+        if not SLUG.fullmatch(home.name):
+            continue
+        try:
+            if not os.path.lexists(home / "current.json") and home.is_dir() and not home.is_symlink():
+                _check_private(home, directory=True)
+                entries = list(home.iterdir())
+                if len(entries) == 1 and entries[0].name == "lock" and not entries[0].is_symlink() and entries[0].is_file():
+                    continue
+            stamp = (_stamp(home), trusted) if cache is not None else None
+            if stamp is not None and home.name in cache and cache[home.name][0] == stamp:
+                bundle = cache[home.name][1]
+            else:
+                bundle = load(store, home.name, trusted=trusted)
+                if cache is not None:
+                    cache[home.name] = (stamp, bundle)
+            if trusted is None and bundle.manifest["version"] == 2:
+                raise ValueError("signed bundle requires a trust anchor")
+        except (OSError, ValueError, KeyError, TypeError):
+            broken += 1
+            continue
+        if bundle.manifest["scope"] in scopes:
+            bundles.append(bundle)
+    return bundles, broken
+
+
+def _publish(home, manifest, files, cold=None):
+    raw = encode(manifest)
+    revision = hashlib.sha256(raw).hexdigest()
+    stage = Path(tempfile.mkdtemp(prefix=".stage-", dir=home))
+    try:
+        for name, data in {"memory.json": raw, **files}.items():
+            _write(stage / name, data)
+        if cold:
+            os.rename(cold, stage / cold.name)
+        names = sorted(str(p.relative_to(stage)) for p in stage.rglob("*") if p.is_file())
+        _write(stage / "SHA256SUMS", "".join(f"{sha256_file(stage / n)}  {n}\n" for n in names).encode())
+        check(stage)
+        _sync(stage)
+        if not (home / revision).exists():
+            os.rename(stage, home / revision)
+            _sync(home)
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+    return revision
+
+
+def source_hashes(graph, sources):
+    return {s.label: hashlib.sha256("".join(
+        f"{entry['sha256']}  {key}\n" for key, entry in sorted(graph.items())
+        if key.startswith(s.label + "/")).encode()).hexdigest() for s in sources}
+
+
+def _compile_bundle_locked(store, ident, sources, scope="private", *, sign_key=None, policy=None, allow_overwrite=True,
+                           verify=None, corpus=None):
+    """Build a revision while caller holds _locked(_home(store, ident, create=True))."""
+    home = _home(store, ident, create=True)
+    if not allow_overwrite:
+        existing_state = _pointer(home)
+        if existing_state["active"] is not None:
+            existing_live = load(store, ident, existing_state["active"])
+            expected_version = 2 if sign_key is not None else 1
+            if (existing_live.manifest.get("scope") != scope
+                    or existing_live.manifest.get("version") != expected_version
+                    or [(s.kind, s.root) for s in existing_live.sources] != [(s.kind, s.root) for s in sources]):
+                raise ValueError(f"bundle ID '{ident}' already exists for different sources or signing mode")
+    if corpus is None:
+        corpus = Corpus(sources)
+        corpus.refresh()
+    if not corpus.notes:
+        raise ValueError("no readable notes found")
+    graph = corpus.graph()
+    approved, outdated = [], 0
+    for entry in _read_queue(home):
+        if not entry["approved"]:
+            continue
+        if all(graph.get(s["key"], {}).get("sha256") == s["sha256"]
+               and not corpus.notes[s["key"]].stale for s in entry["sources"]):
+            approved.append(entry)
+        else:
+            outdated += 1
+    if scope != "private" or policy is not None:
+        check_release(corpus, approved, scope, policy)
+    train, val = compile_dataset(corpus, approved)
+    files = {"graph.json": encode(graph)}
+    files |= {f"{name}.jsonl": b"".join(encode(row) + b"\n" for row in rows)
+              for name, rows in (("train", train), ("val", val))}
+    hashes = source_hashes(graph, sources)
+    manifest = {
+        "type": "coldmemory", "version": 1, "id": ident, "scope": scope, "base": BASE,
+        "built_at": int(time.time()), "cartridge": None,
+        "sources": [{"kind": s.kind, "label": s.label, "root": s.root, "sha256": hashes[s.label]}
+                    for s in sources],
+        "files": {name: hashlib.sha256(data).hexdigest() for name, data in files.items()},
+        "counts": {"notes": len(graph), "train": len(train), "val": len(val),
+                   "approved_notes": len(approved), "outdated_approved_notes": outdated},
+        "skipped": dict(corpus.skipped)}
+    if sign_key is not None:
+        manifest["version"] = 2
+        manifest["scope_signature"] = scope_keys.sign(manifest, sign_key)
+    existed_before = (home / hashlib.sha256(encode(manifest)).hexdigest()).exists()
+    revision = _publish(home, manifest, files)
+    candidate = load(store, ident, revision)
+    state = _pointer(home)
+    if verify is not None:
+        try:
+            verify(candidate, corpus)
+        except Exception:
+            if not existed_before and revision not in state.values():
+                shutil.rmtree(home / revision, ignore_errors=True)
+            raise
+    live = load(store, ident) if state["active"] else None
+    if state["active"] != revision and not (live and live.trained):
+        _swap(home, revision, state["active"])
+        _prune(home)
+    return candidate
+
+
+def compile_bundle(store, ident, sources, scope="private", *, sign_key=None, policy=None, allow_overwrite=True,
+                   verify=None):
+    """Build a revision. It goes live at once unless that would replace live weights with none."""
+    slug(scope)
+    if scope != "private" and sign_key is None:
+        raise ValueError("non-private compilation requires a scope signing key")
+    home = _home(store, ident, create=True)
+    if any(Path(s.root) in (home, *home.parents) for s in sources):
+        raise ValueError("the store must be outside every source folder")
+    with _locked(home):
+        return _compile_bundle_locked(store, ident, sources, scope, sign_key=sign_key, policy=policy,
+                                      allow_overwrite=allow_overwrite, verify=verify)
+
+
+def attach(store, ident, revision, trained, key, creator, release="1.0.0", license=PRIVATE, *, scope_key=None):
+    """Sign trained weights into a new revision. Activating it is a separate step.
+
+    The default `private-local` license marks a `memory` cartridge that must not leave the owner's machines.
+    An open license name makes a shareable `expert` cartridge that today's v2 hosts accept."""
+    home = _home(store, ident)
+    trained = Path(trained)
+    if not re.fullmatch(r"(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}", release):
+        raise ValueError("release must look like 1.0.0")
+    if license != PRIVATE and license not in OPEN_LICENSES:
+        raise ValueError(f"license must be {PRIVATE} or one of {', '.join(OPEN_LICENSES)}")
+    kind, notice = ("memory", PRIVATE_NOTICE) if license == PRIVATE else ("expert", f"Adapter license: {license}.\n")
+    with _locked(home):
+        source = load(store, ident, revision)
+        if source.manifest["version"] == 2:
+            if scope_key is None:
+                raise ValueError("signed revision requires its scope signing key")
+            scope_keys.verify(source.manifest, {source.manifest["scope"]: scope_keys.public_der(scope_key, private=True)})
+        receipt = json.loads((trained / "receipt.json").read_bytes())
+        if receipt["train_sha256"] != source.manifest["files"]["train.jsonl"]:
+            raise ValueError("these weights were trained on a different revision")
+        if receipt["base_model"] != source.manifest["base"]:
+            raise ValueError("these weights use a different base model")
+        base = receipt["base"]
+        if base.keys() != {"sha256", "runtime_sha256", "architecture"}:
+            raise ValueError("the receipt needs base, runtime and architecture pins")
+        _hex(base["sha256"]), _hex(base["runtime_sha256"])
+
+        stage = Path(tempfile.mkdtemp(prefix=".stage-", dir=home))
+        try:
+            cold = stage / f"{ident}.cold"
+            cold.mkdir(mode=0o700)
+            with open(trained / "adapter.gguf", "rb") as inp, \
+                    open(os.open(cold / "adapter.gguf", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as out:
+                shutil.copyfileobj(inp, out, 1 << 20)
+                out.flush()
+                os.fsync(out.fileno())
+            if sha256_file(cold / "adapter.gguf") != receipt["adapter_sha256"]:
+                raise ValueError("adapter.gguf does not match its receipt")
+            _write(cold / "LICENSE.txt", notice.encode())
+            _write(cold / "NOTICE.txt", f"Base model: {BASE['model']} (Apache-2.0).\n{notice}".encode())
+            _write(cold / "manifest.v2.json", encode({
+                "type": "coldvoice-cartridge", "version": 2, "id": ident, "release": release,
+                "creator": slug(creator), "kind": kind, "parent_sha256": None,
+                "registers": ["memory"], "plugins": [], "base": base,
+                "license": {"adapter": license, "base": "Apache-2.0", "commercial_safe": False,
+                            "rights_sha256": sha256_file(cold / "NOTICE.txt")},
+                "files": {name: {"bytes": (cold / name).stat().st_size, "sha256": sha256_file(cold / name)}
+                          for name in PAYLOAD}}))
+            signature = subprocess.run(
+                ["openssl", "pkeyutl", "-sign", "-rawin", "-inkey", str(Path(key).absolute()),
+                 "-in", str(cold / "manifest.v2.json")], capture_output=True)
+            if signature.returncode or len(signature.stdout) != 64:
+                raise ValueError("openssl could not sign with that Ed25519 key")
+            _write(cold / "manifest.v2.sig", signature.stdout)
+            manifest = source.manifest | {"cartridge": sha256_file(cold / "manifest.v2.json")}
+            if source.manifest["version"] == 2:
+                manifest["scope_signature"] = scope_keys.sign(manifest, scope_key)
+            files = {name: (source.path / name).read_bytes() for name in FILES - {"memory.json"}}
+            return load(store, ident, _publish(home, manifest, files, cold), weights=True)
+        finally:
+            shutil.rmtree(stage, ignore_errors=True)
+
+
+def activate(store, ident, revision=None):
+    """Make a revision live after a full check. With no revision, go back to the previous one."""
+    home = _home(store, ident)
+    with _locked(home):
+        state = _pointer(home)
+        revision = revision or state["previous"]
+        if not revision:
+            raise ValueError("there is no previous revision")
+        bundle = load(store, ident, revision, weights=True)
+        if revision != state["active"]:
+            _swap(home, revision, state["active"])
+            _prune(home)
+        return bundle
+
+
+def _prune(home):
+    built = {p.name: json.loads((p / "memory.json").read_bytes())["built_at"]
+             for p in home.iterdir() if HEX.fullmatch(p.name)}
+    cutoff = min(built[r] for r in _pointer(home).values() if r)
+    pruned = []
+    for name, when in built.items():
+        if when < cutoff:
+            shutil.rmtree(home / name)
+            pruned.append(name)
+    if pruned:
+        from .disk_index import prune_bundle_indexes
+        prune_bundle_indexes(home, pruned)
+
+
+def freshness(bundle, corpus):
+    now, then = {k: n.sha256 for k, n in corpus.notes.items()}, bundle.graph
+    return {"added": sorted(now.keys() - then.keys()), "deleted": sorted(then.keys() - now.keys()),
+            "changed": sorted(k for k in now.keys() & then.keys() if now[k] != then[k]["sha256"])}
+
+
+def _read_queue(home):
+    entries = {}
+    try:
+        _check_private(home / "queue.jsonl")
+        lines = (home / "queue.jsonl").read_text().splitlines()
+    except FileNotFoundError:
+        return []
+    for line in lines:
+        row = json.loads(line)
+        if "approve" in row:
+            entries[row["approve"]]["approved"] = True
+        else:
+            entries[row["id"]] = row | {"approved": False}
+    return list(entries.values())
+
+
+def _append(home, row):
+    with open(os.open(home / "queue.jsonl", os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600), "ab") as out:
+        _check_private(home / "queue.jsonl")
+        out.write(encode(row) + b"\n")
+        out.flush()
+        os.fsync(out.fileno())
+
+
+def read_queue(store, ident):
+    home = _home(store, ident)
+    with _locked(home):
+        return _read_queue(home)
+
+
+def record_note(store, ident, title, decision, sources):
+    """Queue a note. It cannot reach training until the owner approves it."""
+    home = _home(store, ident)
+    entry = {"title": " ".join(scrub(title).split()), "decision": " ".join(scrub(decision).split()),
+             "sources": sources}
+    entry["id"] = hashlib.sha256(encode(entry)).hexdigest()[:16]
+    with _locked(home):
+        known = _read_queue(home)
+        if any(e["id"] == entry["id"] for e in known):
+            return entry["id"]
+        if sum(not e["approved"] for e in known) >= 500:
+            raise ValueError("500 notes are waiting for review; approve some first")
+        _append(home, entry | {"recorded_at": int(time.time())})
+    return entry["id"]
+
+
+def approve(store, ident, entry_id):
+    home = _home(store, ident)
+    with _locked(home):
+        entry = next((e for e in _read_queue(home) if e["id"] == entry_id), None)
+        if entry is None:
+            raise ValueError("no recorded note has that id")
+        if not entry["approved"]:
+            _append(home, {"approve": entry_id})
+        return entry
