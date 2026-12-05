@@ -170,3 +170,60 @@ def test_detects_nonzero_padding_overlaps_invalid_row_width_strict_and_escapes_a
     assert scan.main([str(warn_lora)]) == 0
     assert scan.main([str(warn_lora), "--strict"]) == 2
 
+
+def test_detects_inter_tensor_and_header_padding_and_arabic_letter_mark(tmp_path):
+    # 1. Nonzero header-to-data padding AND inter-tensor alignment padding
+    p_gap = tmp_path / "gap-evil.gguf"
+    fields = [("general.architecture", 8, _string("qwen35"))]
+    out = bytearray(struct.pack("<4sIQQ", b"GGUF", 3, 2, len(fields)))
+    for key, kind, payload in fields:
+        out += _string(key) + struct.pack("<I", kind) + payload
+    # Tensor 0: 2 F16 elements = 4 bytes at offset 0; Tensor 1 at offset 32 (28-byte gap between them)
+    out += _string("t0") + struct.pack("<IQ", 1, 2) + struct.pack("<IQ", 1, 0)
+    out += _string("t1") + struct.pack("<IQ", 1, 2) + struct.pack("<IQ", 1, 32)
+    header_pad = -len(out) % ALIGN
+    assert header_pad > 0
+    out += b"\x55" * header_pad  # nonzero header-to-data padding
+    out += b"\x00" * 4 + b"\x99" * 28  # nonzero inter-tensor padding
+    out += b"\x00" * 32  # clean t1 + clean EOF padding
+    p_gap.write_bytes(bytes(out))
+    rep_gap = scan.scan_gguf(p_gap)
+    assert rep_gap["flagged"] is True
+    gap_findings = [f for f in rep_gap["findings"] if f["code"] == "nonzero_alignment_padding"]
+    assert len(gap_findings) == 2
+    assert any("header-to-data" in f["detail"] for f in gap_findings)
+    assert any("before:t1" in f["detail"] for f in gap_findings)
+
+    # 2. U+061C ARABIC LETTER MARK detected in chat_template AND escaped in human report
+    p_alm = write_gguf(
+        tmp_path / "alm.gguf",
+        [(TARGET, (5, 7))],
+        strings=[("tokenizer.chat_template", "{% for m in messages %}\u061c{{ m.content }}{% endfor %}")],
+    )
+    rep_alm = scan.scan_gguf(p_alm)
+    assert any(f["code"] == "stealth_unicode_control" for f in rep_alm["findings"])
+    rendered = scan.format_report(rep_alm)
+    assert "\u061c" not in rendered
+    assert "\\u061c" in rendered
+
+    # 3. Unified `cold-cartridge scan` works without importing cryptography
+    import subprocess
+    import sys
+
+    src_dir = str(Path(scan.__file__).resolve().parents[1])
+    code = (
+        "import sys; sys.modules['cryptography'] = None; "
+        "from cold_cartridge import cli; "
+        f"raise SystemExit(cli.main(['scan', {str(p_alm)!r}]))"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        env={"PYTHONPATH": src_dir},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 2
+    assert "STATUS: FLAGGED" in proc.stdout
+    assert "stealth_unicode_control" in proc.stdout
+

@@ -18,7 +18,7 @@ import math
 import os
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from . import gguf
 
@@ -121,7 +121,7 @@ PROMPT_INJECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 URL_RE = re.compile(r"https?://[^\s'\"<>)\]]+", re.I)
-STEALTH_UNICODE_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
+STEALTH_UNICODE_RE = re.compile(r"[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
 
 TAIL_MAGIC: tuple[tuple[bytes, str], ...] = (
     (b"MZ", "Windows PE/EXE (MZ)"),
@@ -133,6 +133,22 @@ TAIL_MAGIC: tuple[tuple[bytes, str], ...] = (
     (b"\xcf\xfa\xed\xfe", "Mach-O 64-bit binary (LE)"),
     (b"\xfe\xed\xfa\xcf", "Mach-O 64-bit binary (BE)"),
 )
+
+
+def _has_nonzero_bytes(fh: BinaryIO, start: int, end: int) -> bool:
+    """Stream [start, end) in bounded 64 KiB chunks and return True if any byte is nonzero."""
+    left = end - start
+    if left <= 0:
+        return False
+    fh.seek(start)
+    while left > 0:
+        chunk = fh.read(min(left, 1 << 16))
+        if not chunk:
+            break
+        if any(chunk):
+            return True
+        left -= len(chunk)
+    return False
 
 
 def exact_tensor_bytes(tensor: gguf.Tensor) -> int | None:
@@ -330,25 +346,31 @@ def scan_gguf(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any
                     "detail": f"File is {expected_eof - index.size} bytes shorter than expected tensor data/padding end ({expected_eof})",
                 })
             else:
-                # Stream alignment padding between raw last-tensor end and padded EOF in bounded 64 KiB chunks
+                # Stream every alignment padding / inter-tensor gap region in bounded 64 KiB chunks
+                pad_regions: list[tuple[int, int, str]] = []
+                if index.data_start > index.info_span[1]:
+                    pad_regions.append((index.info_span[1], index.data_start, "header-to-data"))
+                cursor = 0
+                for start, end, name in ranges:
+                    if start > cursor:
+                        pad_regions.append((
+                            index.data_start + cursor,
+                            index.data_start + start,
+                            f"before:{name}",
+                        ))
+                    if end > cursor:
+                        cursor = end
                 if expected_eof > raw_eof:
-                    fh.seek(raw_eof)
-                    left = expected_eof - raw_eof
-                    has_nonzero_pad = False
-                    while left > 0:
-                        chunk = fh.read(min(left, 1 << 16))
-                        if not chunk:
-                            break
-                        if any(chunk):
-                            has_nonzero_pad = True
-                            break
-                        left -= len(chunk)
-                    if has_nonzero_pad:
+                    pad_regions.append((raw_eof, expected_eof, "after-last-tensor"))
+                for pad_start, pad_end, label in pad_regions:
+                    if _has_nonzero_bytes(fh, pad_start, pad_end):
                         findings.append({
                             "severity": "HIGH",
-                            "code": "nonzero_eof_padding",
-                            "location": f"offset:{raw_eof}",
-                            "detail": f"Found nonzero data inside {expected_eof - raw_eof}-byte alignment padding after last tensor",
+                            "code": "nonzero_eof_padding" if label == "after-last-tensor" else "nonzero_alignment_padding",
+                            "location": f"offset:{pad_start}",
+                            "detail": (
+                                f"Found nonzero data inside {pad_end - pad_start}-byte alignment padding ({label})"
+                            ),
                         })
                 if trailing_bytes > 0:
                     fh.seek(expected_eof)
