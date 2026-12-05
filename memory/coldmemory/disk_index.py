@@ -135,6 +135,26 @@ def _compress_blob(raw):
     return b"\x00" + raw
 
 
+def _pad8(bf):
+    rem = (-bf.tell()) & 7
+    if rem:
+        bf.write(b"\x00" * rem)
+    return bf.tell()
+
+
+def _flush_trigrams(con, tri_buckets):
+    if not tri_buckets:
+        return
+    con.executemany(
+        "INSERT INTO trigrams VALUES (?,?,?,?)",
+        (
+            (fc, tl, tri, _compress_blob("\n".join(words_list).encode("utf-8")))
+            for (fc, tl, tri), words_list in tri_buckets.items()
+        ),
+    )
+    tri_buckets.clear()
+
+
 def _decompress_blob(blob):
     if not isinstance(blob, (bytes, bytearray, memoryview)):
         raise IndexInvalid("corrupt blob storage type in SQLite index")
@@ -2629,45 +2649,26 @@ def build_disk_index_in_memory(
                 bin_fd = -1
                 bf.write(b"\x00" * BIN_HEADER_SIZE)
 
-                def pad8():
-                    pos = bf.tell()
-                    rem = (-pos) & 7
-                    if rem:
-                        bf.write(b"\x00" * rem)
-                    return bf.tell()
-
-                norm_off = pad8()
+                norm_off = _pad8(bf)
                 bf.write(norm.tobytes())
-                note_norm_off = pad8()
+                note_norm_off = _pad8(bf)
                 bf.write(note_norm.tobytes())
-                spans_off = pad8()
+                spans_off = _pad8(bf)
                 bf.write(spans.tobytes())
-                date_ord_off = pad8()
+                date_ord_off = _pad8(bf)
                 bf.write(note_date_ords.tobytes())
-                doc_meta_off = pad8()
+                doc_meta_off = _pad8(bf)
                 bf.write(doc_meta.tobytes())
-                headings_off = pad8()
+                headings_off = _pad8(bf)
                 bf.write(headings_buf)
                 headings_len = len(headings_buf)
-                postings_off = pad8()
+                postings_off = _pad8(bf)
 
                 # Write terms in sorted alphabetical order so trigram buckets flush per first_char
                 term_rows = []
                 n_note_terms = 0
                 cur_char = None
                 tri_buckets = defaultdict(list)
-
-                def flush_trigrams():
-                    if not tri_buckets:
-                        return
-                    con.executemany(
-                        "INSERT INTO trigrams VALUES (?,?,?,?)",
-                        (
-                            (fc, tl, tri, _compress_blob("\n".join(words_list).encode("utf-8")))
-                            for (fc, tl, tri), words_list in tri_buckets.items()
-                        ),
-                    )
-                    tri_buckets.clear()
 
                 sorted_terms = sorted(sec_postings.keys() | note_postings.keys())
                 n_sec_terms = 0
@@ -2705,7 +2706,7 @@ def build_disk_index_in_memory(
                             d_arr, c_arr, owners, norm, n_arr, nc_arr, note_norm, idf_val, note_idf_val, note_blend
                         )
                         ceil_cnt = len(c_nums)
-                        ceil_rel = pad8() - postings_off
+                        ceil_rel = _pad8(bf) - postings_off
                         bf.write(c_shares.tobytes())
                         bf.write(c_nums.tobytes())
                     else:
@@ -2723,7 +2724,7 @@ def build_disk_index_in_memory(
                     if df > 0 and len(term) >= 5 and term.isalpha():
                         fc = term[0]
                         if cur_char is not None and fc != cur_char:
-                            flush_trigrams()
+                            _flush_trigrams(con, tri_buckets)
                         cur_char = fc
                         tl = len(term)
                         for i in range(tl - 2):
@@ -2731,7 +2732,7 @@ def build_disk_index_in_memory(
 
                 if term_rows:
                     con.executemany("INSERT INTO terms VALUES (?,?,?,?,?,?,?,?)", term_rows)
-                flush_trigrams()
+                _flush_trigrams(con, tri_buckets)
 
                 postings_len = bf.tell() - postings_off
                 total_bytes = bf.tell()
@@ -3270,30 +3271,23 @@ def _streaming_build_worker(args):
                 bin_fd = -1
                 bf.write(b"\x00" * BIN_HEADER_SIZE)
 
-                def pad8():
-                    pos = bf.tell()
-                    rem = (-pos) & 7
-                    if rem:
-                        bf.write(b"\x00" * rem)
-                    return bf.tell()
-
-                norm_off = pad8()
+                norm_off = _pad8(bf)
                 bf.write(norm.tobytes())
-                note_norm_off = pad8()
+                note_norm_off = _pad8(bf)
                 bf.write(note_norm.tobytes())
-                spans_off = pad8()
+                spans_off = _pad8(bf)
                 bf.write(spans.tobytes())
                 del spans
-                date_ord_off = pad8()
+                date_ord_off = _pad8(bf)
                 bf.write(note_date_ords.tobytes())
                 del note_date_ords
-                doc_meta_off = pad8()
+                doc_meta_off = _pad8(bf)
                 bf.write(doc_meta.tobytes())
                 del doc_meta
-                headings_off = pad8()
+                headings_off = _pad8(bf)
                 with open(headings_path, "rb") as hf:
                     shutil.copyfileobj(hf, bf, 1 << 20)
-                postings_off = pad8()
+                postings_off = _pad8(bf)
 
                 # K-way merge over sorted run files in alphabetical term order
                 iters = [_iter_run_file(rp) for rp in run_paths]
@@ -3308,18 +3302,6 @@ def _streaming_build_worker(args):
                 n_note_terms = 0
                 cur_char = None
                 tri_buckets = defaultdict(list)
-
-                def flush_trigrams():
-                    if not tri_buckets:
-                        return
-                    con.executemany(
-                        "INSERT INTO trigrams VALUES (?,?,?,?)",
-                        (
-                            (fc, tl, tri, _compress_blob("\n".join(words_list).encode("utf-8")))
-                            for (fc, tl, tri), words_list in tri_buckets.items()
-                        ),
-                    )
-                    tri_buckets.clear()
 
                 while heap:
                     term = heap[0][0]
@@ -3382,7 +3364,7 @@ def _streaming_build_worker(args):
                             d_arr, c_arr, owners, norm, n_arr, nc_arr, note_norm, idf_val, note_idf_val, NOTE_BLEND
                         )
                         ceil_cnt = len(c_nums)
-                        ceil_rel = pad8() - postings_off
+                        ceil_rel = _pad8(bf) - postings_off
                         bf.write(c_shares.tobytes())
                         bf.write(c_nums.tobytes())
                         n_terms += 1
@@ -3401,7 +3383,7 @@ def _streaming_build_worker(args):
                     if df and len(term) >= 5 and term.isalpha():
                         fc = term[0]
                         if cur_char is not None and fc != cur_char:
-                            flush_trigrams()
+                            _flush_trigrams(con, tri_buckets)
                         cur_char = fc
                         tl = len(term)
                         for i in range(tl - 2):
@@ -3409,7 +3391,7 @@ def _streaming_build_worker(args):
 
                 if term_rows:
                     con.executemany("INSERT INTO terms VALUES (?,?,?,?,?,?,?,?)", term_rows)
-                flush_trigrams()
+                _flush_trigrams(con, tri_buckets)
 
                 postings_len = bf.tell() - postings_off
                 total_bytes = bf.tell()
