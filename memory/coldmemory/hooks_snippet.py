@@ -9,7 +9,10 @@ import sys
 from functools import partial
 from pathlib import Path
 
-CLIENTS = ("claude-code", "t3-code", "codex", "cursor", "antigravity", "openbot")
+CLIENTS = ("claude-code", "t3-code", "codex", "cursor", "antigravity", "openbot", "grok")
+GROK_NOTE = ("# Grok CLI: paste into ~/.grok/config.toml (or ./.grok/config.toml), or use `grok mcp add`.\n"
+             "# Grok loads ColdMemory's MCP initialize instructions natively. Its session, prompt and compact\n"
+             "# hooks cannot inject model context, so there are no ColdMemory hooks for Grok.\n")
 _SCOPE_PREFIX = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 
@@ -105,6 +108,8 @@ def snippet(client, store, package_root=None, python=sys.executable, *, scope="p
         return f"claude mcp add-json --scope user coldmemory {shlex.quote(json.dumps(server))}"
     if client == "codex":
         return codex_toml(server)
+    if client == "grok":
+        return GROK_NOTE + codex_toml(server)
     if client == "t3-code":
         return json.dumps({"name": "coldmemory", "server": server}, indent=2)
     if client in ("cursor", "antigravity"):

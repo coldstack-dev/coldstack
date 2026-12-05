@@ -2136,3 +2136,157 @@ def test_staged_defer_mixed_dotted_remote_env_walk_cache_and_newline_hook(tmp_pa
     assert init_cmd._fresh_note_path(dangle_dir) == dangle_dir / "first-note-2.md"
 
 
+
+
+def test_grok_snippet_is_codex_toml_with_honest_note_for_every_mode(tmp_path):
+    store = tmp_path / "store"
+    text = hooks_snippet.snippet("grok", store, local_unsigned=True, tools="memory_ask")
+    assert "initialize instructions natively" in text and "no ColdMemory hooks" in text
+    server = tomllib.loads(text)["mcp_servers"]["coldmemory"]
+    assert server["args"][-4:] == ["private", "--local-unsigned", "--tools", "memory_ask"]
+    assert tomllib.loads(text) == tomllib.loads(hooks_snippet.snippet("codex", store, local_unsigned=True,
+                                                                      tools="memory_ask"))
+    signed = tomllib.loads(hooks_snippet.snippet("grok", store, scope="finance", trust_key="finance=/k.pem"))
+    assert signed["mcp_servers"]["coldmemory"]["args"][-4:] == ["--scope", "finance", "--trust-key",
+                                                                "finance=/k.pem"]
+    done = subprocess.run([sys.executable, "-B", "-m", "coldmemory.hooks_snippet", "grok", "--store", str(store),
+                           "--local-unsigned", "--tools", "memory_ask"],
+                          capture_output=True, text=True, env=_clean_env(tmp_path) | {"PYTHONPATH": str(ROOT)},
+                          timeout=30)
+    assert done.returncode == 0 and tomllib.loads(done.stdout)["mcp_servers"]["coldmemory"] == server
+    push = subprocess.run([sys.executable, "-B", "-m", "coldmemory.hooks_snippet", "grok", "--store", str(store),
+                           "--local-unsigned", "--push"],
+                          capture_output=True, text=True, env=_clean_env(tmp_path) | {"PYTHONPATH": str(ROOT)},
+                          timeout=30)
+    assert push.returncode != 0 and "--push is for" in push.stderr
+
+
+def test_grok_detection_honours_grok_home_and_path(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    assert "grok" not in init_cmd.detect_clients(home=home, env={}, which=lambda _: None)
+    assert "grok" in init_cmd.detect_clients(home=home, env={}, which=lambda name: name == "grok" or None)
+    (tmp_path / "gh").mkdir()
+    assert "grok" in init_cmd.detect_clients(home=home, env={"GROK_HOME": str(tmp_path / "gh")},
+                                             which=lambda _: None)
+    (home / ".grok").mkdir()
+    assert init_cmd.detect_clients(home=home, env={}, which=lambda _: None) == ["grok"]
+    assert init_cmd.resolve_clients("grok,codex,grok", home=home, env={}) == ["grok", "codex"]
+
+
+def test_init_grok_preview_apply_idempotent_backup_and_preserves_other_entries(tmp_path):
+    home = tmp_path / "home"
+    (home / ".grok").mkdir(parents=True, mode=0o700)
+    vault = _make_vault(home)
+    store = tmp_path / "store"
+    orig = (
+        "# my grok settings\n"
+        "[memory]\n"
+        "enabled = true\n\n"
+        "[mcp_servers.github]\n"
+        'command = "npx"\n'
+        'args = ["-y", "@modelcontextprotocol/server-github"]\n'
+        "startup_timeout_sec = 30\n\n"
+        "[mcp_servers.coldmemory]\n"
+        'command = "python3"\n'
+        'args = ["-m", "coldmemory.mcp_server", "--store", "/old", "--local-unsigned"]\n'
+        "tool_timeout_sec = 120\n"
+        "[mcp_servers.coldmemory.env]\n"
+        'PYTHONPATH = "/old"\n'
+        'KEEP = "me"\n\n'
+        "[[hooks.PreToolUse]]\n"
+        'command = "echo keep"\n'
+    )
+    cfg = home / ".grok/config.toml"
+    cfg.write_text(orig, encoding="utf-8")
+
+    preview = _run_cli(["init", str(vault), "--store", str(store), "--clients", "grok"], home=home)
+    assert preview.returncode == 0, preview.stdout + preview.stderr
+    assert "[grok]" in preview.stdout and "would update" in preview.stdout and "no hooks" in preview.stdout
+    assert cfg.read_text(encoding="utf-8") == orig and not list(cfg.parent.glob("*.coldmemory-bak-*"))
+
+    first = _run_cli(["init", str(vault), "--store", str(store), "--clients", "grok", "--apply"], home=home)
+    assert first.returncode == 0, first.stdout + first.stderr
+    baks = list(cfg.parent.glob("config.toml.coldmemory-bak-*"))
+    assert len(baks) == 1 and baks[0].read_text(encoding="utf-8") == orig
+    text = cfg.read_text(encoding="utf-8")
+    parsed = tomllib.loads(text)
+    assert "# my grok settings" in text and parsed["memory"] == {"enabled": True}
+    assert parsed["mcp_servers"]["github"] == {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"],
+                                               "startup_timeout_sec": 30}
+    assert parsed["hooks"]["PreToolUse"] == [{"command": "echo keep"}]
+    cm = parsed["mcp_servers"]["coldmemory"]
+    assert cm["args"][-2:] == ["--tools", "memory_ask"] and str(store.absolute()) in cm["args"]
+    assert cm["tool_timeout_sec"] == 120 and cm["env"]["KEEP"] == "me" and cm["env"]["PYTHONPATH"] == str(ROOT)
+    assert not (home / ".grok/hooks.json").exists()
+    replies = _rpc(cm, [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}], _clean_env(home))
+    assert replies[0]["result"]["instructions"]
+
+    second = _run_cli(["init", str(vault), "--store", str(store), "--clients", "grok", "--apply"], home=home)
+    assert second.returncode == 0, second.stdout + second.stderr
+    assert "unchanged:" in second.stdout and cfg.read_text(encoding="utf-8") == text
+    assert len(list(cfg.parent.glob("config.toml.coldmemory-bak-*"))) == 1
+
+
+def test_init_grok_creates_config_under_grok_home_and_warns_when_disabled(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    vault = _make_vault(home)
+    grok_home = tmp_path / "grok-home"
+    done = _run_cli(["init", str(vault), "--store", str(tmp_path / "store"), "--clients", "grok", "--apply"],
+                    home=home, extra_env={"GROK_HOME": str(grok_home)})
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert not (home / ".grok").exists()
+    cfg = grok_home / "config.toml"
+    assert tomllib.loads(cfg.read_text(encoding="utf-8"))["mcp_servers"]["coldmemory"]["args"][-1] == "memory_ask"
+    cfg.write_text(cfg.read_text(encoding="utf-8") + "enabled = false\n", encoding="utf-8")
+    again = _run_cli(["init", str(vault), "--store", str(tmp_path / "store"), "--clients", "grok"],
+                     home=home, extra_env={"GROK_HOME": str(grok_home)})
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert "DISABLED" in again.stdout and "enable memory_ask in Grok" in again.stdout
+    assert "/hooks" not in again.stdout
+    cfg.write_text('disabled_mcp_servers = ["coldmemory"]\n'
+                   + cfg.read_text(encoding="utf-8").replace("enabled = false\n", ""), encoding="utf-8")
+    listed = _run_cli(["init", str(vault), "--store", str(tmp_path / "store"), "--clients", "grok"],
+                      home=home, extra_env={"GROK_HOME": str(grok_home)})
+    assert listed.returncode == 0, listed.stdout + listed.stderr
+    assert "disabled_mcp_servers preserved" in listed.stdout and "grok mcp enable coldmemory" in listed.stdout
+
+
+@pytest.mark.parametrize("existing, needle", [
+    ('[mcp_servers.coldmemory]\nurl = "https://example.com/mcp"\n', "remote"),
+    ('[mcp_servers.coldmemory]\ncommand = "python3"\n'
+     'args = ["-m", "coldmemory.mcp_server", "--store", "/s", "--scope", "finance", "--trust-key", "finance=/k"]\n',
+     "signed"),
+])
+def test_init_grok_refuses_remote_or_signed_entry_without_force(tmp_path, existing, needle):
+    home = tmp_path / "home"
+    (home / ".grok").mkdir(parents=True)
+    vault = _make_vault(home)
+    cfg = home / ".grok/config.toml"
+    other = '[mcp_servers.other]\ncommand = "echo"\n\n'
+    cfg.write_text(other + existing, encoding="utf-8")
+    args = ["init", str(vault), "--store", str(tmp_path / "store"), "--clients", "grok", "--apply"]
+    refused = _run_cli(args, home=home)
+    assert refused.returncode != 0 and needle in refused.stdout + refused.stderr and "--force" in refused.stdout + refused.stderr
+    assert cfg.read_text(encoding="utf-8") == other + existing
+    forced = _run_cli([*args, "--force"], home=home)
+    assert forced.returncode == 0, forced.stdout + forced.stderr
+    parsed = tomllib.loads(cfg.read_text(encoding="utf-8"))
+    assert parsed["mcp_servers"]["other"] == {"command": "echo"}
+    cm = parsed["mcp_servers"]["coldmemory"]
+    assert "url" not in cm and cm["args"][-3:] == ["--local-unsigned", "--tools", "memory_ask"]
+    assert len(list(cfg.parent.glob("config.toml.coldmemory-bak-*"))) == 1
+
+
+def test_init_grok_refuses_invalid_toml_and_writes_nothing(tmp_path):
+    home = tmp_path / "home"
+    (home / ".grok").mkdir(parents=True)
+    vault = _make_vault(home)
+    cfg = home / ".grok/config.toml"
+    cfg.write_text("[mcp_servers.other\ncommand = \n", encoding="utf-8")
+    done = _run_cli(["init", str(vault), "--store", str(tmp_path / "store"), "--clients", "grok", "--apply"],
+                    home=home)
+    assert done.returncode != 0 and "not valid TOML" in done.stdout + done.stderr
+    assert cfg.read_text(encoding="utf-8") == "[mcp_servers.other\ncommand = \n"
+    assert not list(cfg.parent.glob("config.toml.coldmemory-bak-*"))

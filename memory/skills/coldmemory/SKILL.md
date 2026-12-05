@@ -42,12 +42,12 @@ Show each command before running it, and never edit client settings without aski
 
    This creates a `0700` store at `~/.local/share/coldmemory`, picks a non-colliding bundle ID, compiles the vault, verifies one live `memory_ask` `file:line` quote, and previews detected clients without editing any config file.
 
-4. If the user approves wiring their detected clients (Claude Code, Codex, OpenBot, Hermes), run with `--apply`:
+4. If the user approves wiring their detected clients (Claude Code, Codex, OpenBot, Hermes, Grok CLI), run with `--apply`:
 
    ```bash
    ~/.local/share/coldmemory-venv/bin/coldmemory init /path/to/notes --apply
    ```
 
-   `--apply` backs up any existing config file with a timestamp before editing, wires 1-tool `--tools memory_ask` (234 schema tokens) plus `coldmemory.push` hooks for Claude Code and Codex (in Codex, run `/hooks` once to review and trust the generated hooks), copies the Hermes plugin files (printing its remaining env/`config.yaml` step), prints OpenBot Desktop's MCP form fields, and is idempotent on re-runs.
+   `--apply` backs up any existing config file with a timestamp before editing, wires 1-tool `--tools memory_ask` (234 schema tokens) plus `coldmemory.push` hooks for Claude Code and Codex (in Codex, run `/hooks` once to review and trust the generated hooks), copies the Hermes plugin files (printing its remaining env/`config.yaml` step), prints OpenBot Desktop's MCP form fields, adds the `memory_ask` server to `~/.grok/config.toml` for Grok CLI (no hooks; Grok loads the MCP instructions natively), and is idempotent on re-runs.
 
 5. Restart the client and call `memory_ask` once to confirm it returns a live `file:line` quote.

@@ -1438,7 +1438,7 @@ def test_client_config_starts_the_server(small, client):
         words = shlex.split(text)
         assert words[:6] == ["claude", "mcp", "add-json", "--scope", "user", "coldmemory"]
         server = json.loads(words[6])
-    elif client == "codex":
+    elif client in ("codex", "grok"):
         server = tomllib.loads(text)["mcp_servers"]["coldmemory"]
     elif client == "openbot":
         fields = [line.split(": ", 1) for line in text.splitlines()]

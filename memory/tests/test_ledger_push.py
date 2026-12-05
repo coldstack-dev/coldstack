@@ -537,3 +537,41 @@ def test_an_openbot_prompt_keeps_only_the_owner_message(book):
     ledger.capture(book, wrapped, previous="Move the nightly backup to 02:00 UTC?")
     row, = ledger.recent(book)
     assert row["quote"] == "yes, do it" and "backup" in row["context"]
+
+
+STALE_DEPLOYS = "Reminder: production deploys run every Tuesday at 10:00 UTC."
+
+
+@pytest.mark.parametrize("backend", ["disk", "mock"])
+def test_ten_logs_repeating_a_stale_rule_never_outrank_the_newer_ledger_decision(tmp_path, monkeypatch, backend):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    for day in range(1, 11):
+        (notes / f"log-2026-11-{day:02d}.md").write_text(f"# Log 2026-11-{day:02d}\n\n{STALE_DEPLOYS}\n")
+    store = tmp_path / "memory"
+    compile_bundle(store, "notes", [parse_source(f"obsidian:{notes}")], "private")
+    book = ledger.book(store, "private")
+    ledger.decide(book, "deploy-schedule", "Production deploys run every Tuesday at 10:00 UTC.",
+                  decided="2026-11-01T00:00:00+00:00")
+    new = "Production deploys moved from Tuesday to Friday at 15:00 UTC."
+    ledger.decide(book, "deploy-schedule", new, decided="2026-11-20T00:00:00+00:00")
+    server = Server(store, ["private"], backend=backend, local_unsigned=True)
+    answer = server.call_tool({"name": "memory_ask", "arguments": {"query": "when do production deploys run?"}})
+    text = answer["content"][0]["text"]
+    cites = parse_citations(text)
+    assert not answer["isError"] and cites[0].quote == new and "Friday at 15:00 UTC" in cites[0].quote
+    assert "[in force since 2026-11-20, replaces deploy-schedule@20261101000000]" in text
+    logs = [c for c in cites if "log-2026-11-" in c.ref]
+    assert len(logs) >= 2 and "[current]" not in text
+    assert all(c.state == "archive; the ledger decision above is in force" and not c.is_current for c in logs)
+    assert [c.quote for c in cites if c.is_current] == [new]
+
+
+def test_a_quoted_question_with_an_appended_reply_is_still_relabelled_against_the_ledger(store, book):
+    ledger.decide(book, "deploy-window", "Deploys run on Tuesdays.", decided="2026-11-01T00:00:00+00:00")
+    ledger.decide(book, "deploy-window", "Deploys run on Thursdays.")
+    quote = ("Was it Tuesday? ## assistant · 2026-11-01T10:00 Sure, here are the lunch options near the office "
+             "for the team outing next week.")
+    answer = ledger_answer(store, {"private"}, "Was it Tuesday?", f'- notes/chat.md:3-7 [current]\n  "{quote}"')
+    assert "Deploys run on Thursdays." in answer and "[current]" not in answer and "notes/chat.md:3-7 [archive;" in answer

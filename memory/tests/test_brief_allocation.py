@@ -12,7 +12,7 @@ from coldmemory.ingest import Source
 from coldmemory.mcp_server import NO_MATCH
 from coldmemory.multihop_retriever import DiskEngine, disk_brief
 from coldmemory.redact import MARK
-from coldmemory.verifier import DATA_WARNING, MIN_COVERAGE, flat
+from coldmemory.verifier import DATA_WARNING, MIN_COVERAGE, QUOTE_WORDS, Engine, flat
 
 RIDES = [("2023-05-02", "Tuesday", "the spring charity ride", "$120"),
          ("2023-05-09", "Tuesday", "the river charity ride", "$80"),
@@ -197,3 +197,53 @@ def test_push_keeps_current_archive_quotes_with_line_ranges_and_drops_the_rest()
         ("_ledger/private/turns.jsonl:12", "ship the brief fix today"),
         ("notes/Deploys.md:3-5", 'Deploys run on "Thursdays" now.'),
         ("notes/Keys.md:9", "token: [REDACTED]")]
+
+
+TRIP = ("---\ndate: 2023-07-06\n---\n# Chat session 2023-07-06 20:18\n\n"
+        "## Caroline · 2023-07-06T20:18\n\nAny good book recommendations for my road trip?\n\n"
+        "## Melanie · 2023-07-06T20:18\n\nTake Becoming Nicole by Amy Ellis Nutt. It is a true story and the "
+        "audiobook lasts about eleven hours, enough for the whole drive.\n\n"
+        "## Caroline · 2023-07-06T20:19\n\nThanks, I will download it before we leave.\n")
+SAME_SPEAKER = TRIP.replace("## Melanie · 2023-07-06T20:18", "## Caroline · 2023-07-06T20:18:30")
+
+
+@pytest.mark.parametrize("engine_type", [Engine, DiskEngine])
+def test_a_quoted_chat_question_carries_the_start_of_the_other_speakers_reply(tmp_path, engine_type):
+    found = engine(tmp_path, {"s01.md": TRIP})
+    found = found if engine_type is DiskEngine else Engine(found.bundle)
+    brief = found.ask("book recommendations for my road trip", 350)
+    cite, = parse_citations(brief)
+    assert cite.ref.endswith("s01.md:8-12") and grounded(brief, cite)
+    assert cite.quote.startswith("Any good book recommendations for my road trip? ## Melanie · 2023-07-06T20:18 "
+                                 "Take Becoming Nicole by Amy Ellis Nutt.")
+    assert len(cite.quote.split()) <= QUOTE_WORDS and "Thanks, I will" not in cite.quote
+
+
+@pytest.mark.parametrize("text", [SAME_SPEAKER, TRIP.replace("my road trip?", "my road trip.")])
+def test_no_reply_is_added_after_a_statement_or_to_the_same_speaker(tmp_path, text):
+    cite, = parse_citations(engine(tmp_path, {"s01.md": text}).ask("book recommendations for my road trip", 350))
+    assert cite.ref.endswith("s01.md:8") and "Becoming Nicole" not in cite.quote
+
+
+def test_reply_headings_never_make_two_matching_notes_look_like_a_conflict(tmp_path):
+    def note(who, when):
+        return ("# Road trip books\n\n## Caroline · 2023-07-06T20:18\n\nAny good book recommendations for my road trip?\n\n"
+                f"## {who} · {when}\n\nTake Becoming Nicole by Amy Ellis Nutt. It is a true story and the audiobook "
+                "lasts about eleven hours, enough for the whole drive.\n")
+    found = engine(tmp_path, {"a.md": note("Melanie", "2023-07-06T20:18"), "b.md": note("Jon", "2023-08-01T09:00")})
+    for engine_type in (DiskEngine, Engine):
+        brief = (found if engine_type is DiskEngine else Engine(found.bundle)).ask("book recommendations road trip", 350)
+        assert "Possible conflict" not in brief and "may be out of date" not in brief and "Becoming Nicole" in brief
+
+
+def test_a_reply_whose_body_starts_with_a_subheading_is_not_quoted_as_a_bare_heading(tmp_path):
+    text = TRIP.replace("## Melanie · 2023-07-06T20:18\n\n", "## Melanie · 2023-07-06T20:18\n\n### Books\n\n")
+    cite, = parse_citations(engine(tmp_path, {"s01.md": text}).ask("book recommendations for my road trip", 350))
+    assert cite.quote == "Any good book recommendations for my road trip?" and cite.ref.endswith("s01.md:8")
+
+
+def test_timed_topic_headings_are_not_speakers(tmp_path):
+    text = TRIP.replace("## Caroline · 2023-07-06T20:18\n", "## Budget · 10:00 estimate\n").replace(
+        "## Melanie · 2023-07-06T20:18\n", "## Schedule · 11:00 estimate\n")
+    cite, = parse_citations(engine(tmp_path, {"s01.md": text}).ask("book recommendations for my road trip", 350))
+    assert "Becoming Nicole" not in cite.quote

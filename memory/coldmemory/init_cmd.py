@@ -26,7 +26,7 @@ from .verifier import NO_MATCH, make_backend
 
 DEFAULT_ID = "notes"
 DEFAULT_TOOLS = "memory_ask"
-AUTO_CLIENTS = ("claude", "codex", "openbot", "hermes")
+AUTO_CLIENTS = ("claude", "codex", "openbot", "hermes", "grok")
 ALL_CLIENTS = AUTO_CLIENTS
 CLIENT_ALIASES = {"claude-code": "claude", "claudecode": "claude"}
 HERMES_FILES = ("__init__.py", "plugin.yaml")
@@ -48,6 +48,11 @@ def default_store(home=None, env=None):
 def _codex_home(home_dir, env):
     configured = env.get("CODEX_HOME", "").strip()
     return Path(configured).expanduser() if configured else home_dir / ".codex"
+
+
+def _grok_home(home_dir, env):
+    configured = env.get("GROK_HOME", "").strip()
+    return Path(configured).expanduser() if configured else home_dir / ".grok"
 
 
 def _hermes_home(home_dir, env):
@@ -406,6 +411,8 @@ def detect_clients(home=None, env=None, which=shutil.which):
         detected.append("openbot")
     if hermes_dir.is_dir() or bool(which("hermes")):
         detected.append("hermes")
+    if _grok_home(home_dir, env).is_dir() or bool(which("grok")):
+        detected.append("grok")
     return detected
 
 
@@ -1287,6 +1294,14 @@ def _codex_server_is_disabled(toml_text):
     return isinstance(cm, dict) and cm.get("enabled") is False
 
 
+def _grok_list_disables_server(toml_text):
+    try:
+        listed = tomllib.loads(toml_text or "").get("disabled_mcp_servers")
+    except Exception:
+        return False
+    return isinstance(listed, list) and "coldmemory" in listed
+
+
 def _merge_codex_toml(existing_text, server_cfg, path, *, force=False):
     parsed_before = {}
     existing_cm = None
@@ -1704,17 +1719,26 @@ def _client_apply_lock(lock_path):
 def _finalize_client_report(client, summary, files, notes, file_texts):
     final_summary = summary
     final_notes = list(notes)
-    if client == "codex":
+    if client in ("codex", "grok"):
+        name = "Codex" if client == "codex" else "Grok"
         for path, text in file_texts:
             if path.name == "config.toml" and _codex_server_is_disabled(text):
                 final_summary = (
-                    "1-tool MCP (memory_ask, 234 tok) configured but DISABLED (enabled = false preserved) "
-                    "+ push hooks written (run /hooks in Codex to trust)"
+                    "1-tool MCP (memory_ask, 234 tok) configured but DISABLED (enabled = false preserved)"
+                    + (" + push hooks written (run /hooks in Codex to trust)" if client == "codex" else "")
                 )
                 final_notes.insert(
                     0,
                     f"Warning: [mcp_servers.coldmemory] is disabled (enabled = false preserved in {path}); "
-                    "set enabled = true to enable memory_ask in Codex.",
+                    f"set enabled = true to enable memory_ask in {name}.",
+                )
+                break
+            if client == "grok" and path.name == "config.toml" and _grok_list_disables_server(text):
+                final_summary = "1-tool MCP (memory_ask, 234 tok) configured but DISABLED (disabled_mcp_servers preserved)"
+                final_notes.insert(
+                    0,
+                    f"Warning: disabled_mcp_servers in {path} lists coldmemory; "
+                    "run `grok mcp enable coldmemory` to enable memory_ask in Grok.",
                 )
                 break
     return {"client": client, "summary": final_summary, "files": files, "notes": final_notes}
@@ -1757,6 +1781,19 @@ def _preflight_clients(clients, store_path, package_root, *, force=False, home=N
                     "In Codex, run /hooks once to review and trust the new or updated hooks before they activate.",
                 ],
                 codex_dir / ".coldmemory.lock",
+            ))
+        elif client == "grok":
+            grok_dir = _grok_home(home_dir, env)
+            grok_toml = grok_dir / "config.toml"
+            plans.append((
+                "grok",
+                "1-tool MCP (memory_ask, 234 tok); Grok loads its instructions natively (no hooks)",
+                [(grok_toml, lambda text, p=grok_toml: _merge_codex_toml(text, server_cfg, p, force=force))],
+                [
+                    "Grok's session, prompt and compact hooks cannot inject model context, so no hooks are written; "
+                    "the MCP initialize instructions ground every session.",
+                ],
+                grok_dir / ".coldmemory.lock",
             ))
         elif client == "openbot":
             form = hooks_snippet.snippet("openbot", store_path, package_root=package_root, python=python,
@@ -2233,7 +2270,7 @@ def register(commands):
     sub.add_argument("--force", action="store_true",
                      help="overwrite an existing --id for different sources/signing mode; with --apply, also replace signed, remote, or customized ColdMemory entries in selected clients")
     sub.add_argument("--clients", default="auto",
-                     help="auto (default), none, or comma-separated: claude,codex,openbot,hermes")
+                     help="auto (default), none, or comma-separated: claude,codex,openbot,hermes,grok")
     mode = sub.add_mutually_exclusive_group()
     mode.add_argument("--apply", action="store_true",
                       help="write detected client configs with timestamped backups (close running clients first)")

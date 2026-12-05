@@ -74,6 +74,7 @@ _UNIT = re.compile(r"^\s*(?:[-*+]|\d+[.)]|\||>)\s*")
 _QUOTED = re.compile(r"[\"“]([^\"”]+)[\"”]")
 _DAY = re.compile(r"\b(?:19|20)\d\d[-/.]\d{1,2}[-/.]\d{1,2}\b")
 _STAMP = re.compile(r"\b(?:19|20)\d\d[-/.]\d{1,2}[-/.]\d{1,2}\b|\b\d{1,2}:\d\d\b")
+_TURN = re.compile(r"(.+?) · (?:(?:19|20)\d\d[-/.]\d{1,2}[-/.]\d{1,2}(?:[T ]\d{1,2}:\d\d(?::\d\d)?)?|\d{1,2}:\d\d)Z?$")
 _ENTRY_WORDS = set("""chat session conversation meeting standup journal daily diary log note notes call
 mon tue wed thu fri sat sun monday tuesday wednesday thursday friday saturday sunday""".split())
 _CHANGE = re.compile(r"\b(?:now|no longer|changed|switched|moved|instead|from now on|as of)\b", re.I)
@@ -430,6 +431,12 @@ def _temporal_cap(hint):
 def _turn_role(heading):
     role = heading.split(" · ", 1)[0]
     return role if role in ("user", "assistant") else None
+
+
+def _speaker(heading):
+    """The speaker of a chat turn heading such as "Caroline · 2023-05-08T13:56" or "user", else None."""
+    turn = _TURN.match(heading)
+    return turn[1] if turn else _turn_role(heading)
 
 
 def _user_turns(note):
@@ -1329,7 +1336,7 @@ class Engine:
             found.append(header)
         return [(n + 1, scrub(note_lines[n].strip())[:CONTEXT_CHARS]) for n in found]
 
-    def _quote(self, key, section, query, limit):
+    def _quote(self, key, section, query, limit, *, reply=True):
         """Return (first line, last line, text) for the most relevant block in the section.
 
         Terms the section heading already shows count only to break ties. Quotes are kept for one query
@@ -1338,11 +1345,11 @@ class Engine:
         if self.quoted is None or self.quoted[0] != query or self.quoted[1] is not notes:
             self.quoted = query, notes, {}
         kept = self.quoted[2]
-        if (key, section, limit) not in kept:
-            kept[key, section, limit] = self._choose_quote(key, section, query, limit)
-        return kept[key, section, limit]
+        if (key, section, limit, reply) not in kept:
+            kept[key, section, limit, reply] = self._choose_quote(key, section, query, limit, reply)
+        return kept[key, section, limit, reply]
 
-    def _choose_quote(self, key, section, query, limit):
+    def _choose_quote(self, key, section, query, limit, reply=True):
         note, wanted = self.corpus.notes[key], set(terms(query))
         note_lines = note.lines
         begin, _, end = section
@@ -1386,7 +1393,31 @@ class Engine:
             chosen = chosen[1:]
         while len(chosen) > 1 and quote in text_of(chosen[:-1]):
             chosen = chosen[:-1]
-        return chosen[0] + 1, chosen[-1] + 1, scrub(quote)
+        last = chosen[-1]
+        ends_turn = text_of(chosen).endswith(quote) and not any(line.strip() for line in note_lines[last + 1:end])
+        if reply and ends_turn and quote.endswith("?"):
+            last, quote = self._reply(note, section, quote, min(limit, QUOTE_WORDS) - len(quote.split()), last)
+        return chosen[0] + 1, last + 1, scrub(quote)
+
+    @staticmethod
+    def _reply(note, section, quote, room, last):
+        """Extend a quoted chat question with the start of the next speaker's reply, which usually holds the answer."""
+        turns = note.sections
+        after = next((turns[i + 1] for i in range(len(turns) - 1) if turns[i] == section), None)
+        speaker = _speaker(section[1])
+        if (after is None or after[0] != section[2] or speaker is None or _speaker(after[1]) in (None, speaker)
+                or room < len(note.lines[after[0]].split()) + MIN_QUOTE_WORDS):
+            return last, quote
+        body = [n for n in range(after[0] + 1, after[2]) if note.lines[n].strip()]
+        if not body:
+            return last, quote
+        words = note.lines[after[0]].split()
+        for number in body:
+            words += note.lines[number].split()
+            last = number
+            if len(words) >= room:
+                break
+        return last, f"{quote} {' '.join(words[:room])}"
 
     def _unmarked(self, hits, query, recalled=(), *, linked=False):
         """Find strong hits on one topic that disagree without any replacement marker.
@@ -1411,7 +1442,7 @@ class Engine:
                 entries = _entry(notes[a.key].title), _entry(notes[b.key].title)
                 if all(entries) and entries[0] != entries[1]:
                     continue
-                quotes = [self._quote(h.key, h.section, query, QUOTE_WORDS)[2] for h in (a, b)]
+                quotes = [self._quote(h.key, h.section, query, QUOTE_WORDS, reply=False)[2] for h in (a, b)]
                 values = [claims(q) for q in quotes]
                 if not all(values) or values[0] == values[1]:
                     continue

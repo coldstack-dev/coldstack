@@ -19,7 +19,7 @@ python3 -m venv .venv
 
 For offline installs where `setuptools>=70.1` (which includes `bdist_wheel`) is already on the host, create the venv with `python3 -m venv --system-site-packages .venv` and pass `--no-build-isolation` to `pip install` (or install a prebuilt wheel with `--no-deps`).
 
-`coldmemory init` auto-detects Claude Code, Codex, OpenBot and Hermes (override with `--clients claude,codex,openbot,hermes`, `--clients none`, or `--dry-run`). It never overwrites an existing bundle ID for different sources unless you pass `--force` (with `--apply`, `--force` also replaces existing signed or remote ColdMemory entries in selected clients), reuses unchanged revisions on re-run, creates timestamped backups before editing any client config (close running clients before `--apply` so they cannot race config saves), wires `--tools memory_ask` (234 schema tokens) plus `coldmemory.push` hooks for Claude Code and Codex (in Codex, run `/hooks` once to review and trust the generated hooks), copies the Hermes plugin files (printing its remaining env/config step), and prints OpenBot Desktop's MCP form fields.
+`coldmemory init` auto-detects Claude Code, Codex, OpenBot, Hermes and Grok CLI (override with `--clients claude,codex,openbot,hermes,grok`, `--clients none`, or `--dry-run`). It never overwrites an existing bundle ID for different sources unless you pass `--force` (with `--apply`, `--force` also replaces existing signed or remote ColdMemory entries in selected clients), reuses unchanged revisions on re-run, creates timestamped backups before editing any client config (close running clients before `--apply` so they cannot race config saves), wires `--tools memory_ask` (234 schema tokens) plus `coldmemory.push` hooks for Claude Code and Codex (in Codex, run `/hooks` once to review and trust the generated hooks), copies the Hermes plugin files (printing its remaining env/config step), prints OpenBot Desktop's MCP form fields, and adds the same `memory_ask` server to `${GROK_HOME:-~/.grok}/config.toml` for Grok CLI (no hooks: Grok's session, prompt and compact hooks cannot inject model context, and Grok loads ColdMemory's MCP instructions natively).
 
 ## Try it on the synthetic company
 
@@ -79,8 +79,9 @@ python3 -m coldmemory compile --store "${XDG_DATA_HOME:-$HOME/.local/share}/cold
 | Cursor | `cursor` | `~/.cursor/mcp.json` | Valid JSON; location unconfirmed |
 | Antigravity | `antigravity` | Its MCP config, under `mcpServers` | Valid JSON; location unconfirmed |
 | OpenBot | `openbot` | Desktop app: Settings → MCP servers → Connect to a custom MCP; copy each printed field into the matching box | Same server settings tried live in OpenBot 0.84.0 with a Claude agent |
+| Grok CLI | `grok` | `~/.grok/config.toml` (or `./.grok/config.toml`) | Valid TOML; same server settings tried live in Grok CLI 1.0.100; `grok mcp list` (1.0.104) reads the `init` output |
 
-Tests start the server with the settings from all six snippets. T3 Code, Cursor and Antigravity have not been tried inside their clients.
+Tests start the server with the settings from all seven snippets. T3 Code, Cursor and Antigravity have not been tried inside their clients.
 
 ### Share one vault between Claude Code and Codex
 

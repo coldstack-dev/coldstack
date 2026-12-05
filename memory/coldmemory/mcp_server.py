@@ -180,7 +180,13 @@ def _guarded(engine, read, *args):
     raise _Again
 
 
+_TURN_HEADING = re.compile(r"\s#{1,6}\s")
 _CURRENT = re.compile(rf'^(- {REF}) \[current[^\]]*\]\n(  "(.*)")$', re.M)
+
+
+def _turns(quote):
+    """The words of each chat turn in a quote; a quoted question can run on into the reply's heading and text."""
+    return [ledger.words(part) for part in _TURN_HEADING.split(quote)]
 
 
 def _overlaps(said, family):
@@ -193,7 +199,7 @@ def ledger_answer(store, scopes, query, answer):
     Only the ledgers of the server's non-public scopes are read. An archive excerpt that shares words (two, or all
     of a shorter excerpt) with a matching decision, or with any version a decision replaced, is labelled archive and
     that decision is listed, so an older rule is never shown as current."""
-    excerpts = [] if answer.startswith(NO_MATCH) else [ledger.words(m[3]) for m in _CURRENT.finditer(answer)]
+    excerpts = [] if answer.startswith(NO_MATCH) else [part for m in _CURRENT.finditer(answer) for part in _turns(m[3])]
     decision_lines, turn_lines, families = [], [], []
     for scope in sorted(set(scopes) - {"public"}):
         folder = ledger.book(store, scope)
@@ -226,7 +232,7 @@ def ledger_answer(store, scopes, query, answer):
         return "\n".join(lines)
 
     def label(item):
-        stale = any(_overlaps(ledger.words(item[3]), family) for family in families)
+        stale = any(_overlaps(part, family) for part in _turns(item[3]) for family in families)
         return f"{item[1]} [archive; the ledger decision above is in force]\n{item[2]}" if stale else item[0]
 
     return "\n".join(lines) + "\n" + _CURRENT.sub(label, answer)
