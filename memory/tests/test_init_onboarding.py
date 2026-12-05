@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+import coldmemory
 from coldmemory import cartridge_spec as spec
 from coldmemory import hooks_snippet, ingest, init_cmd, ledger
 from coldmemory.mcp_server import Server
@@ -85,6 +86,17 @@ def test_pyproject_metadata_and_fresh_user_install(tmp_path):
     assert project["requires-python"] == ">=3.11"
     assert project["scripts"]["coldmemory"] == "coldmemory.__main__:main"
     assert project["optional-dependencies"] == {"hybrid": ["numpy", "onnxruntime", "tokenizers"]}
+    assert project["urls"] == {
+        "Homepage": "https://coldstack.dev",
+        "Documentation": "https://coldstack.dev/proof",
+        "Repository": "https://github.com/coldstack-dev/coldstack",
+        "Issues": "https://github.com/coldstack-dev/coldstack/issues",
+    }
+    assert project["authors"] == [{"name": "ColdStack"}]
+    assert project["keywords"] and project["classifiers"]
+    assert "Operating System :: POSIX :: Linux" in project["classifiers"]
+    assert "Operating System :: MacOS" not in project["classifiers"]
+    assert coldmemory.__version__ == "0.3.6"
     data_files = meta["tool"]["setuptools"]["data-files"]
     packaged = {item for values in data_files.values() for item in values}
     assert {

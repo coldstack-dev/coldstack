@@ -1530,7 +1530,10 @@ def test_package_imports_only_the_standard_library():
             for name in names:
                 if name.split(".")[0] not in sys.stdlib_module_names:
                     lazy[path.name].add(name.split(".")[0])
-    assert lazy == {"hybrid.py": {"numpy", "onnxruntime", "tokenizers"}}
+    assert lazy == {
+        "hybrid.py": {"numpy", "onnxruntime", "tokenizers"},
+        "hermes_provider.py": {"agent"},
+    }
 
 
 # Benchmark

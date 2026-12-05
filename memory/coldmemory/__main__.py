@@ -114,7 +114,11 @@ def main(argv=None):
     init_cmd.register(commands)
     for name in ("decide", "decisions", "forget"):
         commands.add_parser(name, add_help=False, help=f"decision ledger: python -m coldmemory.ledger {name} --help")
+    commands.add_parser("mcp", add_help=False, help="run the stdio MCP server: coldmemory mcp --help")
     argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["mcp"]:
+        from . import mcp_server
+        return mcp_server.main(argv[1:])
     if argv[:1] and argv[0] in ("decide", "decisions", "forget"):
         from . import ledger
         return ledger.main(["list" if argv[0] == "decisions" else argv[0], *argv[1:]])

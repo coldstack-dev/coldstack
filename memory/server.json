@@ -1,0 +1,51 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.coldstack-dev/coldmemory",
+  "title": "ColdMemory",
+  "description": "Local-first agent memory: owner decisions and file:line quotes read from disk now. Pure stdlib.",
+  "version": "0.3.6",
+  "websiteUrl": "https://coldstack.dev",
+  "repository": {
+    "url": "https://github.com/coldstack-dev/coldstack",
+    "source": "github",
+    "subfolder": "memory"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "coldmemory",
+      "version": "0.3.6",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp",
+          "description": "Run the stdio MCP server"
+        },
+        {
+          "type": "positional",
+          "value": "--local-unsigned",
+          "description": "Serve your own local private store without a signing key"
+        },
+        {
+          "type": "named",
+          "name": "--tools",
+          "value": "memory_ask",
+          "description": "Serve only the memory_ask tool"
+        },
+        {
+          "type": "named",
+          "name": "--store",
+          "description": "ColdMemory store folder, as an absolute path (coldmemory init creates one)",
+          "placeholder": "/home/you/.local/share/coldmemory",
+          "format": "filepath",
+          "isRequired": true
+        }
+      ]
+    }
+  ]
+}

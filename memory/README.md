@@ -1,5 +1,7 @@
 # ColdMemory v0.3
 
+<!-- mcp-name: io.github.coldstack-dev/coldmemory -->
+
 ColdMemory gives any MCP client short answers from your notes and repos. Each answer quotes live files, with the exact path and lines.
 
 - **It works today without a GPU.** Disk search is the default.
@@ -36,7 +38,7 @@ The answer quotes the current NATS decision and says the RabbitMQ note is out of
 
 ## Serve a signed scope
 
-Provision keys once on the signer. Keep the public-key copies used by the server outside the bundle store. The policy file contains a `mosaics` array. Each rule has an `entity` string and at least two distinct `facts` strings. Use the review and custody guidance in [THREAT_MODEL.md](THREAT_MODEL.md).
+Provision keys once on the signer. Keep the public-key copies used by the server outside the bundle store. The policy file contains a `mosaics` array. Each rule has an `entity` string and at least two distinct `facts` strings. Use the review and custody guidance in [THREAT_MODEL.md](https://github.com/coldstack-dev/coldstack/blob/main/memory/THREAT_MODEL.md).
 
 ```bash
 mkdir -p -m 700 ~/.local/share/coldmemory-keys
@@ -150,7 +152,7 @@ python3 -m coldmemory.hooks_snippet claude-code --push --local-unsigned --store 
 - **Before a compaction (opt-in).** `--push --pre-compact` adds a `PreCompact` hook. It reads the last 256 KiB of the transcript, writes every recent owner turn holding a marked line to the ledger at that turn's own time (no model calls; a turn already kept is not applied again), and shows the user a one-line `systemMessage` counting the decisions and ruled-out options on disk. A turn this session already kept in `turns.jsonl` is never applied again, so a decision forgotten since stays forgotten. Without the flag the printed hooks are unchanged.
 - **Clients without a hook.** For these, `python3 -m coldmemory.ledger tail --store "$STORE" --every 5` copies new owner lines from Claude Code and Codex transcripts, oldest first, keeping the assistant text before a confirmation.
 - **Query tool.** `memory_ask` lists the decisions in force that match the question first, including those matched only by the words of a version they replaced. Then come matching owner messages, then the archive answer. An archive excerpt that shares words with a matched decision is labelled `archive` instead of `current`. A server for the `public` scope never reads a ledger. The query tool still needs a compiled archive bundle; a store with only a ledger answers through `decisions` and the hook, not `memory_ask`.
-- **Hermes.** [integrations/hermes/coldmemory](integrations/hermes/coldmemory/__init__.py) is a native Hermes memory provider. It sends NOW in the system prompt, which Hermes rebuilds after compression, and the per-turn delta and quotes through `prefetch`. `on_pre_compress` asks the summarizer not to restate decisions. Install `coldmemory` into Hermes's Python environment (via `pyproject.toml`), and never put `$HERMES_HOME/plugins` on `PYTHONPATH` ahead of the `coldmemory` package (if `$HERMES_HOME/plugins` is on `PYTHONPATH`, keep the ColdMemory package root ahead of it so the plugin folder never shadows `coldmemory`).
+- **Hermes.** `pip install coldmemory` into Hermes's Python environment registers a native Hermes memory provider through the `hermes_agent.memory_providers` entry point; Run `coldmemory init` first; `hermes memory setup` then asks for that store folder and a scope. Archive quotes and the `coldmemory_ask` tool also need `COLDMEMORY_LOCAL_UNSIGNED=1` in Hermes's `.env` for a local unsigned store such as the one `coldmemory init` makes, or `COLDMEMORY_TRUST_KEY` (a public key file) for a signed store; without either, Hermes gets only the decisions. [integrations/hermes/coldmemory](https://github.com/coldstack-dev/coldstack/blob/main/memory/integrations/hermes/coldmemory/__init__.py) is the same provider for a plugin-folder install. It sends NOW in the system prompt, which Hermes rebuilds after compression, and the per-turn delta and quotes through `prefetch`. `on_pre_compress` asks the summarizer not to restate decisions. For a plugin-folder install, never put `$HERMES_HOME/plugins` on `PYTHONPATH` ahead of the `coldmemory` package (if `$HERMES_HOME/plugins` is on `PYTHONPATH`, keep the ColdMemory package root ahead of it so the plugin folder never shadows `coldmemory`).
 
 ### MCP tools
 
@@ -162,9 +164,9 @@ python3 -m coldmemory.hooks_snippet claude-code --push --local-unsigned --store 
 | `memory_status()` | Shows files added, changed or deleted since compile |
 | `memory_record_note(title, decision, source_paths)` | Saves a note to a private queue for your approval |
 
-Pass `--tools memory_ask` (a comma-separated list) to serve only some tools. The `tools/list` schema for all five tools is 669 tokens and for `memory_ask` alone 234 (`o200k_base`); clients that load tools eagerly send it with their requests. [skills/coldmemory/SKILL.md](skills/coldmemory/SKILL.md) lets a coding agent install ColdMemory for its user.
+Pass `--tools memory_ask` (a comma-separated list) to serve only some tools. The `tools/list` schema for all five tools is 669 tokens and for `memory_ask` alone 234 (`o200k_base`); clients that load tools eagerly send it with their requests. [skills/coldmemory/SKILL.md](https://github.com/coldstack-dev/coldstack/blob/main/memory/skills/coldmemory/SKILL.md) lets a coding agent install ColdMemory for its user.
 
-The server uses stdio, so it opens no port. It connects to nothing unless you choose `--backend llama-server`, which accepts only `http://127.0.0.1:PORT`.
+`coldmemory mcp` takes the same arguments as `python3 -m coldmemory.mcp_server`. The server uses stdio, so it opens no port. It connects to nothing unless you choose `--backend llama-server`, which accepts only `http://127.0.0.1:PORT`.
 
 ### Optional CPU hybrid retrieval
 
@@ -272,7 +274,7 @@ sha256sum -c SHA256SUMS
 - The tests need `pytest`. To run the optional v2 spec compatibility check, set `COLDMEMORY_V2_SPEC=<V2_SPEC_PATH>` (requires `cryptography`). `-rs` shows a skipped check.
 - The benchmark measures which evidence reaches the agent. It doesn't grade LLM answers. Mock recall replays training rows, so it says nothing about how well trained weights work.
 - All notes, repos and planted secrets in the tests are synthetic.
-- `coldmemory.bench_v1` generates a 291-file synthetic company (about 44,700 tokens across two Obsidian vaults, a Notion export and two git repos) from a fixed seed. It scores Full context, naive BM25 RAG, a tuned hybrid and ColdMemory on 100 questions in four families (paraphrase multi-hop, marked and unmarked supersession, disk grounding after edits, and 20 planted canary secrets with 20 permitted controls), plus token cost measured across all 100. `--out` also writes the corpus, questions, results and `SHA256SUMS`. Results: [docs/bench-v1.md](docs/bench-v1.md). Answers quote absolute paths and the brief limit counts them, so the bench builds its corpus under `/tmp` when it is writable, ignoring `TMPDIR`. A fixed short prefix keeps the committed report reproducible on hosts with writable `/tmp`. Other temporary directory paths can change which evidence fits.
+- `coldmemory.bench_v1` generates a 291-file synthetic company (about 44,700 tokens across two Obsidian vaults, a Notion export and two git repos) from a fixed seed. It scores Full context, naive BM25 RAG, a tuned hybrid and ColdMemory on 100 questions in four families (paraphrase multi-hop, marked and unmarked supersession, disk grounding after edits, and 20 planted canary secrets with 20 permitted controls), plus token cost measured across all 100. `--out` also writes the corpus, questions, results and `SHA256SUMS`. Results: [docs/bench-v1.md](https://github.com/coldstack-dev/coldstack/blob/main/memory/docs/bench-v1.md). Answers quote absolute paths and the brief limit counts them, so the bench builds its corpus under `/tmp` when it is writable, ignoring `TMPDIR`. A fixed short prefix keeps the committed report reproducible on hosts with writable `/tmp`. Other temporary directory paths can change which evidence fits.
 - When a long path would push evidence past the brief limit, citations become relative to a `Paths are relative to <dir>` line at the top of the answer.
 - The disk backend scores 20/20 on paraphrase multi-hop. When a question names one note by its title, alias or metadata and that note only links to the facts, it follows wikilinks, backlinks and shared aliases, tags and entities for up to two hops, then quotes the best-matching live lines.
 - When the matching line sits deep inside a long block, such as one key in a YAML map, the quote starts at that line instead of at the top of the block.

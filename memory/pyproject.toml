@@ -5,17 +5,41 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "coldmemory"
 dynamic = ["version"]
-description = "Private memory bundles, checked against live disk, served over local MCP."
+description = "Local-first AI agent memory with live file:line disk grounding, Keyed Decision Ledger, and local MCP — pure Python stdlib."
 readme = "README.md"
 license = {text = "Apache-2.0"}
+authors = [{name = "ColdStack"}]
 requires-python = ">=3.11"
 dependencies = []
+keywords = ["mcp", "memory", "ai-agents", "claude-code", "codex", "sqlite", "local-first"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Libraries",
+    "Topic :: Text Processing :: Indexing",
+]
+
+[project.urls]
+Homepage = "https://coldstack.dev"
+Documentation = "https://coldstack.dev/proof"
+Repository = "https://github.com/coldstack-dev/coldstack"
+Issues = "https://github.com/coldstack-dev/coldstack/issues"
 
 [project.optional-dependencies]
 hybrid = ["numpy", "onnxruntime", "tokenizers"]
 
 [project.scripts]
 coldmemory = "coldmemory.__main__:main"
+
+[project.entry-points."hermes_agent.memory_providers"]
+coldmemory = "coldmemory.hermes_provider:register"
 
 [tool.setuptools.dynamic]
 version = {attr = "coldmemory.__version__"}
