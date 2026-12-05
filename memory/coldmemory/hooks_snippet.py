@@ -60,17 +60,21 @@ def claude_hooks(store, package_root=None, python=sys.executable, *, scope="priv
 
 
 def push_hooks(store, package_root=None, python=sys.executable, *, scope="private", trust_key=None,
-               local_unsigned=False):
+               local_unsigned=False, pre_compact=False):
     """Claude Code, OpenBot (Claude agents) and Codex hooks: NOW at start and after compaction, a delta each turn.
 
     Use these instead of claude_hooks, never with them: NOW replaces the L0 brief so nothing is sent twice.
     After a compaction, SessionStart with source compact gets NOW at once; PostCompact alone makes the next prompt
-    get it; both for one compaction count once. For a signed store, the client's COLD_ALLOWED_SCOPES must list the scope."""
+    get it; both for one compaction count once. pre_compact adds the PreCompact hook that writes marked owner lines
+    to the ledger before compaction. For a signed store, the client's COLD_ALLOWED_SCOPES must list the scope."""
     command = _hook_command(package_root, python, "coldmemory.push",
                             *_store_args(store, scope, trust_key, local_unsigned))
     hook = {"hooks": [{"type": "command", "command": command, "timeout": 5}]}
-    return json.dumps({"hooks": {"SessionStart": [{"matcher": "startup|resume|clear|compact", **hook}],
-                                 "PostCompact": [hook], "UserPromptSubmit": [hook]}}, indent=2)
+    hooks = {"SessionStart": [{"matcher": "startup|resume|clear|compact", **hook}],
+             "PostCompact": [hook], "UserPromptSubmit": [hook]}
+    if pre_compact:
+        hooks["PreCompact"] = [hook]
+    return json.dumps({"hooks": hooks}, indent=2)
 
 
 def server_config(store, package_root=None, python=sys.executable, *, scope="private", trust_key=None,
@@ -136,15 +140,19 @@ def main(argv=None):
                         help="claude-code only: print SessionStart and PostCompact hooks to merge into settings.json")
     parser.add_argument("--push", action="store_true",
                         help="claude-code or codex: print the NOW and per-turn push hooks (use instead of --hooks)")
+    parser.add_argument("--pre-compact", action="store_true",
+                        help="with --push: also print the PreCompact hook that saves marked owner lines first")
     parser.add_argument("--tools", help="comma-separated MCP tools to serve (e.g. memory_ask)")
     args = parser.parse_args(argv)
     if args.hooks and args.client != "claude-code":
         parser.error("--hooks is for claude-code")
     if args.push and args.client not in ("claude-code", "codex"):
         parser.error("--push is for claude-code and codex")
+    if args.pre_compact and not args.push:
+        parser.error("--pre-compact needs --push")
     if args.tools and (args.hooks or args.push):
         parser.error("--tools applies to MCP server snippets, not --hooks or --push")
-    make = (push_hooks if args.push else claude_hooks if args.hooks
+    make = (partial(push_hooks, pre_compact=args.pre_compact) if args.push else claude_hooks if args.hooks
             else partial(snippet, args.client, tools=args.tools))
     print(make(args.store, scope=args.scope, trust_key=args.trust_key, local_unsigned=args.local_unsigned))
 

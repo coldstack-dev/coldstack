@@ -216,6 +216,8 @@ def ledger_answer(store, scopes, query, answer):
         for d in matched:
             replaces = f", replaces {d.supersedes}" if d.supersedes else ""
             decision_lines += [f"- {d.cite(store)} [in force since {d.decided[:10]}{replaces}]", f'  "{d.quote}"']
+            decision_lines += [f'  ruled out ({os.path.relpath(d.path, store)}:{n}): "{w}"'
+                               for n, w in zip(d.why_not_lines, d.why_not)]
         turns = ledger.search_turns(folder, query)
         if turns:
             turn_lines.append(f"The owner said in {scope} (newest first)")

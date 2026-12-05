@@ -3,7 +3,8 @@
 Each scope has its own ledger, <store>/_ledger/<scope> (a "book"); the public scope has none. `<key>.md` holds
 the decision in force for that key in the owner's words, with secrets redacted and whitespace collapsed to one
 line. Updating a key moves the old file to history/ and links the two with supersedes/superseded_by, so a
-superseded decision is never served as current. turns.jsonl keeps each owner turn, with secrets redacted, the
+superseded decision is never served as current. Each option the owner ruled out is one `why not:` line after
+the words, so it keeps its own file:line. turns.jsonl keeps each owner turn, with secrets redacted, the
 moment it is said, so the query tool finds it at once; short confirmations ("yes, do it") keep the end of the
 proposal they answered and feed NOW's 48 hour recent list.
 """
@@ -24,7 +25,10 @@ from .cartridge_spec import _check_private
 from .redact import scrub
 
 KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
-CAPTURE = re.compile(r"^\s*(remember|decided|decision)\s*:\s*(.+)$", re.I | re.M)
+CAPTURE = re.compile(r"^\s*(remember|decided|decision|rule)\s*:\s*(.+)$", re.I | re.M)
+WHY_NOT = re.compile(r"^\s*(?:why[ -]?not|rejected)\s*:\s*(.+)$", re.I)
+WHY_NOT_LINE = "why not: "
+WHY_NOT_MAX = 8
 CONFIRM = re.compile(r"^\s*(yes|yep|yeah|ok|okay|go|go ahead|do it|approved|agreed|sounds good|ship it|lgtm|"
                      r"launch it|merge it)\b", re.I)
 RELAYED = "sent this message, not the user"
@@ -46,6 +50,8 @@ class Decision:
     supersedes: str
     path: Path
     line: int
+    why_not: tuple = ()
+    why_not_lines: tuple = ()
 
     def cite(self, base):
         return f"{os.path.relpath(self.path, base)}:{self.line}"
@@ -97,8 +103,10 @@ def _read(path):
     body = [(n, text) for n, text in enumerate(lines[end + 1:], end + 2) if text.strip()]
     if not body or not KEY.fullmatch(meta.get("key", "")):
         return None
+    rejected = [(n, text[len(WHY_NOT_LINE):]) for n, text in body[1:] if text.startswith(WHY_NOT_LINE)]
     return Decision(meta["key"], body[0][1], meta.get("decided", ""), meta.get("author", "owner"),
-                    meta.get("source", ""), meta.get("supersedes", ""), path, body[0][0])
+                    meta.get("source", ""), meta.get("supersedes", ""), path, body[0][0],
+                    tuple(text for _, text in rejected), tuple(n for n, _ in rejected))
 
 
 def load(folder):
@@ -118,9 +126,20 @@ def history(folder, key):
     return sorted(found, key=lambda d: d.decided, reverse=True)
 
 
-def decide(folder, key, quote, *, source="", author="owner", decided=None):
-    """Write the decision for key. An existing decision for the key moves to history/ and is superseded.
-    Writing the words already in force changes nothing."""
+def _why_not(why_not):
+    items = [why_not] if isinstance(why_not, str) else why_not or ()
+    found = []
+    for item in items:
+        text = _one_line(item, 300)
+        if text and text not in found:
+            found.append(text)
+    return tuple(found[:WHY_NOT_MAX])
+
+
+def decide(folder, key, quote, *, source="", author="owner", decided=None, why_not=()):
+    """Write the decision for key, with the options the owner ruled out. An existing decision for the key moves to
+    history/ and is superseded; the new one carries only its own why_not. Writing what is already in force changes
+    nothing."""
     key = key.strip().lower()
     if not KEY.fullmatch(key):
         raise ValueError("a decision key is lowercase letters, digits and dashes, at most 64 characters")
@@ -129,7 +148,7 @@ def decide(folder, key, quote, *, source="", author="owner", decided=None):
         raise ValueError("a decision needs the owner's words")
     folder = Path(folder)
     with _locked(folder):
-        return _decide(folder, key, quote, source, author, decided)
+        return _decide(folder, key, quote, source, author, decided, _why_not(why_not))
 
 
 @contextlib.contextmanager
@@ -143,10 +162,10 @@ def _locked(folder):
         os.close(fd)
 
 
-def _decide(folder, key, quote, source, author, decided):
+def _decide(folder, key, quote, source, author, decided, why_not):
     path, supersedes = folder / f"{key}.md", ""
     old = _read(path) if path.exists() else None
-    if old and (old.quote == quote or (decided and _seconds(decided) < _seconds(old.decided))):
+    if old and ((old.quote, old.why_not) == (quote, why_not) or (decided and _seconds(decided) < _seconds(old.decided))):
         return old
     if old:
         _mkdir(folder / "history")
@@ -160,7 +179,8 @@ def _decide(folder, key, quote, source, author, decided):
     meta = [f"key: {key}", f"decided: {decided or now_iso()}", f"author: {author}"]
     meta += [f"source: {_one_line(source, 300)}"] if source else []
     meta += [f"supersedes: {supersedes}"] if supersedes else []
-    _write(path, "---\n" + "\n".join(meta) + "\n---\n" + quote + "\n")
+    _write(path, "---\n" + "\n".join(meta) + "\n---\n" + "".join(f"{line}\n" for line in
+                                                                (quote, *(WHY_NOT_LINE + w for w in why_not))))
     return _read(path)
 
 
@@ -186,10 +206,10 @@ def family(folder, d):
 
 def match(folder, decisions, query, limit=3):
     """Decisions whose words, or the words of a version they replaced, share enough with the query, best first."""
-    asked = words(query)
+    asked = words(query) - {"not"}
     if not asked:
         return []
-    scored = [(len(asked & family(folder, d)), i, d) for i, d in enumerate(decisions)]
+    scored = [(len(asked & (family(folder, d) | words(" ".join(d.why_not)))), i, d) for i, d in enumerate(decisions)]
     need = min(2, len(asked))
     return [d for score, _, d in sorted(scored, key=lambda s: (-s[0], s[1])) if score >= need][:limit]
 
@@ -263,8 +283,20 @@ def owner_words(text):
     return (text or "").rpartition(OPENBOT_MESSAGE)[2]
 
 
+def marked(text):
+    """(words, ruled-out options) for each `remember:`/`decided:`/`decision:`/`rule:` line of a turn. A `why not:`
+    or `rejected:` line belongs to the marked line above it."""
+    found = []
+    for line in text.splitlines():
+        if mark := CAPTURE.match(line):
+            found.append((mark[2], []))
+        elif (why := WHY_NOT.match(line)) and found:
+            found[-1][1].append(why[1])
+    return found
+
+
 def capture(folder, text, *, source="", previous="", when=None):
-    """Keep one owner turn: append it to turns.jsonl and write each `remember:`/`decided:` line as a decision.
+    """Keep one owner turn: append it to turns.jsonl and write each marked line (see marked) as a decision.
 
     `decided: some-key: words` sets that key; without a key the first content words name it. Messages relayed
     from another agent are not the owner's words and are not kept. A turn already recorded is not applied again,
@@ -273,7 +305,7 @@ def capture(folder, text, *, source="", previous="", when=None):
     if not remember_turn(folder, text, source=source, previous=previous, when=when):
         return []
     written = []
-    for _, rest in CAPTURE.findall(text):
+    for rest, why_not in marked(text):
         head, sep, tail = rest.partition(":")
         if sep and KEY.fullmatch(head.strip().lower()) and tail.strip():
             key, quote = head.strip().lower(), tail
@@ -281,7 +313,7 @@ def capture(folder, text, *, source="", previous="", when=None):
             named = "-".join(sorted(words(rest), key=rest.lower().find)[:5])
             key, quote = re.sub(r"[^a-z0-9]+", "-", named)[:64].strip("-"), rest
         try:
-            written.append(decide(folder, key, quote, source=source, decided=when))
+            written.append(decide(folder, key, quote, source=source, decided=when, why_not=why_not))
         except ValueError:
             continue
     return written
@@ -344,8 +376,10 @@ def main(argv=None):
             sub.add_argument(arg)
         return sub
 
-    command("decide", "record or replace the owner's decision for a key", "key", "text").add_argument(
-        "--source", default="", help="file:line the words came from")
+    sub = command("decide", "record or replace the owner's decision for a key", "key", "text")
+    sub.add_argument("--source", default="", help="file:line the words came from")
+    sub.add_argument("--why-not", action="append", default=[], metavar="OPTION",
+                     help="an option the owner ruled out, with the reason; repeat for each")
     command("list", "decisions in force, newest first")
     command("forget", "delete a decision (same as rm)", "key")
     command("history", "superseded decisions for a key", "key")
@@ -356,8 +390,9 @@ def main(argv=None):
     try:
         folder = book(args.store, args.scope)
         if args.command == "decide":
-            d = decide(folder, args.key, args.text, source=args.source)
-            print(f"{d.key}: {d.quote}" + (f" (supersedes {d.supersedes})" if d.supersedes else ""))
+            d = decide(folder, args.key, args.text, source=args.source, why_not=args.why_not)
+            print(f"{d.key}: {d.quote}" + (f" (supersedes {d.supersedes})" if d.supersedes else "")
+                  + "".join(f"\n  why not: {w}" for w in d.why_not))
         elif args.command == "tail":
             print(f"{tail(folder, args.root or None, args.every)} owner turns read")
         elif args.command == "forget":
@@ -365,7 +400,8 @@ def main(argv=None):
             print(f"forgot {args.key}")
         else:
             for d in load(folder) if args.command == "list" else history(folder, args.key):
-                print(f"{d.key} {d.decided} {d.cite(store_of(folder))}: {d.quote}")
+                print(f"{d.key} {d.decided} {d.cite(store_of(folder))}: {d.quote}"
+                      + "".join(f"\n  why not: {w}" for w in d.why_not))
     except (OSError, ValueError) as error:
         sys.exit(f"coldmemory: {error}")
 

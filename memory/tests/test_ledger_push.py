@@ -575,3 +575,132 @@ def test_a_quoted_question_with_an_appended_reply_is_still_relabelled_against_th
              "for the team outing next week.")
     answer = ledger_answer(store, {"private"}, "Was it Tuesday?", f'- notes/chat.md:3-7 [current]\n  "{quote}"')
     assert "Deploys run on Thursdays." in answer and "[current]" not in answer and "notes/chat.md:3-7 [archive;" in answer
+
+
+REJECTED = ["Redis (extra daemon)", "Mem0 (LLM ingest tax)"]
+
+
+def test_decide_keeps_why_not_through_load_answer_now_and_supersession(store, book):
+    env = {**os.environ, "PYTHONPATH": str(ROOT)}
+    done = subprocess.run([sys.executable, "-B", "-m", "coldmemory", "decide", "--store", str(store), "memory-store",
+                           "Keep memory in SQLite FTS5 files on disk.", "--why-not", REJECTED[0],
+                           "--why-not", REJECTED[1]], capture_output=True, text=True, env=env, timeout=60)
+    assert done.returncode == 0, done.stderr
+    d, = ledger.load(book)
+    assert d.quote == "Keep memory in SQLite FTS5 files on disk." and d.why_not == tuple(REJECTED)
+    lines = d.path.read_text().splitlines()
+    assert [lines[n - 1] for n in d.why_not_lines] == [f"why not: {w}" for w in REJECTED]
+    assert ledger.match(book, ledger.load(book), "why not Redis?") == [d]
+    answer = ask(store, "why not redis for the memory store?")
+    for n, w in zip(d.why_not_lines, REJECTED):
+        assert f'ruled out (_ledger/private/memory-store.md:{n}): "{w}"' in answer
+    now, shown, _ = push.render_now(book)
+    assert shown == ["memory-store"] and f"Ruled out (_ledger/private/memory-store.md:{d.why_not_lines[0]})" in now
+    assert all(w in now for w in REJECTED) and push.tokens(now) <= push.NOW_TOKENS
+    same = ledger.decide(book, "memory-store", d.quote, why_not=REJECTED)
+    assert same.path == d.path and not ledger.history(book, "memory-store")
+    new = ledger.decide(book, "memory-store", d.quote, why_not="Postgres (a server to run)")
+    assert new.why_not == ("Postgres (a server to run)",) and new.supersedes
+    old, = ledger.history(book, "memory-store")
+    assert old.why_not == tuple(REJECTED)
+    assert "Redis" not in push.render_now(book)[0]
+
+
+def test_a_legacy_decision_file_without_why_not_reads_as_before(book):
+    book.mkdir(mode=0o700, parents=True)
+    path = book / "deploy-window.md"
+    path.write_text("---\nkey: deploy-window\ndecided: 2026-11-01T00:00:00+00:00\nauthor: owner\n---\n"
+                    "Deploys only on Tuesdays.\n")
+    path.chmod(0o600)
+    d, = ledger.load(book)
+    assert (d.quote, d.line, d.why_not, d.why_not_lines) == ("Deploys only on Tuesdays.", 6, (), ())
+    assert "Ruled out" not in push.render_now(book)[0]
+    assert ledger.decide(book, "deploy-window", "Deploys only on Tuesdays.") == d
+
+
+def test_push_pre_compact_hook_is_opt_in(store):
+    default = hooks_snippet.push_hooks(store, local_unsigned=True)
+    assert default == hooks_snippet.push_hooks(store, local_unsigned=True, pre_compact=False)
+    assert "PreCompact" not in default
+    config = json.loads(hooks_snippet.push_hooks(store, local_unsigned=True, pre_compact=True))
+    assert config["hooks"]["PreCompact"] == json.loads(default)["hooks"]["PostCompact"]
+    assert {k: v for k, v in config["hooks"].items() if k != "PreCompact"} == json.loads(default)["hooks"]
+    run = lambda *a: subprocess.run([sys.executable, "-B", "-m", "coldmemory.hooks_snippet", *a, "--store", str(store),
+                                     "--local-unsigned"], capture_output=True, text=True, timeout=60)
+    plain, opted = run("claude-code", "--push"), run("claude-code", "--push", "--pre-compact")
+    assert plain.stdout == default + "\n" and json.loads(opted.stdout) == config
+    assert run("claude-code", "--pre-compact").returncode != 0 and run("grok", "--push", "--pre-compact").returncode != 0
+
+
+def test_a_chat_only_rule_and_why_not_survive_a_compaction_cycle(store, book, tmp_path):
+    transcript = tmp_path / "session.jsonl"
+    said = ("Let's settle storage.\nrule: memory-store: Keep memory in SQLite files on disk, no daemon.\n"
+            "why not: Redis (extra daemon to babysit)\nrejected: Mem0 (LLM ingest tax on every write)")
+    rows = [{"type": "user", "timestamp": "2026-12-05T10:00:00+00:00", "message": {"content": said}},
+            {"type": "assistant", "timestamp": "2026-12-05T10:00:05+00:00", "message": {"content": "Noted."}},
+            {"type": "user", "timestamp": "2026-12-05T10:01:00+00:00", "message": {"content": "carry on"}}]
+    transcript.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    config = json.loads(hooks_snippet.push_hooks(store, local_unsigned=True, pre_compact=True))
+    command = config["hooks"]["PreCompact"][0]["hooks"][0]["command"].replace("coldmemory.push", "coldmemory.push --deadline 30")
+    env = {k: v for k, v in os.environ.items() if k != "COLD_ALLOWED_SCOPES"} | {"XDG_STATE_HOME": str(tmp_path / "state")}
+    session = {"session_id": "cycle", "transcript_path": str(transcript)}
+    hook(command, {"hook_event_name": "SessionStart", "source": "startup", **session}, env)
+    before, _ = hook(command, {"hook_event_name": "PreCompact", "trigger": "auto", "custom_instructions": "", **session}, env)
+    assert before.returncode == 0 and before.stderr == ""
+    assert "1 decisions and 2 ruled-out options are on disk" in json.loads(before.stdout)["systemMessage"]
+    d, = ledger.load(book)
+    assert d.quote == "Keep memory in SQLite files on disk, no daemon." and d.decided == "2026-12-05T10:00:00+00:00"
+    assert d.why_not == ("Redis (extra daemon to babysit)", "Mem0 (LLM ingest tax on every write)")
+    again, _ = hook(command, {"hook_event_name": "PreCompact", "trigger": "manual", **session}, env)
+    assert again.returncode == 0 and len(ledger.load(book)) == 1 and not ledger.history(book, "memory-store")
+    assert (book / "turns.jsonl").read_text().count("rule: memory-store") == 1
+    post, _ = hook(command, {"hook_event_name": "PostCompact", **session}, env)
+    assert post.returncode == 0 and post.stdout == ""
+    state = json.loads(next((tmp_path / "state" / "coldmemory" / "push").glob("*.json")).read_text())
+    assert state["epoch"] == 1 and state["owe_now"]
+    prompt, _ = hook(command, {"hook_event_name": "UserPromptSubmit", "prompt": "what next?", **session}, env)
+    now = json.loads(prompt.stdout)["hookSpecificOutput"]["additionalContext"]
+    cite = f"_ledger/private/memory-store.md:{d.why_not_lines[0]}"
+    assert "no daemon" in now and f"Ruled out ({cite})" in now and "Redis (extra daemon to babysit)" in now
+    answer = ask(store, "why not redis for memory?")
+    assert f"{d.cite(store)} [in force since 2026-12-05]" in answer and f'ruled out ({cite}): "Redis' in answer
+    assert d.path.read_text().splitlines()[d.why_not_lines[0] - 1] == "why not: Redis (extra daemon to babysit)"
+
+
+def test_pre_compact_never_fails_on_odd_payloads(store, book, tmp_path):
+    env = {k: v for k, v in os.environ.items() if k != "COLD_ALLOWED_SCOPES"} | {"XDG_STATE_HOME": str(tmp_path / "state")}
+    command = hooks_snippet.push_hooks(store, local_unsigned=True, pre_compact=True)
+    command = json.loads(command)["hooks"]["PreCompact"][0]["hooks"][0]["command"]
+    for event in ({"hook_event_name": "PreCompact"}, {"hook_event_name": "PreCompact", "transcript_path": 3},
+                  {"hook_event_name": "PreCompact", "transcript_path": str(tmp_path / "missing.jsonl")}):
+        done, _ = hook(command, event, env)
+        assert done.returncode == 0 and done.stdout == "" and done.stderr == ""
+
+
+def test_pre_compact_never_brings_back_a_decision_forgotten_since(book, tmp_path):
+    transcript = tmp_path / "session.jsonl"
+    rows = [{"type": "user", "timestamp": "2026-12-05T09:00:00+00:00",
+             "message": {"content": "rule: staging-name: The staging box is called kestrel."}}]
+    rows += [{"type": "user", "timestamp": f"2026-12-05T09:{m:02d}:00+00:00", "message": {"content": "x" * 900}}
+             for m in range(1, 59)]
+    transcript.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    push.save_marked(book, str(transcript), "s")
+    assert [d.key for d in ledger.load(book)] == ["staging-name"]
+    ledger.forget(book, "staging-name")
+    for n in range(100):
+        ledger.remember_turn(book, f"filler turn {n} " + "y" * 900, source="s",
+                             when=f"2026-12-05T10:{n % 60:02d}:{n // 60:02d}+00:00")
+    push.save_marked(book, str(transcript), "s")
+    assert ledger.load(book) == []
+
+
+def test_pre_compact_keeps_a_missed_rule_and_not_keeps_keys_apart(book, tmp_path):
+    ledger.remember_turn(book, "an ordinary later prompt", source="s", when="2026-12-05T10:00:00+00:00")
+    transcript = tmp_path / "session.jsonl"
+    transcript.write_text(json.dumps({"type": "user", "timestamp": "2026-12-05T09:00:00+00:00",
+                                      "message": {"content": "rule: deploy-day: Deploys only on Tuesdays."}}) + "\n")
+    push.save_marked(book, str(transcript), "s")
+    assert [d.key for d in ledger.load(book)] == ["deploy-day"]
+    ledger.capture(book, "remember: Deploy Fridays", source="t")
+    ledger.capture(book, "remember: Do not deploy Fridays", source="t")
+    assert len(ledger.load(book)) == 3 and not ledger.history(book, "deploy-fridays")
