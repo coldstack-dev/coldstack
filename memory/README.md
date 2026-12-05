@@ -49,6 +49,22 @@ python3 -m coldmemory.mcp_server --store "$STORE" --scope public --trust-key "pu
 
 Recompile legacy bundles from reviewed sources to migrate. Restart each client with its scope and independently provisioned trust key. The signed server withholds new and changed files until the next signed revision.
 
+### Scope stacks
+
+One server can mount an ordered stack of scopes, each with its own trust key. A spec is `name[:rw|ro][,auto|fallback|explicit]`; a bare name means `rw,auto`, so `--scope private` works as before. Repeat `--scope` or separate specs with commas:
+
+```bash
+python3 -m coldmemory.mcp_server --store "$STORE" --scope coldvoice:rw,auto --scope orch:ro,auto \
+  --scope personal:ro,explicit --trust-key "coldvoice=$CV_PEM" --trust-key "orch=$ORCH_PEM" --trust-key "personal=$P_PEM"
+```
+
+- `auto` scopes are searched by default, earlier scopes first on close matches, and feed the L0 brief (earlier scopes get the larger share).
+- `fallback` scopes are searched only when every `auto` scope finds nothing, and never feed the brief.
+- `explicit` scopes are searched only when the caller passes `scope="<name>"`, and never feed the brief. A scope that is not mounted is refused.
+- `ro` scopes refuse `memory_record_note`. A locked decision in an `ro` (shared) scope beats a locked one in an `rw` scope.
+- When two scopes hold the same decision key, the earlier scope's decision is in force, unless one is `decide --locked`: a locked decision always wins, is listed first, and is shown in the brief. Later versions of a key keep its lock; `forget` the key to drop it.
+- With more than one scope, `memory_ask` and `memory_locate` take a `scope` argument, a `NO_MATCH` names the scopes it searched and those it did not, and `memory_status` prints the stack.
+
 ## Use your own notes
 
 Keep the store outside every source folder and off shared drives. It must be a local folder you own with mode `0700`; on a shared mount owned by another user, `compile` refuses it. A `repo:` source must be a git checkout; plain paths default to `obsidian:` in `coldmemory init`.

@@ -1,6 +1,7 @@
 """Local MCP server over stdio. It opens no port. Its only possible connection is 127.0.0.1."""
 
 import argparse
+import collections
 import heapq
 import itertools
 import json
@@ -38,6 +39,36 @@ _RULE_NOTE = re.compile(r"\b(?:rules?|decisions?|polic(?:y|ies)|constraints?)\b"
 _BULLET = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
 _LINK = re.compile(r"\[\[[^\]]*\]\]")
 _FENCE_MARK = re.compile(r"(`{3,}|~{3,})")
+ACCESS = ("rw", "ro")
+MODES = ("auto", "fallback", "explicit")
+STACK_PRIOR = 0.1
+ScopeSpec = collections.namedtuple("ScopeSpec", "name writable mode")
+
+
+def parse_stack(specs):
+    """Parse --scope values into an ordered stack. Each value is one or more comma-separated specs such as
+    `private` (same as private:rw,auto), `orch:ro,auto` or `coldvoice:rw,auto,personal:ro,explicit`."""
+    raw = []
+    for spec in specs:
+        for place, token in enumerate(spec.split(",")):
+            token = token.strip()
+            if not place or ":" in token or token not in ACCESS + MODES:
+                name, sep, option = token.partition(":")
+                raw.append((name, [option] if sep else []))
+            else:
+                raw[-1][1].append(token)
+    stack = []
+    for name, options in raw:
+        access, modes = [o for o in options if o in ACCESS], [o for o in options if o in MODES]
+        if len(access) > 1 or len(modes) > 1 or len(access) + len(modes) != len(options):
+            raise ValueError(f"scope {name!r}: options are at most one of rw/ro and one of auto/fallback/explicit")
+        slug(name)
+        if any(s.name == name for s in stack):
+            raise ValueError(f"scope {name} is listed twice")
+        stack.append(ScopeSpec(name, access != ["ro"], modes[0] if modes else "auto"))
+    if not stack:
+        raise ValueError("no scope to serve")
+    return tuple(stack)
 
 
 def _tool(name, description, required=(), read_only=True, **properties):
@@ -193,31 +224,49 @@ def _overlaps(said, family):
     return len(said & family) >= min(2, len(said)) > 0
 
 
-def ledger_answer(store, scopes, query, answer):
+def ledger_answer(store, scopes, query, answer, read_only=()):
     """Put the owner's decisions in force and their matching recent words above the archive answer.
 
-    Only the ledgers of the server's non-public scopes are read. An archive excerpt that shares words (two, or all
-    of a shorter excerpt) with a matching decision, or with any version a decision replaced, is labelled archive and
-    that decision is listed, so an older rule is never shown as current."""
+    Only the ledgers of the given non-public scopes are read, in stack order. When two scopes hold the same key, the
+    earlier scope's decision is in force, unless a scope holds it locked: a locked decision wins and is listed first,
+    and a locked decision in a read-only (shared) scope beats one in a read-write scope.
+    An archive excerpt that shares words (two, or all of a shorter excerpt) with a matching decision, or with any
+    version a decision replaced, is labelled archive and that decision is listed, so an older rule is never shown as
+    current."""
     excerpts = [] if answer.startswith(NO_MATCH) else [part for m in _CURRENT.finditer(answer) for part in _turns(m[3])]
-    decision_lines, turn_lines, families = [], [], []
-    for scope in sorted(set(scopes) - {"public"}):
-        folder = ledger.book(store, scope)
-        everything = ledger.load(folder)
+    names = [scope for scope in dict.fromkeys(scopes) if scope != "public"]
+    loaded = [(scope, folder, ledger.load(folder)) for scope in names for folder in [ledger.book(store, scope)]]
+    winner = {}
+    for scope, folder, everything in loaded:
+        for d in everything:
+            held = winner.get(d.key)
+            if held is None or (d.locked, d.locked and scope in read_only) > (held[2].locked,
+                                                                             held[2].locked and held[0] in read_only):
+                winner[d.key] = (scope, folder, d)
+    picked = {}
+    for scope, folder, everything in loaded:
         matched = ledger.match(folder, everything, query)
         replaced = {d.key: ledger.words(" ".join(old.quote for old in ledger.history(folder, d.key)))
                     for d in everything if d.supersedes}
         matched += [d for d in everything if d not in matched and any(_overlaps(e, replaced.get(d.key, set()))
                                                                        for e in excerpts)]
-        families += [ledger.family(folder, d) for d in matched]
-        if matched:
-            decision_lines.append(f"Decisions in force in {scope} (ColdMemory ledger; a later decision for the same "
-                                  "key replaces older ones)")
         for d in matched:
+            picked.setdefault(d.key, winner[d.key])
+    decision_lines, turn_lines = [], []
+    families = [ledger.family(folder, d) for _, folder, everything in loaded for d in everything if d.key in picked]
+    for locked, scope in itertools.product((True, False), names):
+        found = [d for at, _, d in picked.values() if at == scope and d.locked == locked]
+        if found:
+            decision_lines.append(f"Locked decisions in force in {scope} (ColdMemory ledger; no other scope "
+                                  "overrides them)" if locked else
+                                  f"Decisions in force in {scope} (ColdMemory ledger; a later decision for the same "
+                                  "key replaces older ones)")
+        for d in found:
             replaces = f", replaces {d.supersedes}" if d.supersedes else ""
             decision_lines += [f"- {d.cite(store)} [in force since {d.decided[:10]}{replaces}]", f'  "{d.quote}"']
             decision_lines += [f'  ruled out ({os.path.relpath(d.path, store)}:{n}): "{w}"'
                                for n, w in zip(d.why_not_lines, d.why_not)]
+    for scope, folder, _ in loaded:
         turns = ledger.search_turns(folder, query)
         if turns:
             turn_lines.append(f"The owner said in {scope} (newest first)")
@@ -249,14 +298,25 @@ def _valid(value, schema):
             and all(_valid(item, schema["items"]) for item in value))
 
 
+def _with_scope(tool, names):
+    """A copy of a search tool that takes a scope, offered only when a server mounts more than one scope."""
+    schema = tool["inputSchema"]
+    scope = {**_text(64), "description": "Search only this mounted scope: " + ", ".join(names)}
+    return {**tool, "inputSchema": {**schema, "properties": {**schema["properties"], "scope": scope}}}
+
+
 class Server:
     def __init__(self, store, scopes=("private",), backend="disk", url=None, *, trust_keys=(), local_unsigned=False,
                  tools=None):
-        self.store, self.scopes = store, {slug(s) for s in scopes}
+        self.stack = parse_stack(scopes)
+        self.store, self.scopes = store, tuple(s.name for s in self.stack)
         if unknown := set(tools or ()) - SCHEMAS.keys():
             raise ValueError(f"unknown tools: {', '.join(sorted(unknown))}")
-        self.tools = [tool for tool in TOOLS if tools is None or tool["name"] in tools]
-        if local_unsigned and (trust_keys or self.scopes != {"private"}):
+        stacked = len(self.stack) > 1 or self.stack[0].mode != "auto"
+        self.tools = [_with_scope(tool, self.scopes) if stacked and tool["name"] in ("memory_ask", "memory_locate")
+                      else tool for tool in TOOLS if tools is None or tool["name"] in tools]
+        self.schemas = {tool["name"]: tool["inputSchema"] for tool in self.tools}
+        if local_unsigned and (trust_keys or self.scopes != ("private",)):
             raise ValueError("local unsigned mode requires only the private scope and no trust keys")
         self.trust_keys = None if local_unsigned else list(trust_keys)
         self.anchor_bytes = self._anchor_bytes()
@@ -285,33 +345,93 @@ class Server:
             raise ValueError("no memory bundle is available")
         return self.engines
 
-    def memory_ask(self, query, cartridge="auto", max_words=180):
-        return ledger_answer(self.store, self.scopes, query, self.archive_ask(query, cartridge, max_words))
-
-    def archive_ask(self, query, cartridge="auto", max_words=180):
-        """The archive answer alone, without the ledger."""
-        engines = self._engines()
-        if cartridge == "auto":
-            order = sorted(engines.values(), key=lambda e: e.rank(query), reverse=True)
-        elif cartridge in engines:
-            order = [engines[cartridge]]
+    def _tiers(self, scope=None, cartridge="auto"):
+        """The scope names to search, tier by tier in stack order: the auto scopes, then the fallback scopes. Explicit
+        scopes are searched only when asked for by name, and only a mounted scope can be asked for."""
+        if scope is None:
+            tiers = [[s.name for s in self.stack if s.mode == mode] for mode in ("auto", "fallback")]
+            tiers = [names for names in tiers if names]
+        elif scope in self.scopes:
+            tiers = [[scope]]
         else:
+            raise ValueError(f"scope denied: {scope!r} is not mounted on this server")
+        engines = self._engines()
+        if cartridge != "auto" and not any(cartridge in engines and engines[cartridge].bundle.manifest["scope"] in names
+                                           for names in tiers):
             raise ValueError("no such cartridge")
-        for engine in order:
+        return tiers
+
+    def _in(self, names):
+        return [e for _, e in sorted(self.engines.items()) if e.bundle.manifest["scope"] in names]
+
+    def _rank(self, names, query):
+        """Rank by coverage, with a small lead for earlier scopes in the stack, then by score."""
+        def key(engine):
+            coverage, score = engine.rank(query)
+            place = names.index(engine.bundle.manifest["scope"])
+            return coverage - (STACK_PRIOR if place else 0), -place, score
+        return key
+
+    def _archive(self, names, query, cartridge, max_words):
+        engines = self._in(names)
+        if cartridge != "auto":
+            engines = [e for e in engines if e.bundle.id == cartridge]
+        answer = NO_MATCH
+        for engine in sorted(engines, key=self._rank(names, query), reverse=True):
             answer = engine.ask(query, max_words)
+            if not answer.startswith(NO_MATCH):
+                break
+        return answer
+
+    def _coverage(self, searched):
+        """One line naming the scopes a NO_MATCH covered, for a server with more than one scope."""
+        if len(self.stack) == 1:
+            return ""
+        rest = [name for name in self.scopes if name not in searched]
+        skipped = (" (not searched: " + ", ".join(rest) + " - pass " + " or ".join(f'scope="{n}"' for n in rest)
+                   + ")") if rest else ""
+        return f"\nScopes searched: {', '.join(searched)}{skipped}"
+
+    def memory_ask(self, query, cartridge="auto", max_words=180, scope=None):
+        searched, answer = [], NO_MATCH
+        for names in self._tiers(scope, cartridge):
+            searched += names
+            answer = ledger_answer(self.store, names, query, self._archive(names, query, cartridge, max_words),
+                                   [s.name for s in self.stack if not s.writable])
+            if not answer.startswith(NO_MATCH):
+                return answer
+        return answer + self._coverage(searched)
+
+    def archive_ask(self, query, cartridge="auto", max_words=180, scope=None):
+        """The archive answer alone, without the ledger."""
+        answer = NO_MATCH
+        for names in self._tiers(scope, cartridge):
+            answer = self._archive(names, query, cartridge, max_words)
             if not answer.startswith(NO_MATCH):
                 break
         return answer
 
     def memory_brief(self, max_tokens=BRIEF_TOKENS):
         """Return the L0 brief: a header, then one file:line quote per line. Every cited file is read again."""
-        engines = [engine for _, engine in sorted(self._engines().items())]
-        header = BRIEF_HEADER.format(scope=",".join(sorted(self.scopes)))
+        self._engines()
+        auto = [s.name for s in self.stack if s.mode == "auto"]
+        groups = [group for name in auto if (group := self._in([name]))]
+        engines = [engine for group in groups for engine in group]
+        header = BRIEF_HEADER.format(scope=",".join(auto))
+        if hidden := [f"{s.name} ({s.mode})" for s in self.stack if s.mode != "auto"]:
+            header += " Not in this brief: " + ", ".join(hidden) + "."
         for _ in range(3 * max(1, len(engines))):
             try:
                 for engine in engines:
                     _guarded(engine, engine.corpus.refresh)
-                found, cited = self._brief_lines(engines, max_tokens - tokens(header))
+                found = self._locked_lines(auto)
+                budget = max_tokens - tokens(header) - sum(tokens(line) + 1 for line in found)
+                cited = []
+                for number, group in enumerate(groups):
+                    share = budget if number == len(groups) - 1 else budget * 3 // 5
+                    lines, keys = self._brief_lines(group, share)
+                    budget -= sum(tokens(line) + 1 for line in lines)
+                    found, cited = found + lines, cited + keys
                 same = [_guarded(engine, engine._reread, sorted(keys)) and not engine.corpus.returned()
                         for engine, keys in zip(engines, cited)]
             except _Again:
@@ -322,6 +442,15 @@ class Server:
                     lines.pop()
                 return "\n".join(lines)
         raise Changing("the cited files are changing; try again")
+
+    def _locked_lines(self, names):
+        """Brief lines for the locked decisions in the ledgers of these scopes, so an org law is always in view."""
+        laws, writable = {}, {s.name: s.writable for s in self.stack}
+        for name in sorted(names, key=lambda n: writable[n]):
+            for d in ledger.load(ledger.book(self.store, name)) if name != "public" else ():
+                if d.locked:
+                    laws.setdefault(d.key, f'- {d.cite(self.store)} "{d.quote[:240]}" [locked]')
+        return list(laws.values())
 
     def _rule_candidates(self, engine):
         """Return sorted (-mtime, key, sha256) for every active rule note of the engine, and on a disk index some
@@ -382,8 +511,14 @@ class Server:
                     cited[slot].add(key)
         return lines, cited
 
-    def memory_locate(self, topic, top_k=5):
-        return max(self._engines().values(), key=lambda e: e.rank(topic)).locate(topic, top_k)
+    def memory_locate(self, topic, top_k=5, scope=None):
+        answer = NO_MATCH
+        for names in self._tiers(scope):
+            for engine in sorted(self._in(names), key=self._rank(names, topic), reverse=True):
+                answer = engine.locate(topic, top_k)
+                if not answer.startswith(NO_MATCH):
+                    return answer
+        return answer
 
     def memory_list_cartridges(self):
         return "\n".join(
@@ -392,7 +527,8 @@ class Server:
             for e in self._engines().values()) + self._broken()
 
     def memory_status(self):
-        lines = []
+        lines = ["Scope stack: " + ", ".join(f"{s.name} ({'rw' if s.writable else 'ro'}, {s.mode})"
+                                             for s in self.stack)] if len(self.stack) > 1 else []
         for engine in self._engines().values():
             changes = engine.status()
             days = (time.time() - engine.bundle.manifest["built_at"]) / 86400
@@ -409,18 +545,29 @@ class Server:
     def _broken(self):
         return f"\n{self.broken} bundle(s) failed their checks and are not served." if self.broken and self.trusted is None else ""
 
+    def writable(self, scope):
+        """Raise unless this server mounts the scope read-write."""
+        if not any(s.name == scope and s.writable for s in self.stack):
+            raise ValueError(f"scope {scope} is read-only" if scope in self.scopes else f"scope {scope} is not mounted")
+
     def memory_record_note(self, title, decision, source_paths):
+        denied = None
         for engine in self._engines().values():
             notes = [engine.find(path) for path in source_paths]
             if all(notes):
+                try:
+                    self.writable(engine.bundle.manifest["scope"])
+                except ValueError as error:
+                    denied = denied or error
+                    continue
                 sources = [{"key": n.key, "sha256": n.sha256} for n in notes]
                 entry = record_note(self.store, engine.bundle.id, title, decision, sources)
                 return f"Queued as {entry} in {engine.bundle.id}. It is not used until the owner approves it."
-        raise ValueError("every source path must be an indexed file, all in one cartridge")
+        raise denied or ValueError("every source path must be an indexed file, all in one cartridge")
 
     def call_tool(self, params):
         name, arguments = params.get("name"), params.get("arguments", {})
-        schema = SCHEMAS.get(name) if any(tool["name"] == name for tool in self.tools) else None
+        schema = self.schemas.get(name)
         if schema is None:
             raise RpcError(-32602, "unknown tool")
         if (not isinstance(arguments, dict) or set(schema["required"]) - arguments.keys()
@@ -509,7 +656,9 @@ def serve(server, stdin, stdout):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="coldmemory.mcp_server", description=__doc__)
     parser.add_argument("--store", required=True)
-    parser.add_argument("--scope", action="append", help="scope to serve; repeat for more (default: private)")
+    parser.add_argument("--scope", action="append",
+                        help="scope to serve, as name[:rw|ro][,auto|fallback|explicit]; repeat or separate with "
+                             "commas for an ordered stack (default: private, same as private:rw,auto)")
     parser.add_argument("--backend", choices=("disk", "mock", "llama-server"), default="disk")
     parser.add_argument("--url", help="http://127.0.0.1:PORT, for --backend llama-server")
     parser.add_argument("--trust-key", action="append", default=[], metavar="SCOPE=PUBKEY")

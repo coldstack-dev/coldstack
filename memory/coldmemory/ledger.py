@@ -52,6 +52,7 @@ class Decision:
     line: int
     why_not: tuple = ()
     why_not_lines: tuple = ()
+    locked: bool = False
 
     def cite(self, base):
         return f"{os.path.relpath(self.path, base)}:{self.line}"
@@ -106,7 +107,7 @@ def _read(path):
     rejected = [(n, text[len(WHY_NOT_LINE):]) for n, text in body[1:] if text.startswith(WHY_NOT_LINE)]
     return Decision(meta["key"], body[0][1], meta.get("decided", ""), meta.get("author", "owner"),
                     meta.get("source", ""), meta.get("supersedes", ""), path, body[0][0],
-                    tuple(text for _, text in rejected), tuple(n for n, _ in rejected))
+                    tuple(text for _, text in rejected), tuple(n for n, _ in rejected), meta.get("locked") == "true")
 
 
 def load(folder):
@@ -136,10 +137,11 @@ def _why_not(why_not):
     return tuple(found[:WHY_NOT_MAX])
 
 
-def decide(folder, key, quote, *, source="", author="owner", decided=None, why_not=()):
+def decide(folder, key, quote, *, source="", author="owner", decided=None, why_not=(), locked=None):
     """Write the decision for key, with the options the owner ruled out. An existing decision for the key moves to
     history/ and is superseded; the new one carries only its own why_not. Writing what is already in force changes
-    nothing."""
+    nothing. A locked decision wins over the same key in every other scope of a server's stack; with locked left as
+    None, a new version keeps the lock of the decision it replaces."""
     key = key.strip().lower()
     if not KEY.fullmatch(key):
         raise ValueError("a decision key is lowercase letters, digits and dashes, at most 64 characters")
@@ -148,7 +150,7 @@ def decide(folder, key, quote, *, source="", author="owner", decided=None, why_n
         raise ValueError("a decision needs the owner's words")
     folder = Path(folder)
     with _locked(folder):
-        return _decide(folder, key, quote, source, author, decided, _why_not(why_not))
+        return _decide(folder, key, quote, source, author, decided, _why_not(why_not), locked)
 
 
 @contextlib.contextmanager
@@ -162,10 +164,11 @@ def _locked(folder):
         os.close(fd)
 
 
-def _decide(folder, key, quote, source, author, decided, why_not):
+def _decide(folder, key, quote, source, author, decided, why_not, locked=None):
     path, supersedes = folder / f"{key}.md", ""
     old = _read(path) if path.exists() else None
-    if old and ((old.quote, old.why_not) == (quote, why_not) or (decided and _seconds(decided) < _seconds(old.decided))):
+    locked = bool(old and old.locked) if locked is None else bool(locked)
+    if old and ((old.quote, old.why_not, old.locked) == (quote, why_not, locked) or (decided and _seconds(decided) < _seconds(old.decided))):
         return old
     if old:
         _mkdir(folder / "history")
@@ -179,6 +182,7 @@ def _decide(folder, key, quote, source, author, decided, why_not):
     meta = [f"key: {key}", f"decided: {decided or now_iso()}", f"author: {author}"]
     meta += [f"source: {_one_line(source, 300)}"] if source else []
     meta += [f"supersedes: {supersedes}"] if supersedes else []
+    meta += ["locked: true"] if locked else []
     _write(path, "---\n" + "\n".join(meta) + "\n---\n" + "".join(f"{line}\n" for line in
                                                                 (quote, *(WHY_NOT_LINE + w for w in why_not))))
     return _read(path)
@@ -380,6 +384,8 @@ def main(argv=None):
     sub.add_argument("--source", default="", help="file:line the words came from")
     sub.add_argument("--why-not", action="append", default=[], metavar="OPTION",
                      help="an option the owner ruled out, with the reason; repeat for each")
+    sub.add_argument("--locked", action="store_true",
+                     help="an org law: no other scope in a server's stack can override this key")
     command("list", "decisions in force, newest first")
     command("forget", "delete a decision (same as rm)", "key")
     command("history", "superseded decisions for a key", "key")
@@ -390,8 +396,9 @@ def main(argv=None):
     try:
         folder = book(args.store, args.scope)
         if args.command == "decide":
-            d = decide(folder, args.key, args.text, source=args.source, why_not=args.why_not)
-            print(f"{d.key}: {d.quote}" + (f" (supersedes {d.supersedes})" if d.supersedes else "")
+            d = decide(folder, args.key, args.text, source=args.source, why_not=args.why_not, locked=args.locked or None)
+            print(f"{d.key}: {d.quote}" + (" [locked]" if d.locked else "")
+                  + (f" (supersedes {d.supersedes})" if d.supersedes else "")
                   + "".join(f"\n  why not: {w}" for w in d.why_not))
         elif args.command == "tail":
             print(f"{tail(folder, args.root or None, args.every)} owner turns read")

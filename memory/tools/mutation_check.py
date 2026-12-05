@@ -7,7 +7,7 @@ MUTATIONS = [
     ("changed file on disk trusted", "coldmemory/verifier.py", "if data is None or hashlib.sha256(data).hexdigest() != note.sha256:", "if data is None:"),
     ("linked line holding a query term skipped", "coldmemory/multihop_retriever.py", "                if not found and preferred in unscored:\n", "                if preferred in unscored:\n"),
     ("stale note not replaced", "coldmemory/verifier.py", "if notes[k].sections] if note.stale else []", "if notes[k].sections] if False else []"),
-    ("brief scope outside the allowlist served", "coldmemory/__main__.py", "(args.scope not in configured.split(\",\")", "(False"),
+    ("brief scope outside the allowlist served", "coldmemory/__main__.py", "any(name not in configured.split(\",\")", "any(False"),
     ("superseded note kept in the brief", "coldmemory/mcp_server.py", "return not note.stale and", "return True or"),
     ("hook overrides the launcher scope allowlist", "coldmemory/hooks_snippet.py",
      'f"PYTHONPATH={root}", python,', 'f"PYTHONPATH={root}", f"COLD_ALLOWED_SCOPES={scope}", python,'),

@@ -12,7 +12,7 @@ from . import cartridge_spec as spec
 from . import init_cmd
 from . import sessions as sessions_
 from .ingest import parse_source
-from .mcp_server import Server
+from .mcp_server import Server, parse_stack
 
 def compile_(args):
     policy = json.loads(args.policy.read_text(encoding="utf-8")) if args.policy else None
@@ -38,8 +38,12 @@ def brief(args):
 
     A local unsigned store is the owner's own single scope, so it needs no allowlist."""
     configured = os.environ.get("COLD_ALLOWED_SCOPES", "public")
-    if not args.local_unsigned and (args.scope not in configured.split(",")
-                                    or not re.fullmatch("[a-z0-9][a-z0-9-]*", args.scope)):
+    try:
+        names = [spec.name for spec in parse_stack([args.scope])]
+    except ValueError:
+        names = [args.scope]
+    if not args.local_unsigned and any(name not in configured.split(",") or not re.fullmatch("[a-z0-9][a-z0-9-]*", name)
+                                       for name in names):
         raise ValueError(f"scope denied: {args.scope!r} is not a valid scope listed in COLD_ALLOWED_SCOPES={configured!r}")
     print(Server(args.store, [args.scope], trust_keys=args.trust_key,
                  local_unsigned=args.local_unsigned).memory_brief())
@@ -98,7 +102,7 @@ def main(argv=None):
 
     sub = command("brief", brief, "print the L0 brief: newest rules and decisions with file:line, for a session hook",
                   ident=None)
-    sub.add_argument("--scope", required=True)
+    sub.add_argument("--scope", required=True, help="a scope, or an ordered stack such as orch:rw,auto,public:ro,auto")
 
     for name in ("ask", "status", "brief"):
         commands.choices[name].add_argument("--trust-key", action="append", default=[], metavar="SCOPE=PUBKEY")
