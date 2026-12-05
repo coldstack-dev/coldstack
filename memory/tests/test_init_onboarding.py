@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shlex
 import stat
 import subprocess
@@ -96,7 +97,20 @@ def test_pyproject_metadata_and_fresh_user_install(tmp_path):
     assert project["keywords"] and project["classifiers"]
     assert "Operating System :: POSIX :: Linux" in project["classifiers"]
     assert "Operating System :: MacOS" not in project["classifiers"]
-    assert coldmemory.__version__ == "0.3.6"
+    source = (ROOT / "coldmemory" / "__init__.py").read_text(encoding="utf-8")
+    match = re.search(r'^__version__ = "([^"]+)"', source, re.M)
+    assert match, "coldmemory.__version__ must be assigned in coldmemory/__init__.py"
+    expected = match.group(1)
+    assert coldmemory.__version__ == expected
+    assert project["dynamic"] == ["version"]
+    assert meta["tool"]["setuptools"]["dynamic"]["version"] == {"attr": "coldmemory.__version__"}
+    plugin = (ROOT / "integrations/hermes/coldmemory/plugin.yaml").read_text(encoding="utf-8")
+    plugin_version = re.search(r"^version:\s*['\"]?([^'\"\s]+)", plugin, re.M)
+    assert plugin_version is not None, "integrations/hermes/coldmemory/plugin.yaml must set version"
+    assert plugin_version.group(1) == expected, (
+        f"integrations/hermes/coldmemory/plugin.yaml version {plugin_version.group(1)!r} "
+        f"must match the package version {expected!r} in coldmemory/__init__.py"
+    )
     data_files = meta["tool"]["setuptools"]["data-files"]
     packaged = {item for values in data_files.values() for item in values}
     assert {
