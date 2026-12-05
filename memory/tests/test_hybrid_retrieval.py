@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -211,6 +212,27 @@ def test_hybrid_closes_hypernym_gap_and_enforces_full_suppression(tmp_path, monk
     after_del = eng.ask("What musical instruments do I own?")
     assert "Fender guitar" not in after_del
     assert "Music.md" not in after_del
+
+
+def test_dense_search_never_returns_cached_vectors_of_edited_or_deleted_notes(tmp_path):
+    source = _make_vault(tmp_path, {
+        "Music.md": "# Weekend Purchase\n\nI picked up a Fender guitar on Saturday.\n",
+        "Furniture.md": "# Living Room\n\nAssembled an oak bookshelf yesterday.\n",
+    })
+    eng = DiskEngine(spec.compile_bundle(tmp_path / "store", "stale", [source]), encoder=SemanticStubEncoder())
+    eng.refresh()
+    question = "What musical instruments or furniture do I own?"
+    assert {key for _, key, _ in eng.dense.search(question, eng.corpus, 5)} == {"vault/Music.md", "vault/Furniture.md"}
+
+    class LiveSince:
+        def __init__(self, notes):
+            self.notes = notes
+
+        def has(self, key):
+            return key in self.notes
+
+    edited = SimpleNamespace(sha256="edited since the vector was cached")
+    assert eng.dense.search(question, LiveSince({"vault/Music.md": edited}), 5) == []
 
 
 def test_hybrid_scope_denial_and_key_revocation(tmp_path, monkeypatch):

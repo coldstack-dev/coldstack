@@ -137,7 +137,6 @@ class OnnxBiEncoder:
         opts.inter_op_num_threads = 1
         opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         opts.log_severity_level = 3
-        # Hard-coded CPU-only: never touch CUDA / GPU providers
         self.session = ort.InferenceSession(
             str(self.onnx_path),
             sess_options=opts,
@@ -153,7 +152,6 @@ class OnnxBiEncoder:
             if query_prefix is None:
                 self.query_prefix = ""
         self._use_mean = "e5" in str(self.onnx_path).lower() or "minilm" in str(self.onnx_path).lower()
-        # Probe dim once
         sample = self._encode_batch(["warmup"])
         self.dim = int(sample.shape[1])
 
@@ -314,7 +312,6 @@ class DenseIndex:
         """Sync dense vectors strictly to live `corpus.notes`. Deleted/edited notes are purged immediately."""
         np = self._np
         live_notes = corpus.notes
-        # Drop any deleted or changed notes immediately
         removed = [k for k, sha in self.note_shas.items() if k not in live_notes or live_notes[k].sha256 != sha]
         for k in removed:
             self.note_shas.pop(k, None)
@@ -324,7 +321,6 @@ class DenseIndex:
         if not removed and not todo_notes:
             return
 
-        # Gather chunks to encode (reusing content-addressed cache if configured)
         pending_texts = []
         pending_digests = []
         pending_refs = []  # (key, chunk_idx)
@@ -355,7 +351,6 @@ class DenseIndex:
         self.note_chunks.update(new_chunks)
         self.note_shas.update((key, note.sha256) for key, note in todo_notes)
 
-        # Rebuild contiguous matrix over live notes only
         all_vecs = []
         all_meta = []
         for key in live_notes:
@@ -402,7 +397,6 @@ class DenseIndex:
         seen_sections = set()
         for idx in order:
             key, sha, sec = self.meta[int(idx)]
-            # Strict suppression gate: deleted or modified notes NEVER escape cached vectors
             if not corpus.has(key) or live[key].sha256 != sha:
                 continue
             if per_note is not None and seen_counts.get(key, 0) >= per_note:

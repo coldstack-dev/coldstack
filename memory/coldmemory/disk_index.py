@@ -525,8 +525,6 @@ class NoteLinesCache:
             return len(self._cache)
 
 
-# ---- Read-only Mapping / Sequence views backed by DiskIndex ----
-
 
 class _PostingsView(Mapping):
     def __init__(self, index):
@@ -1199,8 +1197,6 @@ class DiskIndex:
         except OSError:
             pass
 
-    # ---- Low-level mmap array slices ----
-
     @staticmethod
     def _validate_term_row(row):
         if row is None:
@@ -1249,8 +1245,6 @@ class DiskIndex:
         shares = self._postings[off : off + dbytes].cast("d")
         ids = self._postings[off + dbytes : off + dbytes + 4 * count].cast("I")
         return ids, shares
-
-    # ---- Term & posting lookups ----
 
     def term_row(self, term):
         with self._lock:
@@ -1331,8 +1325,6 @@ class DiskIndex:
         for (t,) in rows:
             yield t
 
-    # ---- Fuzzy OOV trigram lookup ----
-
     def fuzzy_candidates(self, oov_term):
         """Return Counter({vocab_term: shared_trigram_count}) matching first_char & len within 1."""
         length = len(oov_term)
@@ -1358,8 +1350,6 @@ class DiskIndex:
             for vocab in raw.split("\n"):
                 cand_hits[vocab] += mult
         return cand_hits
-
-    # ---- Doc / section / note lookups ----
 
     def _decode_heading(self, h_off, h_len):
         if not h_len:
@@ -2009,7 +1999,6 @@ class DiskIndex:
             here = posixpath.dirname(key)
             return min(found, key=lambda cand: (posixpath.dirname(cand) != here, cand.count("/"), cand), default=None)
 
-        # Compute exact live supersession targets from all unchanged disk notes
         live_older = {}
         live_newer = {}
         verified_signed_keys = set()
@@ -2035,7 +2024,6 @@ class DiskIndex:
             for dst in newer_set:
                 extra_superseded[dk].add(dst)
 
-        # Re-resolve wikilinks on unchanged disk notes whose target was deleted or affected by added/renamed notes
         for dk, d_src, d_rel, base_links, d_raw_links in disk_link_candidates:
             new_links = sorted({dst for dst in (resolve(d_src, d_rel, dk, t) for t in d_raw_links) if dst and dst != dk})
             old_live_links = sorted(k for k in base_links if k not in removed)
@@ -2048,7 +2036,6 @@ class DiskIndex:
                 for dst in old_set - new_set:
                     drop_backlinks[dst].add(dk)
 
-        # Compute live supersession & link targets from override notes
         ov_older = {}
         for k, note in overrides.items():
             new_older = {dst for dst in (resolve(note.source.label, note.rel, k, t) for t in note.raw_older) if dst and dst != k}
@@ -2160,8 +2147,6 @@ class DiskIndex:
             out[key] = (path, sig)
         return out
 
-    # ---- Bundle graph lookups ----
-
     def has_bundle_graph_key(self, key):
         with self._lock:
             return self._con.execute("SELECT 1 FROM bundle_graph WHERE key = ?", (key,)).fetchone() is not None
@@ -2182,8 +2167,6 @@ class DiskIndex:
                     break
                 for (k,) in batch:
                     yield k
-
-    # ---- LinkGraph lookups ----
 
     @staticmethod
     def _unpack_uint32_blob(blob, max_bytes=None):
@@ -2291,8 +2274,6 @@ class DiskIndex:
             self._id_key_lru.popitem(last=False)
         return out
 
-
-# ---- SQLite schema creation & atomic writer helpers ----
 
 
 def _create_schema(con):
@@ -2468,7 +2449,6 @@ def build_disk_index_in_memory(
     pair_id = os.urandom(16)
     source_idx_map = {(s.kind, s.label, s.root): idx for idx, s in enumerate(bundle.sources)}
 
-    # Collect per-note and per-section stats in exact pre-PR _candidates() walk order
     keys = sorted(
         corpus.notes.keys(),
         key=lambda k: (
@@ -2608,7 +2588,6 @@ def build_disk_index_in_memory(
     max_date_ord = max(dated_ords) if dated_ords else None
     max_date_str = datetime.date.fromordinal(max_date_ord).isoformat() if max_date_ord else ""
 
-    # Write binary + sqlite atomically to temp files
     bin_fd = -1
     tmp_bin = tmp_sql = None
 
@@ -2644,7 +2623,6 @@ def build_disk_index_in_memory(
             expected_graph_sha = bundle.manifest.get("files", {}).get("graph.json")
             has_bg, n_bg = _populate_bundle_graph(con, bundle.path / "graph.json", expected_graph_sha)
 
-            # Write binary sections
             with os.fdopen(bin_fd, "wb") as bf:
                 bin_fd = -1
                 bf.write(b"\x00" * BIN_HEADER_SIZE)
@@ -2812,8 +2790,6 @@ def build_disk_index_in_memory(
                     pass
         raise
 
-
-# ---- Streaming External-Merge Builder for Large Vaults (>= STREAM_THRESHOLD notes) ----
 
 
 def _worker_parse_and_tokenize(item):
@@ -3004,7 +2980,6 @@ def _streaming_build_worker(args):
         pinned_shas = {k: v["sha256"] for k, v in raw_g.items()}
         del raw_g
 
-    # Stage 1: Walk candidates
     walked_at = time.time()
     todo = []
     skipped = Counter()
@@ -3024,10 +2999,8 @@ def _streaming_build_worker(args):
             except FileNotFoundError:
                 continue
             todo.append((s_idx, source, rel, pinned_shas[key] if pinned_shas is not None else None))
-    # Exact pre-PR _candidates() walk order matching build_disk_index_in_memory for identical tie-breaking
     todo.sort(key=lambda item: (item[0], _canonical_rel_key(item[1].kind, item[2])))
 
-    # Stage 2: Parallel parse + tokenize in chunks, flushing sorted posting runs to a private temp dir
     pair_id = os.urandom(16)
     run_dir = Path(tempfile.mkdtemp(prefix=".runs-", dir=folder))
     os.chmod(run_dir, 0o700)
@@ -3169,7 +3142,6 @@ def _streaming_build_worker(args):
         flush_run()
         del todo
 
-        # Stage 3: Link resolution over slim metadata
         _link_slim_notes(slim_meta)
 
         spans.append(len(doc_sizes))
@@ -3184,7 +3156,6 @@ def _streaming_build_worker(args):
         max_date_str = datetime.date.fromordinal(max_date_ord).isoformat() if max_date_ord else ""
         del doc_sizes, note_sizes, dated_ords
 
-        # Stage 4: Write SQLite + merged .bin atomically
         bin_fd, tmp_bin = _create_private_temp(folder, f".{bin_path.name}.")
         sql_fd, tmp_sql = _create_private_temp(folder, f".{sqlite_path.name}.")
         os.close(sql_fd)
@@ -3193,7 +3164,6 @@ def _streaming_build_worker(args):
         try:
             _create_schema(con)
 
-            # Insert notes in chunks & immediately free slim_meta
             note_rows = []
             for e in slim_meta:
                 sig = e["sig"] or (0, 0, 0, 0)
@@ -3266,7 +3236,6 @@ def _streaming_build_worker(args):
 
             has_bg, n_bg = _populate_bundle_graph(con, graph_path, expected_graph_sha)
 
-            # Write .bin fixed sections + K-way merged postings
             with os.fdopen(bin_fd, "wb") as bf:
                 bin_fd = -1
                 bf.write(b"\x00" * BIN_HEADER_SIZE)
@@ -3289,7 +3258,6 @@ def _streaming_build_worker(args):
                     shutil.copyfileobj(hf, bf, 1 << 20)
                 postings_off = _pad8(bf)
 
-                # K-way merge over sorted run files in alphabetical term order
                 iters = [_iter_run_file(rp) for rp in run_paths]
                 heap = []
                 for r_idx, it in enumerate(iters):
