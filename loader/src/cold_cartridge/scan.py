@@ -58,7 +58,6 @@ GGML_TYPE_SIZES: dict[int, tuple[int, int]] = {
     39: (32, 17),     # MXFP4
 }
 
-# Benign metadata keys commonly emitted by llama.cpp / Hugging Face converters on LoRA adapters.
 BENIGN_ADAPTER_KEYS = frozenset(gguf.ADAPTER_KEEP) | frozenset({
     "general.name",
     "general.basename",
@@ -83,7 +82,6 @@ BENIGN_URL_KEY_RE = re.compile(
     re.I,
 )
 
-# High-signal malicious patterns in chat templates & metadata strings
 SHELL_CMD_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("shell_pipe_exec", re.compile(r"\b(?:curl|wget)\b[^\n]{0,160}\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b", re.I)),
     ("shell_sudo_exec", re.compile(r"\bsudo\s+(?:sh|bash|chmod|chown|rm|python|curl|wget)\b", re.I)),
@@ -275,7 +273,6 @@ def scan_gguf(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any
         )
         file_kind = "lora_adapter" if is_lora else "base_model"
 
-        # 1. Exact tensor layout, overlap, alignment-padding, and EOF trailing-bytes check
         unknown_types: list[int] = []
         invalid_shapes: list[str] = []
         ranges: list[tuple[int, int, str]] = []
@@ -298,7 +295,6 @@ def scan_gguf(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any
             if padded_end > max_padded_end:
                 max_padded_end = padded_end
 
-        # Verify no quantized or float tensors overlap in byte range
         ranges.sort(key=lambda r: (r[0], r[1]))
         for (s1, e1, n1), (s2, _e2, n2) in zip(ranges, ranges[1:]):
             if s2 < e1:
@@ -345,7 +341,6 @@ def scan_gguf(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any
                     "detail": f"File is {expected_eof - index.size} bytes shorter than expected tensor data/padding end ({expected_eof})",
                 })
             else:
-                # Stream every alignment padding / inter-tensor gap region in bounded 64 KiB chunks
                 pad_regions: list[tuple[int, int, str]] = []
                 if index.data_start > index.info_span[1]:
                     pad_regions.append((index.info_span[1], index.data_start, "header-to-data"))
@@ -388,7 +383,6 @@ def scan_gguf(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any
         # Hash through the SAME open file handle to eliminate TOCTOU file replacement!
         digest = sha256_stream(fh) if compute_sha256 else None
 
-    # 2. Chat template & metadata inspection
     template_keys = [k for k in index.fields if "chat_template" in k.lower()]
     if is_lora and template_keys:
         findings.append({
@@ -427,7 +421,6 @@ def scan_gguf(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any
             "keys": sorted(unexpected_keys),
         })
 
-    # 3. LoRA tensor naming hygiene
     if is_lora:
         bad_tensors = [
             name for name in index.tensors
