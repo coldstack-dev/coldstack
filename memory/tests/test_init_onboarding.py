@@ -1410,7 +1410,6 @@ def test_staged_defer_mixed_dotted_remote_env_walk_cache_and_newline_hook(tmp_pa
 
     # 9. Fresh init AND updating an existing bundle with changed notes each use <=2 corpus walks (1 locked + 1 verifier live read)
     fresh_store = tmp_path / "fresh-walk-count"
-    refreshes = {"count": 0}
     orig_refresh = ingest.Corpus.refresh
 
     # Count BOTH Corpus.refresh and ingest._candidates (including git ls-files on fresh repo: sources)
