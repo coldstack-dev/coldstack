@@ -128,6 +128,8 @@ def test_server_json_is_registry_ready():
     assert re.fullmatch(r"[a-zA-Z0-9.-]+/[a-zA-Z0-9._-]+", server["name"])
     assert 0 < len(server["description"]) <= 100 and len(server["title"]) <= 100
     assert server["version"] == coldmemory.__version__
+    plugin_yaml = (ROOT / "integrations" / "hermes" / "coldmemory" / "plugin.yaml").read_text(encoding="utf-8")
+    assert f"\nversion: {coldmemory.__version__}\n" in f"\n{plugin_yaml}\n"
     assert server["repository"] == {"url": "https://github.com/coldstack-dev/coldstack", "source": "github",
                                     "subfolder": "memory"}
     package, = server["packages"]
