@@ -15,17 +15,34 @@ Raw benchmark JSON receipts & methodology: **[coldstack.dev/proof](https://colds
 
 ---
 
-## Quick Start (`~3 s`, zero runtime dependencies)
+## Quick Start (`<1 s` from PyPI, zero runtime dependencies)
 
-Point ColdMemory at any folder of Markdown notes or git repos — it creates a `0700` store, verifies one live `file:line` quote from disk, and wires Claude Code, Codex, OpenBot, and Hermes:
+Install ColdMemory from [PyPI](https://pypi.org/project/coldmemory/) (Apache-2.0, Python 3.11+, `dependencies = []`), point it at any Markdown folder or git repo, and wire Claude Code, Codex, OpenBot, Hermes, or Grok CLI:
+
+```bash
+pip install coldmemory                   # or: uv tool install coldmemory
+coldmemory init /path/to/notes           # creates 0700 store, verifies live file:line cite, previews client wiring
+coldmemory init /path/to/notes --apply   # backs up & wires Claude Code / Codex / OpenBot / Grok + Hermes
+```
+
+**Manual Claude Code MCP install** (single-tool `--tools memory_ask` mode: `198` wire schema tokens / `234` default JSON):
+
+```bash
+claude mcp add coldmemory -- uvx coldmemory mcp --local-unsigned --tools memory_ask --store ~/.local/share/coldmemory
+```
+
+Also listed in the **[Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=coldmemory)** (`io.github.coldstack-dev/coldmemory`) and auto-discovered by **Hermes** (`hermes_agent.memory_providers` pip entry point) on `pip install coldmemory`.
+
+<details>
+<summary>Install from source (git clone)</summary>
 
 ```bash
 git clone https://github.com/ColdStack-dev/coldstack.git && cd coldstack
 python3 -m venv .venv && . .venv/bin/activate
 pip install --no-deps -e ./memory
-coldmemory init /path/to/notes           # creates 0700 store, verifies live file:line cite, previews client wiring
-coldmemory init /path/to/notes --apply   # backs up & wires Claude Code / Codex + installs Hermes plugin (idempotent)
 ```
+
+</details>
 
 <details>
 <summary>Try it on the bundled synthetic company fixture (or test cross-tool Claude Code + Codex handoff)</summary>
@@ -93,6 +110,18 @@ Delete a note with `rm` and the next `memory_ask` call drops it immediately (`7/
 | [`integrations/executor/`](integrations/executor/) | One-command MCP setup for Claude Code, Cursor, OpenCode, and Hermes, plus a local-only Executor preset |
 
 ColdMemory and the connectors use only the Python 3.11+ standard library (`dependencies = []`). The loader needs `cryptography`.
+
+### ColdMemory On-Disk Store & SQLite + `mmap` Index Layout
+
+```text
+<store>/
+  _ledger/<scope>/                                 Keyed Decision Ledger notes (live authoritative rules + --why-not)
+  <id>/<revision>/{memory.json,graph.json,SHA256SUMS}  Bundle metadata, wikilink/supersession graph, integrity hashes
+  .coldmemory-index/idx-<tag>-<rev>-<hash>.sqlite  SQLite metadata, term dictionary, and trigram index
+  .coldmemory-index/idx-<tag>-<rev>-<hash>.bin     Memory-mapped (mmap) binary postings and doc norms
+```
+
+All `.sqlite` and `.bin` index files are derived locally from your Markdown files (override cache directory with `COLDMEMORY_INDEX_CACHE`) and can be deleted and rebuilt at any time; every returned quote is still verified against the live file on disk.
 
 ---
 
