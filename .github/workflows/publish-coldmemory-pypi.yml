@@ -1,0 +1,57 @@
+name: Publish coldmemory to PyPI
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      skip_publish:
+        description: "Build and check distributions only (do not upload to PyPI)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify checksums
+        working-directory: memory
+        run: sha256sum -c --quiet SHA256SUMS
+      - name: Build wheel and sdist
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build memory --outdir dist
+          python -m twine check --strict dist/*
+      - name: Smoke-test wheel install (zero runtime dependencies)
+        run: |
+          python -m venv /tmp/smoke-venv
+          /tmp/smoke-venv/bin/python -m pip install --no-deps dist/coldmemory-*.whl
+          /tmp/smoke-venv/bin/coldmemory --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coldmemory-dist
+          path: dist/
+
+  publish:
+    needs: build
+    if: ${{ github.event_name == 'push' || inputs.skip_publish == false }}
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/coldmemory
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: coldmemory-dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

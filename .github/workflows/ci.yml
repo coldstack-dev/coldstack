@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Verify ColdMemory SHA256SUMS
+        working-directory: memory
+        run: sha256sum -c --quiet SHA256SUMS
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "./loader[test]" pytest
+      - name: Test loader
+        run: PYTHONDONTWRITEBYTECODE=1 python -m pytest -q loader/tests
+      - name: Test memory
+        working-directory: memory
+        run: PYTHONDONTWRITEBYTECODE=1 python -m pytest -q tests
+      - name: Test connectors and root
+        run: PYTHONDONTWRITEBYTECODE=1 python -m pytest -q connectors/tests tests
