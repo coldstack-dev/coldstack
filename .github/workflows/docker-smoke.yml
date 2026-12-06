@@ -1,0 +1,74 @@
+name: Docker Smoke (Glama Container)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Dockerfile"
+      - "glama.json"
+      - "memory/coldmemory/**"
+      - "memory/pyproject.toml"
+      - ".github/workflows/docker-smoke.yml"
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - "glama.json"
+      - "memory/coldmemory/**"
+      - "memory/pyproject.toml"
+      - ".github/workflows/docker-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Validate glama.json
+        run: |
+          python3 - <<'PY'
+          import json
+          data = json.load(open("glama.json", encoding="utf-8"))
+          assert data["$schema"] == "https://glama.ai/mcp/schemas/server.json"
+          assert isinstance(data["maintainers"], list) and len(data["maintainers"]) >= 1
+          print("glama.json OK:", data)
+          PY
+      - name: Build Glama container
+        run: docker build -t coldmemory-glama:smoke .
+      - name: Live stdio MCP JSON-RPC smoke inside container
+        run: |
+          python3 - <<'PY'
+          import json, subprocess
+          p = subprocess.Popen(
+              ["docker", "run", "--rm", "-i", "coldmemory-glama:smoke"],
+              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+          )
+          def rpc(obj):
+              p.stdin.write(json.dumps(obj) + "\n")
+              p.stdin.flush()
+              if "id" in obj:
+                  line = p.stdout.readline()
+                  assert line, f"EOF from container; stderr={p.stderr.read()}"
+                  return json.loads(line)
+          try:
+              init_r = rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+                  "protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "glama-smoke", "version": "1.0"}
+              }})
+              assert "result" in init_r, init_r
+              rpc({"jsonrpc": "2.0", "method": "notifications/initialized"})
+              tools_r = rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
+              names = [t["name"] for t in tools_r["result"]["tools"]]
+              assert names == ["memory_ask"], names
+              ask_r = rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
+                  "name": "memory_ask", "arguments": {"query": "How does ColdMemory verify quotes?"}
+              }})
+              text = "\n".join(c.get("text", "") for c in ask_r["result"]["content"])
+              assert "welcome.md:" in text and "zero runtime dependencies" in text, text
+              print("DOCKER_GLAMA_SMOKE=PASS tools=", names)
+              print(text)
+          finally:
+              p.stdin.close()
+              assert p.wait(timeout=15) == 0
+          PY
