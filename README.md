@@ -1,18 +1,18 @@
 # ColdStack Open Core
 
-Local-first AI memory and signed `.cold` cartridge tooling — **zero cloud lock-in, zero LLM calls at ingest, pure Python stdlib (`dependencies = []`)**.
+Local-first AI memory and signed `.cold` cartridge tooling - **zero cloud lock-in, zero LLM calls at ingest, pure Python stdlib (`dependencies = []`)**.
 
 <p align="center">
   <img src="docs/assets/coldmemory-demo.svg" alt="ColdMemory live terminal demo: defeats 10/10 stale logs, redacts secrets, and forgets deleted files on the next query" width="840" />
 </p>
 
-**ColdMemory** turns plain Markdown notes and git repos into a verified, sub-100ms MCP memory layer for Claude Code, Codex, OpenBot, Hermes, and Grok CLI. Every answer quotes live files on disk (`file:line`), forgets deleted notes on the very next call, and defeats stale-log repetition with a Keyed Decision Ledger.
+**ColdMemory** turns plain Markdown notes and git repos into a verified, sub-100ms MCP memory layer for Claude Code, Claude Desktop, Cursor, Windsurf, OpenCode, Codex, OpenBot, Hermes, and Grok CLI. Every answer quotes live files on disk (`file:line`), forgets deleted notes on the very next call, and defeats stale-log repetition with a Keyed Decision Ledger.
 
 | Proof (Measured on Real Workloads) | Result |
 |---|---|
 | **7-compaction persistence** (OpenBot `0.84.0`) | **`35/35`** (`17/17` changed/deleted/cross-agent) vs **`26/35`** (`8/17`) stock |
 | **Scale on an 89,494-note Markdown archive** | **`75.8 MiB`** cgroup RAM (down from `10.88 GB`, **`143×`**); warm L0 brief **`32.6–38.8 ms`** (down from `24 min`, **`>40,000×`**) |
-| **MCP schema tax** (`--tools memory_ask`) | **`196`** `o200k_base` wire tokens (`234` pretty JSON) vs **`2,307`** (`claude-mem`) / **`7,481`** (`Basic Memory`) / **`8,183`** (`MemPalace`) |
+| **MCP schema tax** (`--tools memory_ask`) | **`196`** `o200k_base` wire tokens (`234` default-spaced JSON) vs **`2,307`** (`claude-mem`) / **`7,481`** (`Basic Memory`) / **`8,183`** (`MemPalace`) |
 | **Ingest cost & dependencies** | **`$0`** LLM calls at ingest · **`0`** runtime dependencies · **`3.18 s`** fresh venv to first live `file:line` cite |
 
 Raw benchmark JSON receipts & methodology: **[coldstack.dev/proof](https://coldstack.dev/proof)** · **[Reproducible 30s MCP Server Comparison](benchmarks/mcp-comparison/README.md)** (ColdMemory vs Basic Memory vs `server-memory` vs MemPalace vs `mcp-memory-keeper`) · [LongMemEval-S JSON](https://coldstack.dev/receipts/coldmemory-longmemeval-e2e.json) · [LoCoMo JSON](https://coldstack.dev/receipts/coldmemory-locomo-e2e.json)
@@ -48,7 +48,7 @@ coldmemory handoff --copy                # verified file:line brief ready to pas
 /plugin install coldmemory@coldstack
 ```
 
-**Manual Claude Code MCP install** (single-tool `--tools memory_ask` mode: `196` `o200k_base` wire tokens / `234` pretty JSON):
+**Manual Claude Code MCP install** (single-tool `--tools memory_ask` mode: `196` `o200k_base` wire tokens / `234` default-spaced JSON):
 
 ```bash
 claude mcp add coldmemory -- uvx coldmemory mcp --local-unsigned --tools memory_ask --store ~/.local/share/coldmemory
@@ -96,7 +96,7 @@ cold-cartridge --help
 |---|---|---|
 | **Ingest LLM cost** | **`$0`** (0 LLM calls, pure stdlib SQLite + mmap) | Per-turn extraction LLM calls (Mem0, Zep) |
 | **Live RAM on 89,494 notes** | **`75.8 MiB`** cgroup (`65.0 MB` VmRSS on queries) | Multi-GB vector DB / Python heap |
-| **MCP tool schema tokens** | **`196`** wire tok (`234` pretty JSON, 1 tool) | `2,307` (`claude-mem`, 15 tools) · `7,481` (`Basic Memory`, 21 tools) · `8,183` (`MemPalace`, 45 tools) |
+| **MCP tool schema tokens** | **`196`** wire tok (`234` default-spaced JSON, 1 tool) | `2,307` (`claude-mem`, 15 tools) · `7,481` (`Basic Memory`, 21 tools) · `8,183` (`MemPalace`, 45 tools) |
 | **Instant `rm` forget** | **`7/7` forgotten, `0/50` ghost leaks** on next call | Requires re-index or manual vector purge |
 | **Live disk grounding** | **`100%` `file:line` quotes** verified on disk at query time | Summarized graph/vector chunks can drift from disk |
 
