@@ -36,6 +36,7 @@ coldmemory init --sessions --apply       # no vault needed: indexes local Claude
 coldmemory init /path/to/notes --apply   # or index a Markdown folder/repo (combine with --sessions for both)
 coldmemory init --preset llm-wiki ~/Vault --apply  # Karpathy raw/ + wiki/ vault with stale-page detection
 coldmemory sync                          # incrementally refreshes sessions + local bundles in one command
+coldmemory watch                         # pure-stdlib live watcher: auto-syncs notes/sessions + flags stale llm-wiki pages
 coldmemory handoff --copy                # verified file:line brief ready to paste into ChatGPT/claude.ai/Codex
 ```
 
