@@ -1,4 +1,4 @@
-"""Entry points: cold-keygen, cold-pack, cold-verify, cold-run, cold-serve."""
+"""Entry points: cold-cartridge, cold-keygen, cold-pack, cold-verify, cold-run, cold-serve."""
 
 import argparse
 import contextlib

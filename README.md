@@ -79,11 +79,11 @@ python3 -m coldmemory ask --local-unsigned --store "$STORE" "Do we run RabbitMQ 
 
 To watch Claude Code and Codex share one ColdMemory store, run `memory/tools/cross_tool_demo.sh "$(mktemp -d)"`. Claude Code writes a note and Codex quotes it with `file:line`. After the note is superseded or deleted, neither client quotes the old text.
 
-For signed `.cold` model cartridges (`loader/`):
+For signed `.cold` model cartridges and zero-download Hugging Face GGUF scanning (`loader/`, or zero-clone via `uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" cold-cartridge --help`):
 
 ```bash
 pip install ./loader
-cold-verify --help
+cold-cartridge --help
 ```
 
 </details>
@@ -128,7 +128,7 @@ Delete a note with `rm` and the next `memory_ask` call drops it immediately (`7/
 | Folder | What it is |
 |---|---|
 | [`memory/`](memory/) | **ColdMemory:** pure-stdlib SQLite + mmap search over notes & repos, exact `file:line` quotes, Keyed Decision Ledger, scope enforcement, `coldmemory init`, and MCP server |
-| [`loader/`](loader/) | **`cold-verify`, `cold-try`, `cold-serve`:** verify signed `.cold` v2 cartridges against a pinned base model (Ed25519 + strict GGUF EOF check), compare with stock, and serve via `llama.cpp` ([Spec](loader/SPEC.md)) |
+| [`loader/`](loader/) | **`cold-cartridge` (`scan --hf`, `verify-receipt`, `verify`, `serve`) + `cold-try`:** static GGUF/Hugging Face security scanner, Ed25519 `.cold` v2 bundle & eval-receipt verifier, stock comparison, and `llama.cpp` server ([Docs](loader/README.md), [Spec](loader/SPEC.md)) |
 | [`connectors/`](connectors/) | Read-only converters from local exports (Markdown, Obsidian, JSONL, Claude Code, Codex) to quarantined JSONL |
 | [`examples/context-dev-to-coldmemory/`](examples/context-dev-to-coldmemory/) | Zero-dependency showcase: scrape web docs with [Context.dev](https://context.dev) (keyless or API key) into a ColdMemory `llm-wiki` vault with live `file:line` citations and instant `rm` forget |
 | [`integrations/executor/`](integrations/executor/) | One-command MCP setup for Claude Code, Cursor, OpenCode, and Hermes, plus a local-only Executor preset |
