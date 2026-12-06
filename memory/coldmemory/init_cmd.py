@@ -27,7 +27,7 @@ from .verifier import NO_MATCH, make_backend
 
 DEFAULT_ID = "notes"
 DEFAULT_TOOLS = "memory_ask"
-AUTO_CLIENTS = ("claude", "claude-desktop", "cursor", "codex", "openbot", "hermes", "grok")
+AUTO_CLIENTS = ("claude", "claude-desktop", "cursor", "windsurf", "opencode", "codex", "openbot", "hermes", "grok")
 ALL_CLIENTS = AUTO_CLIENTS
 CLIENT_ALIASES = {
     "claude-code": "claude",
@@ -99,6 +99,16 @@ def _claude_desktop_dir(home_dir, env):
     xdg = env.get("XDG_CONFIG_HOME", "")
     base = Path(xdg) if xdg and Path(xdg).is_absolute() else home_dir / ".config"
     return base / "Claude"
+
+
+def _windsurf_dir(home_dir):
+    return home_dir / ".codeium" / "windsurf"
+
+
+def _opencode_dir(home_dir, env):
+    xdg = env.get("XDG_CONFIG_HOME", "")
+    base = Path(xdg) if xdg and Path(xdg).is_absolute() else home_dir / ".config"
+    return base / "opencode"
 
 
 def _package_root():
@@ -459,6 +469,10 @@ def detect_clients(home=None, env=None, which=shutil.which):
         detected.append("claude-desktop")
     if (home_dir / ".cursor").is_dir() or bool(which("cursor")):
         detected.append("cursor")
+    if _windsurf_dir(home_dir).is_dir() or bool(which("windsurf")):
+        detected.append("windsurf")
+    if _opencode_dir(home_dir, env).is_dir() or bool(which("opencode")):
+        detected.append("opencode")
     if codex_dir.is_dir() or bool(which("codex")):
         detected.append("codex")
     if (home_dir / ".config" / "OpenBot").is_dir() or (home_dir / ".openbot").is_dir() or bool(which("openbot")):
@@ -1007,6 +1021,150 @@ def _merge_json_mcp(existing_text, server_cfg, path, *, force=False):
     if existing_cm == merged_cm and existing_text.strip():
         return existing_text, False
     servers["coldmemory"] = merged_cm
+    return json.dumps(data, indent=2) + "\n", True
+
+
+_OPENCODE_REMOTE_KEYS = frozenset({
+    "url", "headers", "oauth", "bearer_token_env_var", "http_headers", "env_http_headers",
+    "scopes", "oauth_resource",
+})
+
+
+_OPENCODE_1X_SERVER_KEYS = frozenset({"type", "command", "url"})
+
+
+def _is_opencode_v2_servers_map(value):
+    """True when `mcp.servers` looks like an OpenCode 2.x nested server map rather than a 1.x server named 'servers'."""
+    if not isinstance(value, dict):
+        return False
+    if any(k in value for k in _OPENCODE_1X_SERVER_KEYS):
+        return False
+    return bool(value) and all(isinstance(v, dict) for v in value.values())
+
+
+def _validate_existing_opencode_entry(existing_cm, desired, path, *, force=False):
+    """Validate an existing OpenCode 1.x `mcp.coldmemory` entry before merging/overriding."""
+    if isinstance(existing_cm, dict):
+        transport = existing_cm.get("type")
+        is_remote = "url" in existing_cm or (transport is not None and transport != "local")
+        if is_remote:
+            if not force:
+                raise ValueError(
+                    f"{path}: existing mcp.coldmemory uses a non-local/remote transport; "
+                    "pass --force to replace it with local stdio"
+                )
+            return {k: v for k, v in existing_cm.items() if k not in _OPENCODE_REMOTE_KEYS}
+        if existing_cm.get("enabled") is False and not force:
+            raise ValueError(
+                f"{path}: existing mcp.coldmemory is explicitly disabled (enabled=false); "
+                "pass --force to re-enable it"
+            )
+        cmd_list = existing_cm.get("command")
+        if cmd_list is not None:
+            if not isinstance(cmd_list, list) or not cmd_list or not all(isinstance(x, str) for x in cmd_list):
+                if not force:
+                    raise ValueError(
+                        f"{path}: existing mcp.coldmemory has a custom/non-list command; "
+                        "update it manually or pass --force to replace it"
+                    )
+            else:
+                if not force and _command_is_signed(cmd_list[1:]):
+                    raise ValueError(
+                        f"{path}: existing mcp.coldmemory uses a signed/custom scope; pass --force to replace it"
+                    )
+                synthesized = {"command": cmd_list[0], "args": cmd_list[1:]}
+                if not force and cmd_list != desired["command"] and _mcp_entry_is_customized(synthesized):
+                    raise ValueError(
+                        f"{path}: existing mcp.coldmemory uses a custom launcher or arguments "
+                        "(e.g. wrapper command, --backend, --url, or --tools); update it manually or pass --force to replace it"
+                    )
+        return existing_cm
+    if existing_cm is not None and not force:
+        raise ValueError(f"{path}: existing mcp.coldmemory is not a JSON object; pass --force to replace it")
+    return None
+
+
+def _check_opencode_lower_precedence_siblings(sibling_paths, desired, *, force=False):
+    """Inspect lower-precedence OpenCode config files so we do not silently override disabled/custom entries."""
+    for sib in sibling_paths:
+        if sib is None or not (sib.is_file() or sib.is_symlink()):
+            continue
+        if sib.is_symlink():
+            raise ValueError(f"refusing symlinked OpenCode config file: {sib}")
+        try:
+            raw = sib.read_text(encoding="utf-8")
+            data = json.loads(raw) if raw.strip() else {}
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        mcp = data.get("mcp")
+        if not isinstance(mcp, dict):
+            continue
+        if _is_opencode_v2_servers_map(mcp.get("servers")):
+            raise ValueError(
+                f"{sib}: 'mcp.servers' uses OpenCode 2.x layout while ColdMemory auto-wires OpenCode 1.x "
+                "'mcp.coldmemory'; merge ColdMemory into your config manually"
+            )
+        if "coldmemory" in mcp:
+            _validate_existing_opencode_entry(mcp.get("coldmemory"), desired, sib, force=force)
+
+
+def _merge_opencode_json(
+    existing_text,
+    server_cfg,
+    path,
+    *,
+    force=False,
+    jsonc_path=None,
+    lower_siblings=(),
+):
+    if jsonc_path is not None and jsonc_path != path and (jsonc_path.is_file() or jsonc_path.is_symlink()):
+        raise ValueError(
+            f"{jsonc_path} exists and takes precedence over {path} in OpenCode; "
+            f"merge 'coldmemory snippet opencode' into {jsonc_path} manually"
+        )
+    if existing_text.strip():
+        try:
+            data = json.loads(existing_text)
+        except ValueError as error:
+            if path.suffix == ".jsonc":
+                raise ValueError(
+                    f"{path} contains JSONC comments or non-JSON syntax that cannot be auto-edited safely; "
+                    f"merge 'coldmemory snippet opencode' into {path} manually"
+                ) from error
+            raise ValueError(f"{path} is not valid JSON: {error}") from error
+        if not isinstance(data, dict):
+            raise ValueError(f"{path} must contain a JSON object")
+    else:
+        data = {}
+    mcp = data.get("mcp")
+    if mcp is None:
+        mcp = {}
+        data["mcp"] = mcp
+    elif not isinstance(mcp, dict):
+        raise ValueError(f"{path}: 'mcp' must be a JSON object")
+    if _is_opencode_v2_servers_map(mcp.get("servers")):
+        raise ValueError(
+            f"{path}: 'mcp.servers' uses OpenCode 2.x layout while ColdMemory auto-wires OpenCode 1.x "
+            "'mcp.coldmemory'; merge ColdMemory into your config manually"
+        )
+    desired = hooks_snippet.opencode_server_config(server_cfg)
+    existing_cm = mcp.get("coldmemory")
+    if existing_cm is None and lower_siblings:
+        _check_opencode_lower_precedence_siblings(lower_siblings, desired, force=force)
+    base_cm = _validate_existing_opencode_entry(existing_cm, desired, path, force=force)
+    if base_cm is not None:
+        existing_env = base_cm.get("environment") if isinstance(base_cm.get("environment"), dict) else {}
+        merged_env = {**existing_env, **desired.get("environment", {})}
+        merged_cm = {**base_cm, **desired}
+        if merged_env:
+            merged_cm["environment"] = merged_env
+    else:
+        merged_cm = dict(desired)
+    if existing_cm == merged_cm and existing_text.strip():
+        return existing_text, False
+    mcp["coldmemory"] = merged_cm
     return json.dumps(data, indent=2) + "\n", True
 
 
@@ -1699,7 +1857,7 @@ def _apply_file_cas(path, merge_fn, *, preflight=None, max_attempts=5):
                 if path_st.st_ino != before_sig[0]:
                     cached = None
                     continue
-            if cached is not None and cached[0] == before_sig:
+            if cached is not None and cached[0] == before_sig and not getattr(merge_fn, "_always_recheck", False):
                 _, new_text, changed = cached
             else:
                 new_text, changed = merge_fn(before_text)
@@ -1839,6 +1997,43 @@ def _preflight_clients(clients, store_path, package_root, *, force=False, home=N
                 [(mcp_path, lambda text, p=mcp_path: _merge_json_mcp(text, server_cfg, p, force=force))],
                 [],
                 cursor_dir / ".coldmemory.lock",
+            ))
+        elif client == "windsurf":
+            windsurf_dir = _windsurf_dir(home_dir)
+            mcp_path = windsurf_dir / "mcp_config.json"
+            plans.append((
+                "windsurf",
+                "1-tool MCP (memory_ask, 234 tok) in Windsurf ~/.codeium/windsurf/mcp_config.json (refresh MCP in Cascade)",
+                [(mcp_path, lambda text, p=mcp_path: _merge_json_mcp(text, server_cfg, p, force=force))],
+                [],
+                windsurf_dir / ".coldmemory.lock",
+            ))
+        elif client == "opencode":
+            opencode_dir = _opencode_dir(home_dir, env)
+            json_path = opencode_dir / "opencode.json"
+            jsonc_path = opencode_dir / "opencode.jsonc"
+            legacy_config = opencode_dir / "config.json"
+            # If opencode.jsonc exists (OpenCode 1.x creates a schema-only opencode.jsonc by default),
+            # target it directly so JSON-compatible files work cleanly while commented JSONC is refused safely.
+            if jsonc_path.is_file() or jsonc_path.is_symlink():
+                mcp_path = jsonc_path
+                lower_siblings = (legacy_config, json_path)
+            else:
+                mcp_path = json_path
+                lower_siblings = (legacy_config,)
+
+            def _merge_opencode(text, p=mcp_path, jp=jsonc_path, sibs=lower_siblings):
+                return _merge_opencode_json(
+                    text, server_cfg, p, force=force, jsonc_path=jp, lower_siblings=sibs
+                )
+
+            _merge_opencode._always_recheck = True
+            plans.append((
+                "opencode",
+                f"1-tool MCP (memory_ask, 234 tok) in OpenCode 1.x {mcp_path.name} (mcp.coldmemory)",
+                [(mcp_path, _merge_opencode)],
+                [],
+                opencode_dir / ".coldmemory.lock",
             ))
         elif client == "codex":
             codex_dir = _codex_home(home_dir, env)
@@ -2462,7 +2657,7 @@ def register(commands):
     sub.add_argument("--force", action="store_true",
                      help="overwrite an existing --id for different sources/signing mode; with --apply, also replace signed, remote, or customized ColdMemory entries in selected clients")
     sub.add_argument("--clients", default="auto",
-                     help="auto (default), none, or comma-separated: claude,claude-desktop,cursor,codex,openbot,hermes,grok")
+                     help="auto (default), none, or comma-separated: claude,claude-desktop,cursor,windsurf,opencode,codex,openbot,hermes,grok")
     mode = sub.add_mutually_exclusive_group()
     mode.add_argument("--apply", action="store_true",
                       help="write detected client configs with timestamped backups (close running clients first)")
