@@ -72,9 +72,9 @@ def _count_decisions(store_path):
     return len(ledger.load(ledger.book(store_path, "private")))
 
 
-def run(args, *, home=None, env=None, stdout=None):
+def sync_store(args, *, home=None, env=None):
+    """Run one incremental sync pass and return (payload, exit_code) without writing output."""
     started = time.perf_counter()
-    out = sys.stdout if stdout is None else stdout
     env = os.environ if env is None else env
     home_dir = Path.home() if home is None else Path(home)
 
@@ -213,8 +213,32 @@ def run(args, *, home=None, env=None, stdout=None):
         "decisions_in_force": decisions,
         "elapsed_ms": elapsed_ms,
     }
-
     exit_code = 1 if any(item["status"].startswith("unreadable") for item in results) else 0
+    return payload, exit_code
+
+
+def run(args, *, home=None, env=None, stdout=None):
+    watch_mode = bool(getattr(args, "watch", False))
+    watch_only_used = any([
+        getattr(args, "interval", None) is not None,
+        bool(getattr(args, "once", False)),
+        getattr(args, "max_cycles", None) is not None,
+        bool(getattr(args, "quiet", False)),
+    ])
+    if watch_only_used and not watch_mode:
+        raise ValueError("--interval, --once, --max-cycles, and --quiet require --watch (or use 'coldmemory watch')")
+    if watch_mode:
+        from . import watch_cmd
+        return watch_cmd.run(args, home=home, env=env, stdout=stdout)
+
+    out = sys.stdout if stdout is None else stdout
+    payload, exit_code = sync_store(args, home=home, env=env)
+    store_path = payload["store"]
+    elapsed_ms = payload["elapsed_ms"]
+    session_results = payload["session_runs"]
+    results = payload["bundles"]
+    wiki_audits = payload["wiki_audits"]
+    decisions = payload["decisions_in_force"]
 
     if getattr(args, "json", False):
         print(json.dumps(payload, indent=2), file=out)
@@ -258,5 +282,15 @@ def register(commands):
     sub.add_argument("--sessions", action="store_true",
                      help="also ingest Claude Code and Codex session transcripts into the sessions folder")
     sub.add_argument("--sessions-out", help="custom folder for redacted session Markdown (requires --sessions)")
-    sub.add_argument("--json", action="store_true", help="emit structured JSON sync summary")
+    sub.add_argument("--watch", action="store_true",
+                     help="keep watching tracked notes and sessions and re-sync automatically on changes")
+    sub.add_argument("--interval", type=float, default=None,
+                     help="poll interval in seconds when --watch is set (default: 5.0)")
+    sub.add_argument("--once", action="store_true",
+                     help="with --watch, run one initial watch sync pass and exit")
+    sub.add_argument("--max-cycles", type=int, default=None,
+                     help="with --watch, stop cleanly after N poll cycles")
+    sub.add_argument("--quiet", action="store_true",
+                     help="with --watch, suppress startup and up-to-date status lines")
+    sub.add_argument("--json", action="store_true", help="emit structured JSON sync summary (NDJSON with --watch)")
     return sub

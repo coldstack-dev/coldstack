@@ -24,6 +24,7 @@ pip install coldmemory                    # or: uv tool install coldmemory
 coldmemory init --sessions --apply        # no vault needed: indexes local Claude Code & Codex history, wires MCP + hooks
 coldmemory init /path/to/notes --apply    # or index a Markdown folder/repo (pass --preset llm-wiki for raw/ + wiki/ vaults)
 coldmemory sync                           # incrementally refreshes sessions + local bundles + checks llm-wiki freshness
+coldmemory watch                          # lightweight stdlib watcher: auto-syncs notes/sessions + alerts on stale llm-wiki pages
 coldmemory handoff --copy                 # paste-ready, file:line-cited brief for ChatGPT/claude.ai web or another agent
 coldmemory doctor                         # verifies Python, git, 0700 store, bundles, llm-wiki freshness, and live memory_ask
 ```
