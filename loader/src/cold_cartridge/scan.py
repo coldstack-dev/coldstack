@@ -11,7 +11,7 @@ Hugging Face repos with zero GPU and zero weight downloads:
   4. Metadata & LoRA hygiene checks (flags LoRAs carrying chat templates, non-canonical
      LoRA tensor names, unexpected adapter keys, or shell/SSTI payloads in metadata strings).
   5. Zero-weight-download remote `--hf owner/repo` scanner using bounded sidecar fetches and
-     4 MiB HTTP Range header inspection for remote `.gguf` files.
+     16 MiB HTTP Range header inspection for remote `.gguf` files.
   6. Exact streaming SHA-256 fingerprint for local GGUF files.
 """
 from __future__ import annotations
@@ -628,7 +628,7 @@ def scan_gguf(path: Path | str, *, compute_sha256: bool = True, _fd: int | None 
 
 
 def scan_gguf_header_bytes(buf: bytes, *, name: str) -> dict[str, Any]:
-    """Scan a partial remote GGUF header prefix (e.g. first 4 MiB via HTTP Range) without full weights."""
+    """Scan a partial remote GGUF header prefix (e.g. first 16 MiB via HTTP Range) without full weights."""
     findings: list[dict[str, Any]] = []
     try:
         index = gguf.read_index(io.BytesIO(buf), adapter=False, header_only=True)
@@ -1233,7 +1233,7 @@ def scan_hf_repo(
     timeout: int = REMOTE_TIMEOUT_SECONDS,
     opener: Any = None,
 ) -> dict[str, Any]:
-    """Scan a Hugging Face model repo's sidecars and GGUF headers (first 4 MiB via Range) without downloading weights."""
+    """Scan a Hugging Face model repo's sidecars and GGUF headers (first 16 MiB via Range) without downloading weights."""
     _validate_hf_repo_id(repo_id)
     if max_gguf < 0 or max_sidecars < 0:
         raise ValueError("max_gguf and max_sidecars must be >= 0")
@@ -1433,7 +1433,7 @@ def main(argv: list[str] | None = None) -> int:
         description="Statically scan GGUF models/adapters, sidecar configs/templates, directories, or Hugging Face repos.",
     )
     p.add_argument("files", nargs="*", type=Path, help="GGUF file(s), sidecar file(s), or directory(ies) to scan")
-    p.add_argument("--hf", metavar="OWNER/REPO", help="scan a Hugging Face repo (sidecars + 4 MiB GGUF headers, zero full weights)")
+    p.add_argument("--hf", metavar="OWNER/REPO", help="scan a Hugging Face repo (sidecars + 16 MiB GGUF headers, zero full weights)")
     p.add_argument("--max-gguf", type=int, default=4, help="max remote GGUF headers to inspect with --hf (default: 4)")
     p.add_argument("--max-sidecars", type=int, default=25, help="max remote sidecar files to inspect with --hf (default: 25)")
     p.add_argument("--json", dest="as_json", action="store_true", help="emit machine-readable JSON report")
