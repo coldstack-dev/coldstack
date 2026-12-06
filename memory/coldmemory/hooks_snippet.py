@@ -9,10 +9,12 @@ import sys
 from functools import partial
 from pathlib import Path
 
-CLIENTS = ("claude-code", "t3-code", "codex", "cursor", "antigravity", "openbot", "grok")
+CLIENTS = ("claude-code", "t3-code", "codex", "cursor", "cline", "goose", "antigravity", "openbot", "grok")
 GROK_NOTE = ("# Grok CLI: paste into ~/.grok/config.toml (or ./.grok/config.toml), or use `grok mcp add`.\n"
              "# Grok loads ColdMemory's MCP initialize instructions natively. Its session, prompt and compact\n"
              "# hooks cannot inject model context, so there are no ColdMemory hooks for Grok.\n")
+GOOSE_NOTE = ("# Goose CLI / Desktop: run `goose configure` -> Add Extension -> Command-line Extension,\n"
+              "# or paste the command below. ColdMemory requires no API keys.\n")
 _SCOPE_PREFIX = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 
@@ -116,8 +118,11 @@ def snippet(client, store, package_root=None, python=sys.executable, *, scope="p
         return GROK_NOTE + codex_toml(server)
     if client == "t3-code":
         return json.dumps({"name": "coldmemory", "server": server}, indent=2)
-    if client in ("cursor", "antigravity"):
+    if client in ("cursor", "cline", "antigravity"):
         return json.dumps({"mcpServers": {"coldmemory": server}}, indent=2)
+    if client == "goose":
+        cmd = shlex.join(["env", *(f"{k}={v}" for k, v in server["env"].items()), server["command"], *server["args"]])
+        return GOOSE_NOTE + f"Name: coldmemory\nCommand: {cmd}"
     if client == "openbot":
         if any(char in value for value in [server["command"], *server["args"], *server["env"].values()] for char in "\r\n"):
             raise ValueError("OpenBot's form takes one line per field; a path contains a line break")
@@ -154,7 +159,10 @@ def main(argv=None):
         parser.error("--tools applies to MCP server snippets, not --hooks or --push")
     make = (partial(push_hooks, pre_compact=args.pre_compact) if args.push else claude_hooks if args.hooks
             else partial(snippet, args.client, tools=args.tools))
-    print(make(args.store, scope=args.scope, trust_key=args.trust_key, local_unsigned=args.local_unsigned))
+    try:
+        print(make(args.store, scope=args.scope, trust_key=args.trust_key, local_unsigned=args.local_unsigned))
+    except ValueError as error:
+        parser.error(str(error))
 
 
 if __name__ == "__main__":

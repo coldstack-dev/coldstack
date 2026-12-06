@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .citations import Citation, parse_citations
 
-__version__ = "0.3.6"
+__version__ = "0.3.7"
 __all__ = ["Citation", "parse_citations", "resolve_v2_spec_path"]
 
 

@@ -10,16 +10,42 @@ ColdMemory gives any MCP client short answers from your notes and repos. Each an
 
 ## Quickstart
 
-Install the `coldmemory` CLI into a virtual environment (system Python on Linux is often PEP 668 externally managed; zero runtime dependencies), then initialize your notes in one command:
+Install `coldmemory` from [PyPI](https://pypi.org/project/coldmemory/) (Apache-2.0, Python 3.11+, zero runtime dependencies) and initialize your notes in one command:
+
+```bash
+pip install coldmemory                    # or: uv tool install coldmemory
+coldmemory init /path/to/notes            # creates 0700 store, verifies 1 live file:line quote, previews client wiring
+coldmemory init /path/to/notes --apply    # backs up & wires detected clients automatically (idempotent)
+coldmemory doctor                         # verifies Python, git, 0700 store, bundles, and a live memory_ask query
+```
+
+### Client Setup (`--tools memory_ask`: 234 `o200k_base` schema tokens)
+
+All examples below use `STORE="${XDG_DATA_HOME:-$HOME/.local/share}/coldmemory"` (the default store created by `coldmemory init`).
+
+| Client | Setup or Config Command |
+|---|---|
+| **Claude Code** | `claude mcp add coldmemory -- uvx coldmemory mcp --local-unsigned --tools memory_ask --store "$STORE"` |
+| **Cursor / Cline** | `coldmemory snippet cline --store "$STORE" --local-unsigned --tools memory_ask` (`cursor` also supported) |
+| **Goose** | `coldmemory snippet goose --store "$STORE" --local-unsigned --tools memory_ask` |
+| **OpenBot** | `coldmemory snippet openbot --store "$STORE" --local-unsigned --tools memory_ask` |
+| **Hermes** | Install into Hermes's Python environment (`pip install coldmemory`) so `hermes_agent.memory_providers` auto-registers; run `hermes memory setup` and set `COLDMEMORY_LOCAL_UNSIGNED=1` for unsigned private-store archive recall |
+| **Codex / Grok CLI** | `coldmemory snippet codex ...` or `coldmemory snippet grok ...` (or `coldmemory init /path/to/notes --apply`) |
+
+`server.json` provides Official MCP Registry metadata (`io.github.coldstack-dev/coldmemory`). For step-by-step agent installation (for example in Cline), see [llms-install.md](https://github.com/coldstack-dev/coldstack/blob/main/memory/llms-install.md).
+
+<details>
+<summary>Install from a local source checkout (including PEP 668 / offline Linux hosts)</summary>
 
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install --no-deps -e .
-.venv/bin/coldmemory init /path/to/notes           # creates 0700 store, verifies 1 live file:line quote, previews client wiring
-.venv/bin/coldmemory init /path/to/notes --apply   # backs up & wires Claude/Codex automatically + copies Hermes plugin (idempotent)
+.venv/bin/coldmemory init /path/to/notes
 ```
 
 For offline installs where `setuptools>=70.1` (which includes `bdist_wheel`) is already on the host, create the venv with `python3 -m venv --system-site-packages .venv` and pass `--no-build-isolation` to `pip install` (or install a prebuilt wheel with `--no-deps`).
+
+</details>
 
 `coldmemory init` auto-detects Claude Code, Codex, OpenBot, Hermes and Grok CLI (override with `--clients claude,codex,openbot,hermes,grok`, `--clients none`, or `--dry-run`). It never overwrites an existing bundle ID for different sources unless you pass `--force` (with `--apply`, `--force` also replaces existing signed or remote ColdMemory entries in selected clients), reuses unchanged revisions on re-run, creates timestamped backups before editing any client config (close running clients before `--apply` so they cannot race config saves), wires `--tools memory_ask` (234 schema tokens) plus `coldmemory.push` hooks for Claude Code and Codex (in Codex, run `/hooks` once to review and trust the generated hooks), copies the Hermes plugin files (printing its remaining env/config step), prints OpenBot Desktop's MCP form fields, and adds the same `memory_ask` server to `${GROK_HOME:-~/.grok}/config.toml` for Grok CLI (no hooks: Grok's session, prompt and compact hooks cannot inject model context, and Grok loads ColdMemory's MCP instructions natively).
 
@@ -249,6 +275,8 @@ python3 -m coldmemory approve --store ~/.local/share/coldmemory --id work <entry
 ## Files and compatibility
 
 ```text
+<store>/_ledger/<scope>/                     Keyed Decision Ledger notes (live authoritative rules + --why-not)
+<store>/.coldmemory-index/idx-*.{sqlite,bin} SQLite metadata/trigrams + mmap binary postings (COLDMEMORY_INDEX_CACHE)
 <store>/<id>/current.json                    live and previous revisions
 <store>/<id>/queue.jsonl                     notes waiting for approval
 <store>/<id>/<revision>/memory.json          base model, source hashes, build time, scope and file hashes

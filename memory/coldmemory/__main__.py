@@ -112,13 +112,19 @@ def main(argv=None):
     sub.add_argument("--out", type=Path, help="default: $XDG_DATA_HOME/coldmemory-sessions")
     sub.add_argument("root", nargs="*", type=Path, help="default: ~/.claude/projects and ~/.codex/sessions")
     init_cmd.register(commands)
+    from . import doctor as doctor_cmd
+    doctor_cmd.register(commands)
     for name in ("decide", "decisions", "forget"):
         commands.add_parser(name, add_help=False, help=f"decision ledger: python -m coldmemory.ledger {name} --help")
+    commands.add_parser("snippet", add_help=False, help="print MCP config snippet for a client: coldmemory snippet --help")
     commands.add_parser("mcp", add_help=False, help="run the stdio MCP server: coldmemory mcp --help")
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["mcp"]:
         from . import mcp_server
         return mcp_server.main(argv[1:])
+    if argv[:1] == ["snippet"]:
+        from . import hooks_snippet
+        return hooks_snippet.main(argv[1:])
     if argv[:1] and argv[0] in ("decide", "decisions", "forget"):
         from . import ledger
         return ledger.main(["list" if argv[0] == "decisions" else argv[0], *argv[1:]])

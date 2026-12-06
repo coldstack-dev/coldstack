@@ -1440,6 +1440,14 @@ def test_client_config_starts_the_server(small, client):
         server = json.loads(words[6])
     elif client in ("codex", "grok"):
         server = tomllib.loads(text)["mcp_servers"]["coldmemory"]
+    elif client == "goose":
+        import shlex
+        body = [line for line in text.splitlines() if line and not line.startswith("#")]
+        assert body[0] == "Name: coldmemory" and body[1].startswith("Command: ")
+        words = shlex.split(body[1].removeprefix("Command: "))
+        assert words[0] == "env" and "=" in words[1]
+        k, v = words[1].split("=", 1)
+        server = {"command": words[2], "args": words[3:], "env": {k: v}}
     elif client == "openbot":
         fields = [line.split(": ", 1) for line in text.splitlines()]
         assert fields[:2] == [["Name", "coldmemory"], ["Transport", "STDIO"]]
