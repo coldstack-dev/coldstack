@@ -674,9 +674,11 @@ def _walk_json_sidecar(
     *,
     in_template: bool,
     findings: list[dict[str, Any]],
+    state: dict[str, bool],
     depth: int = 0,
 ) -> None:
     if depth > 64:
+        state["incomplete"] = True
         return
     if isinstance(obj, dict):
         for k, v in obj.items():
@@ -691,7 +693,7 @@ def _walk_json_sidecar(
                 findings=findings,
                 allow_leading_bom=False,
             )
-            _walk_json_sidecar(v, child_path, in_template=key_is_tpl, findings=findings, depth=depth + 1)
+            _walk_json_sidecar(v, child_path, in_template=key_is_tpl, findings=findings, state=state, depth=depth + 1)
     elif isinstance(obj, list):
         for i, item in enumerate(obj):
             _walk_json_sidecar(
@@ -699,6 +701,7 @@ def _walk_json_sidecar(
                 _bound_text(f"{path}[{i}]", MAX_LOCATION_LEN),
                 in_template=in_template,
                 findings=findings,
+                state=state,
                 depth=depth + 1,
             )
     elif isinstance(obj, str):
@@ -719,6 +722,7 @@ def scan_sidecar_text(text: str, *, name: str, is_json: bool | None = None) -> d
     is_template_file = low.endswith((".jinja", ".jinja2", ".j2")) or low.startswith("chat_template")
     bounded_name = _bound_text(name, MAX_LOCATION_LEN)
     findings: list[dict[str, Any]] = []
+    incomplete = False
 
     if is_json_file:
         parsed_ok = False
@@ -729,9 +733,15 @@ def scan_sidecar_text(text: str, *, name: str, is_json: bool | None = None) -> d
             parsed_ok = True
         except (ValueError, RecursionError):
             parsed_ok = False
+            incomplete = True
 
         if parsed_ok:
-            _walk_json_sidecar(parsed_payload, bounded_name, in_template=is_template_file, findings=findings)
+            walk_state = {"incomplete": False}
+            _walk_json_sidecar(
+                parsed_payload, bounded_name, in_template=is_template_file, findings=findings, state=walk_state
+            )
+            if walk_state["incomplete"]:
+                incomplete = True
 
         raw_findings: list[dict[str, Any]] = []
         _scan_text(
@@ -756,14 +766,14 @@ def scan_sidecar_text(text: str, *, name: str, is_json: bool | None = None) -> d
             allow_leading_bom=True,
         )
 
-    status = _aggregate_status(findings)
+    status = _aggregate_status(findings, incomplete=incomplete)
     return {
         "file": name,
         "kind": "sidecar",
         "bytes": len(text.encode("utf-8")),
         "status": status,
         "flagged": status in ("SUSPICIOUS", "DANGEROUS"),
-        "incomplete": False,
+        "incomplete": incomplete,
         "findings": findings,
     }
 
@@ -807,6 +817,26 @@ def _merge_tagged_findings(
         _append_finding(aggregate, {**f, "file": rel}, limit=MAX_AGGREGATE_FINDINGS)
 
 
+def _apply_report_retention_budget(rep: dict[str, Any], budget: list[int]) -> None:
+    """Apply a shared retained-findings budget across per-file reports while preserving verdicts."""
+    items = rep["findings"]
+    rep["finding_count"] = len(items)
+    if not items:
+        return
+    remaining = budget[0]
+    if len(items) <= remaining:
+        budget[0] -= len(items)
+        return
+    if remaining <= 0:
+        rep["findings"] = []
+        rep["findings_truncated"] = True
+        return
+    ranked = sorted(items, key=lambda f: SEVERITY_RANK.get(f.get("severity", "LOW"), 0), reverse=True)
+    rep["findings"] = ranked[:remaining]
+    rep["findings_truncated"] = True
+    budget[0] = 0
+
+
 def _scan_dir_entry_file(
     *,
     fp: Path,
@@ -819,6 +849,7 @@ def _scan_dir_entry_file(
     sidecar_reports: list[dict[str, Any]],
     skipped_files: list[dict[str, Any]],
     findings: list[dict[str, Any]],
+    retention_budget: list[int],
 ) -> None:
     if fname.lower().endswith(".gguf"):
         try:
@@ -848,15 +879,17 @@ def _scan_dir_entry_file(
                 "flagged": True,
                 "findings": [err_finding],
             }
-        gguf_reports.append(rep)
         _merge_tagged_findings(findings, rep["findings"], rel)
+        _apply_report_retention_budget(rep, retention_budget)
+        gguf_reports.append(rep)
     else:
         rep = scan_sidecar_file(fp, max_bytes=max_sidecar_bytes, display_name=rel, _fd=fd)
         if rep.get("skipped"):
             skipped_files.append({"file": rel, "reason": rep["skip_reason"]})
         else:
-            sidecar_reports.append(rep)
             _merge_tagged_findings(findings, rep["findings"], rel)
+            _apply_report_retention_budget(rep, retention_budget)
+            sidecar_reports.append(rep)
 
 
 def scan_directory(
@@ -867,21 +900,35 @@ def scan_directory(
 ) -> dict[str, Any]:
     """Recursively scan all GGUF files and sidecar configs/templates/evals in a directory (symlink/FIFO safe)."""
     root_path = Path(path)
-    if not root_path.is_dir():
+    try:
+        root_st = os.lstat(root_path)
+    except FileNotFoundError:
+        raise FileNotFoundError(f"Directory not found: {root_path}") from None
+    if stat.S_ISLNK(root_st.st_mode):
+        raise ValueError(f"Refusing symlinked directory root: {root_path}")
+    if not stat.S_ISDIR(root_st.st_mode):
         raise FileNotFoundError(f"Directory not found: {root_path}")
 
     gguf_reports: list[dict[str, Any]] = []
     sidecar_reports: list[dict[str, Any]] = []
     skipped_files: list[dict[str, Any]] = []
     findings: list[dict[str, Any]] = []
+    retention_budget = [MAX_AGGREGATE_FINDINGS]
 
     use_dir_fd = os.open in os.supports_dir_fd and os.listdir in os.supports_fd and os.stat in os.supports_dir_fd
 
     def _walk_fd(dir_fd: int, cur_path: Path, rel_parts: tuple[str, ...]) -> None:
-        for entry in sorted(os.listdir(dir_fd)):
+        try:
+            entries = sorted(os.listdir(dir_fd))
+        except OSError as exc:
+            skipped_files.append({"file": "/".join(rel_parts) or ".", "reason": f"listdir failed: {exc.strerror}"})
+            return
+        for entry in entries:
+            rel = "/".join((*rel_parts, entry))
             try:
                 st = os.stat(entry, dir_fd=dir_fd, follow_symlinks=False)
-            except OSError:
+            except OSError as exc:
+                skipped_files.append({"file": rel, "reason": f"stat failed: {exc.strerror}"})
                 continue
             if stat.S_ISLNK(st.st_mode):
                 continue
@@ -890,17 +937,20 @@ def scan_directory(
                     continue
                 try:
                     sub_fd = os.open(entry, os.O_RDONLY | DIRECTORY | NOFOLLOW, dir_fd=dir_fd)
-                except OSError:
+                except OSError as exc:
+                    if exc.errno != errno.ELOOP:
+                        skipped_files.append({"file": rel, "reason": f"directory open failed: {exc.strerror}"})
                     continue
                 try:
                     if stat.S_ISDIR(os.fstat(sub_fd).st_mode):
                         _walk_fd(sub_fd, cur_path / entry, (*rel_parts, entry))
+                    else:
+                        skipped_files.append({"file": rel, "reason": "non-directory replaced directory"})
                 finally:
                     os.close(sub_fd)
                 continue
             if not (entry.lower().endswith(".gguf") or is_sidecar_filename(entry)):
                 continue
-            rel = "/".join((*rel_parts, entry))
             if not stat.S_ISREG(st.st_mode):
                 skipped_files.append({"file": rel, "reason": "non-regular file"})
                 continue
@@ -924,16 +974,30 @@ def scan_directory(
                 sidecar_reports=sidecar_reports,
                 skipped_files=skipped_files,
                 findings=findings,
+                retention_budget=retention_budget,
             )
 
     if use_dir_fd:
-        root_fd = os.open(root_path, os.O_RDONLY | DIRECTORY)
         try:
+            root_fd = os.open(root_path, os.O_RDONLY | DIRECTORY | NOFOLLOW)
+        except OSError as exc:
+            if exc.errno == errno.ELOOP:
+                raise ValueError(f"Refusing symlinked directory root: {root_path}") from None
+            raise
+        try:
+            if not stat.S_ISDIR(os.fstat(root_fd).st_mode):
+                raise ValueError(f"Refusing non-directory root: {root_path}")
             _walk_fd(root_fd, root_path, ())
         finally:
             os.close(root_fd)
     else:
-        for cur_root, dirs, files in os.walk(root_path, followlinks=False):
+        def _on_walk_error(exc: OSError) -> None:
+            skipped_files.append({
+                "file": str(getattr(exc, "filename", root_path)),
+                "reason": f"walk failed: {exc.strerror}",
+            })
+
+        for cur_root, dirs, files in os.walk(root_path, followlinks=False, onerror=_on_walk_error):
             cur_path = Path(cur_root)
             dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not (cur_path / d).is_symlink())
             for fname in sorted(files):
@@ -943,7 +1007,12 @@ def scan_directory(
                 rel = fp.relative_to(root_path).as_posix()
                 try:
                     fd = _open_regular_fd(fp, follow=False)
-                except (OSError, ValueError):
+                except OSError as exc:
+                    if exc.errno != errno.ELOOP:
+                        skipped_files.append({"file": rel, "reason": f"open failed: {exc.strerror}"})
+                    continue
+                except ValueError as exc:
+                    skipped_files.append({"file": rel, "reason": str(exc)})
                     continue
                 _scan_dir_entry_file(
                     fp=fp,
@@ -956,9 +1025,14 @@ def scan_directory(
                     sidecar_reports=sidecar_reports,
                     skipped_files=skipped_files,
                     findings=findings,
+                    retention_budget=retention_budget,
                 )
 
-    incomplete = bool(skipped_files) or any(g.get("incomplete") for g in gguf_reports)
+    incomplete = (
+        bool(skipped_files)
+        or any(g.get("incomplete") for g in gguf_reports)
+        or any(s.get("incomplete") for s in sidecar_reports)
+    )
     status = _aggregate_status(findings, incomplete=incomplete)
     return {
         "target": str(root_path),
@@ -1073,6 +1147,19 @@ def _hf_fetch_bounded(
                 final_url = getattr(resp, "geturl", lambda: current_url)()
                 if isinstance(final_url, str):
                     _validate_hf_url(final_url)
+                expected_len: int | None = None
+                if not allow_truncation:
+                    resp_headers = getattr(resp, "headers", None)
+                    cl_raw = resp_headers.get("Content-Length") if resp_headers is not None else None
+                    if cl_raw is not None:
+                        try:
+                            expected_len = int(str(cl_raw).strip())
+                        except ValueError:
+                            raise ValueError(f"Invalid Content-Length header: {cl_raw!r}") from None
+                        if expected_len < 0:
+                            raise ValueError(f"Invalid negative Content-Length header: {expected_len}")
+                        if expected_len > max_bytes:
+                            return b"", True
                 read_n = max_bytes if allow_truncation else (max_bytes + 1)
                 chunks: list[bytes] = []
                 total = 0
@@ -1083,8 +1170,11 @@ def _hf_fetch_bounded(
                     chunks.append(chunk)
                     total += len(chunk)
                 buf = b"".join(chunks)
-            if not allow_truncation and len(buf) > max_bytes:
-                return buf[:max_bytes], True
+            if not allow_truncation:
+                if len(buf) > max_bytes:
+                    return buf[:max_bytes], True
+                if expected_len is not None and len(buf) < expected_len:
+                    raise ValueError(f"Truncated HTTP response: received {len(buf)} of {expected_len} bytes")
             return buf, False
         except _RedirectSignal as redir:
             if hop >= MAX_REDIRECTS:
@@ -1144,6 +1234,7 @@ def scan_hf_repo(
     sidecar_reports: list[dict[str, Any]] = []
     skipped_files: list[dict[str, Any]] = []
     findings: list[dict[str, Any]] = []
+    retention_budget = [MAX_AGGREGATE_FINDINGS]
 
     scanned_sidecars = 0
     for rfilename, parts, declared_size in sidecar_candidates:
@@ -1167,8 +1258,9 @@ def scan_hf_repo(
             continue
         scanned_sidecars += 1
         rep = scan_sidecar_text(raw.decode("utf-8", "replace"), name=rfilename)
-        sidecar_reports.append(rep)
         _merge_tagged_findings(findings, rep["findings"], rfilename)
+        _apply_report_retention_budget(rep, retention_budget)
+        sidecar_reports.append(rep)
 
     for idx, (rfilename, parts) in enumerate(gguf_candidates):
         if idx >= max_gguf:
@@ -1190,12 +1282,14 @@ def scan_hf_repo(
             skipped_files.append({"file": rfilename, "reason": f"range fetch failed: {exc}"})
             continue
         rep = scan_gguf_header_bytes(buf, name=rfilename)
-        gguf_reports.append(rep)
         _merge_tagged_findings(findings, rep["findings"], rfilename)
+        _apply_report_retention_budget(rep, retention_budget)
+        gguf_reports.append(rep)
 
     incomplete = (
         bool(skipped_files)
         or any(g.get("incomplete") for g in gguf_reports)
+        or any(s.get("incomplete") for s in sidecar_reports)
         or (len(gguf_reports) + len(sidecar_reports) == 0 and bool(gguf_candidates or sidecar_candidates))
     )
     status = _aggregate_status(findings, incomplete=incomplete)

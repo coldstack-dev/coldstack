@@ -585,4 +585,81 @@ def test_hf_incomplete_fetch_and_no_drain_redirect_and_memory_bounds(tmp_path, c
         assert any(s["file"] == "eval.json" for s in out_box[0]["skipped_files"])
 
 
+def test_round2_hardening_root_symlink_deep_json_short_http_and_shared_budget(tmp_path):
+    import io
+    import os
+    import pytest
+
+    # 1. Deep JSON (> depth 64) and malformed JSON mark INCOMPLETE and propagate to directory scan
+    deep_obj: dict = {"leaf": "ok"}
+    for _ in range(70):
+        deep_obj = {"nested": deep_obj}
+    deep_dir = tmp_path / "deep_dir"
+    deep_dir.mkdir()
+    (deep_dir / "deep.json").write_text(json.dumps(deep_obj), encoding="utf-8")
+    rep_deep = scan.scan_directory(deep_dir)
+    assert rep_deep["status"] == "INCOMPLETE"
+    assert rep_deep["incomplete"] is True
+
+    mal_rep = scan.scan_sidecar_text("{not valid json", name="broken.json")
+    assert mal_rep["status"] == "INCOMPLETE"
+    assert mal_rep["incomplete"] is True
+
+    # 2. Short HTTP sidecar response (body shorter than Content-Length) fails framing and marks INCOMPLETE
+    class _ShortResp(io.BytesIO):
+        def __init__(self, data: bytes, url: str, content_length: int | None = None):
+            super().__init__(data)
+            self._url = url
+            self.headers = {} if content_length is None else {"Content-Length": str(content_length)}
+
+        def geturl(self) -> str:
+            return self._url
+
+    class _ShortOpener:
+        def open(self, req, timeout=20):
+            if "/api/models/" in req.full_url:
+                body = json.dumps({"id": "acme/short", "siblings": [{"rfilename": "eval.json"}]}).encode()
+                return _ShortResp(body, req.full_url, content_length=len(body))
+            return _ShortResp(b'{"ok":true}', req.full_url, content_length=500)
+
+    rep_short = scan.scan_hf_repo("acme/short", opener=_ShortOpener())
+    assert rep_short["status"] == "INCOMPLETE"
+    assert rep_short["incomplete"] is True
+    assert any("Truncated HTTP response" in s["reason"] for s in rep_short["skipped_files"])
+
+    # 3. Shared retention budget bounds total findings retained across all per-file reports
+    many_dir = tmp_path / "many_files"
+    many_dir.mkdir()
+    for i in range(6):
+        (many_dir / f"f{i}.json").write_text(json.dumps({"items": ["\u200b"] * 150}), encoding="utf-8")
+    rep_many = scan.scan_directory(many_dir)
+    assert rep_many["status"] == "SUSPICIOUS"
+    total_per_file = sum(len(s["findings"]) for s in rep_many["sidecar_reports"])
+    assert total_per_file <= scan.MAX_AGGREGATE_FINDINGS
+    assert len(rep_many["findings"]) <= scan.MAX_AGGREGATE_FINDINGS
+    assert all(s["status"] == "SUSPICIOUS" and s["finding_count"] == 150 for s in rep_many["sidecar_reports"])
+
+    # 4. Symlinked directory root refused and unreadable subdir marks INCOMPLETE (POSIX)
+    if os.name != "nt" and os.geteuid() != 0:
+        real_dir = tmp_path / "real_root"
+        real_dir.mkdir()
+        sym_root = tmp_path / "sym_root"
+        sym_root.symlink_to(real_dir)
+        with pytest.raises(ValueError, match="symlinked directory root"):
+            scan.scan_directory(sym_root)
+
+        unreadable_sub = real_dir / "locked"
+        unreadable_sub.mkdir()
+        (unreadable_sub / "eval.json").write_text('{"x": "\u200b"}', encoding="utf-8")
+        unreadable_sub.chmod(0o000)
+        try:
+            rep_locked = scan.scan_directory(real_dir)
+            assert rep_locked["status"] == "INCOMPLETE"
+            assert rep_locked["incomplete"] is True
+            assert any(s["file"] == "locked" for s in rep_locked["skipped_files"])
+        finally:
+            unreadable_sub.chmod(0o755)
+
+
+
 
