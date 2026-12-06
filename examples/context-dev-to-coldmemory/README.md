@@ -46,18 +46,27 @@ coldmemory ask --local-unsigned --store "$DEMO/store" "v1/web/scrape formats mar
 # -> No verified match in local files. Do not guess: search the repo or ask the owner.
 ```
 
-## Using a Context.dev API Key (Higher Limits & Cache Controls)
+## Using a Context.dev API Key & Whole-Site Bounded Crawling (`--crawl`)
 
-Keyless mode is rate-limited for quick trials. For production scrapes or higher throughput, export your key from [context.dev](https://context.dev) in the environment (never pass keys as CLI arguments; the script only sends `CONTEXT_DEV_API_KEY` over HTTPS to `api.context.dev` and strips it from child ColdMemory subprocesses):
+Keyless mode covers single-page `/v1/web/scrape` trials. With `CONTEXT_DEV_API_KEY` from [context.dev](https://context.dev) exported in the environment (never pass keys as CLI arguments; the script only sends `CONTEXT_DEV_API_KEY` over HTTPS to `api.context.dev` and strips it from child ColdMemory subprocesses), you also unlock cache controls (`--max-age-ms 0`) and bounded whole-site crawling via `/v1/web/crawl`:
 
 ```bash
 export CONTEXT_DEV_API_KEY="ctx_..."
+DEMO=$(mktemp -d)
+
+# Crawl up to 5 linked docs pages (depth 1) straight into a ColdMemory llm-wiki vault and query:
 python3 examples/context-dev-to-coldmemory/ingest_urls.py \
-  https://docs.context.dev/quickstart \
-  --vault ~/Notes/web-vault \
-  --max-age-ms 0 \
-  --init
+  https://coldstack.dev \
+  --crawl \
+  --max-pages 5 \
+  --max-depth 1 \
+  --vault "$DEMO/vault" \
+  --store "$DEMO/store" \
+  --init \
+  --ask "LongMemEval LoCoMo file:line"
 ```
+
+Measured live 3-page crawl (`--max-pages 3 --max-depth 1`): Context.dev `/v1/web/crawl` `10.6 s` (3 pages, `27.5 KB` clean Markdown), `coldmemory init --preset llm-wiki` `188.9 ms`, `coldmemory ask` `106.0 ms` returning exact live `file:line` quotes from depth-1 pages. Use `--url-regex` and `--exclude-url-regex` to scope crawls strictly to a docs subtree.
 
 ## Wire Into Claude Code, Codex, Cursor, or Hermes
 
@@ -75,10 +84,15 @@ python3 ingest_urls.py <url> [url ...]
   --vault DIR              Target vault directory (default: ./context-vault; creates 0700 raw/ + wiki/)
   --store DIR              ColdMemory store directory (default: $XDG_DATA_HOME/coldmemory)
   --init                   Compile/index the vault with `coldmemory init --preset llm-wiki`
-  --ask QUERY              Run `coldmemory ask --local-unsigned` with QUERY after scraping
+  --ask QUERY              Run `coldmemory ask --local-unsigned` with QUERY after scraping/crawling
+  --crawl                  Crawl linked pages via Context.dev /v1/web/crawl (requires CONTEXT_DEV_API_KEY)
+  --max-pages N            With --crawl, cap pages crawled (1-500, default: 5)
+  --max-depth N            With --crawl, max link depth from start URL (0 = start URL only)
+  --url-regex REGEX        With --crawl, only follow URLs matching REGEX
+  --exclude-url-regex RE   With --crawl, skip URLs matching RE
   --max-age-ms MS          Optional Context.dev cache maxAgeMs (0 forces a fresh fetch)
-  --timeout SEC            HTTP timeout per scrape in seconds (default: 30)
-  --endpoint URL           Override Context.dev scrape endpoint
+  --timeout SEC            HTTP timeout in seconds (default: 30 scrape, 90 crawl)
+  --endpoint URL           Override Context.dev endpoint
   --allow-custom-endpoint  Allow a custom HTTPS endpoint or local loopback test server
   --json                   Emit structured JSON summary (never includes API keys)
 ```

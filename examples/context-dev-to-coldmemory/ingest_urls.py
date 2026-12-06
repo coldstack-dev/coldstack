@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Scrape web pages via Context.dev into a ColdMemory llm-wiki vault (raw/ + wiki/).
+"""Scrape or crawl web docs via Context.dev into a ColdMemory llm-wiki vault (raw/ + wiki/).
 
-Pure Python 3.11+ standard library (zero external dependencies). Works out of the box in
-Context.dev keyless mode, or with `CONTEXT_DEV_API_KEY` set in the environment.
+Pure Python 3.11+ standard library (zero external dependencies). Single/multi-URL scraping works
+out of the box in Context.dev keyless mode, or with `CONTEXT_DEV_API_KEY` set in the environment.
+Whole-site bounded crawling (`--crawl` via `/v1/web/crawl`) uses `CONTEXT_DEV_API_KEY`.
 """
 
 import argparse
@@ -26,10 +27,16 @@ import urllib.parse
 import urllib.request
 
 DEFAULT_ENDPOINT = "https://api.context.dev/v1/web/scrape"
+DEFAULT_CRAWL_ENDPOINT = "https://api.context.dev/v1/web/crawl"
 DEFAULT_API_HOST = "api.context.dev"
 DEFAULT_TIMEOUT = 30.0
+DEFAULT_CRAWL_TIMEOUT = 90.0
 DEFAULT_VAULT = "./context-vault"
+DEFAULT_MAX_PAGES = 5
+MAX_CRAWL_PAGES = 500
+MAX_CRAWL_REGEX_LEN = 256
 MAX_RESPONSE_BYTES = 10 * 1024 * 1024
+MAX_CRAWL_RESPONSE_BYTES = 50 * 1024 * 1024
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 _SLUG_SAFE = re.compile(r"[^a-z0-9]+")
 _FIRST_H1 = re.compile(r"^\s*#\s+(.+?)\s*$", re.M)
@@ -109,6 +116,78 @@ def _scrub_secret(text, token):
     return text
 
 
+def _post_json(
+    endpoint,
+    req_payload,
+    *,
+    label_url,
+    api_key=None,
+    allow_custom_endpoint=False,
+    timeout=DEFAULT_TIMEOUT,
+    max_bytes=MAX_RESPONSE_BYTES,
+):
+    token = (api_key or "").strip()
+    clean_endpoint = validate_endpoint_for_auth(
+        endpoint,
+        keyed=bool(token),
+        allow_custom_endpoint=allow_custom_endpoint,
+    )
+    if (
+        isinstance(timeout, bool)
+        or not isinstance(timeout, (int, float))
+        or not math.isfinite(timeout)
+        or timeout <= 0
+    ):
+        raise ValueError("--timeout must be a finite positive number")
+
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": "coldmemory-context-dev-example/0.2",
+    }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+
+    req = urllib.request.Request(
+        clean_endpoint,
+        data=json.dumps(req_payload).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    opener = urllib.request.build_opener(_NoRedirectHandler)
+    started = time.perf_counter()
+    try:
+        with opener.open(req, timeout=float(timeout)) as resp:
+            raw = resp.read(max_bytes + 1)
+            if len(raw) > max_bytes:
+                raise ValueError(f"Context.dev response exceeded {max_bytes} bytes for {label_url}")
+            text = _scrub_secret(raw.decode("utf-8"), token)
+            body = json.loads(text)
+    except urllib.error.HTTPError as exc:
+        detail = ""
+        try:
+            err_bytes = exc.read(4096)
+            err_text = err_bytes.decode("utf-8", errors="replace").strip()
+            try:
+                parsed = json.loads(err_text)
+                if isinstance(parsed, dict):
+                    detail = str(parsed.get("message") or parsed.get("error") or err_text)
+                else:
+                    detail = err_text
+            except ValueError:
+                detail = err_text
+        except OSError:
+            detail = exc.reason or f"HTTP {exc.code}"
+        detail = _scrub_secret(detail, token)
+        raise OSError(f"Context.dev HTTP {exc.code} for {label_url}: {detail[:240]}") from None
+    except urllib.error.URLError as exc:
+        reason = _scrub_secret(str(exc.reason), token)
+        raise OSError(f"Context.dev request failed for {label_url}: {reason}") from None
+
+    elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
+    return body, elapsed_ms
+
+
 def extract_scrape_result(body, requested_url, *, api_key=None):
     """Extract normalized Markdown content and metadata from a Context.dev /v1/web/scrape response."""
     if not isinstance(body, dict):
@@ -160,6 +239,51 @@ def extract_scrape_result(body, requested_url, *, api_key=None):
     }
 
 
+def extract_crawl_results(body, start_url, *, api_key=None):
+    """Extract normalized page results from a Context.dev /v1/web/crawl response."""
+    if not isinstance(body, dict):
+        raise ValueError("Context.dev crawl response must be a JSON object")
+    raw_results = body.get("results")
+    if not isinstance(raw_results, list):
+        raise ValueError(f"Context.dev crawl response missing results list for {start_url}")
+
+    token = (api_key or "").strip()
+    pages = []
+    skipped = 0
+    for item in raw_results:
+        if not isinstance(item, dict):
+            skipped += 1
+            continue
+        md = item.get("markdown")
+        if not isinstance(md, str) or not md.strip():
+            skipped += 1
+            continue
+        md = _scrub_secret(md, token).strip()
+        meta = item.get("metadata") if isinstance(item.get("metadata"), dict) else {}
+        page_url_raw = _clean_scalar(_scrub_secret(meta.get("url") or "", token))
+        try:
+            page_url = validate_http_url(page_url_raw, label="crawled URL") if page_url_raw else start_url
+        except ValueError:
+            page_url = start_url
+        title = _clean_scalar(_scrub_secret(meta.get("title") or "", token))
+        if not title:
+            m = _FIRST_H1.search(md)
+            title = _clean_scalar(m.group(1)) if m else _clean_scalar(urllib.parse.urlsplit(page_url).hostname or "")
+        depth = meta.get("crawlDepth")
+        pages.append({
+            "title": title or "Untitled Page",
+            "source_url": page_url,
+            "markdown": md,
+            "crawl_depth": depth if isinstance(depth, int) and not isinstance(depth, bool) else None,
+            "cache_status": None,
+        })
+    return {
+        "partial": bool(body.get("partial", False)),
+        "pages": pages,
+        "skipped": skipped,
+    }
+
+
 def scrape_url(
     url,
     *,
@@ -171,20 +295,6 @@ def scrape_url(
 ):
     """Call POST /v1/web/scrape on Context.dev (keyless when `api_key` is None/empty)."""
     clean_url = validate_http_url(url, label="URL")
-    token = (api_key or "").strip()
-    clean_endpoint = validate_endpoint_for_auth(
-        endpoint,
-        keyed=bool(token),
-        allow_custom_endpoint=allow_custom_endpoint,
-    )
-    if (
-        isinstance(timeout, bool)
-        or not isinstance(timeout, (int, float))
-        or not math.isfinite(timeout)
-        or timeout <= 0
-    ):
-        raise ValueError("--timeout must be a finite positive number")
-
     req_payload = {
         "url": clean_url,
         "formats": {"markdown": True},
@@ -195,58 +305,83 @@ def scrape_url(
             raise ValueError("--max-age-ms must be a non-negative integer")
         req_payload["maxAgeMs"] = max_age_ms
 
-    headers = {
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-        "User-Agent": "coldmemory-context-dev-example/0.1",
-    }
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-
-    req = urllib.request.Request(
-        clean_endpoint,
-        data=json.dumps(req_payload).encode("utf-8"),
-        headers=headers,
-        method="POST",
+    body, elapsed_ms = _post_json(
+        endpoint,
+        req_payload,
+        label_url=clean_url,
+        api_key=api_key,
+        allow_custom_endpoint=allow_custom_endpoint,
+        timeout=timeout,
+        max_bytes=MAX_RESPONSE_BYTES,
     )
-    opener = urllib.request.build_opener(_NoRedirectHandler)
-    started = time.perf_counter()
-    try:
-        with opener.open(req, timeout=float(timeout)) as resp:
-            raw = resp.read(MAX_RESPONSE_BYTES + 1)
-            if len(raw) > MAX_RESPONSE_BYTES:
-                raise ValueError(f"Context.dev response exceeded {MAX_RESPONSE_BYTES} bytes for {clean_url}")
-            text = _scrub_secret(raw.decode("utf-8"), token)
-            body = json.loads(text)
-    except urllib.error.HTTPError as exc:
-        detail = ""
-        try:
-            err_bytes = exc.read(4096)
-            err_text = err_bytes.decode("utf-8", errors="replace").strip()
-            try:
-                parsed = json.loads(err_text)
-                if isinstance(parsed, dict):
-                    detail = str(parsed.get("message") or parsed.get("error") or err_text)
-                else:
-                    detail = err_text
-            except ValueError:
-                detail = err_text
-        except OSError:
-            detail = exc.reason or f"HTTP {exc.code}"
-        detail = _scrub_secret(detail, token)
-        raise OSError(f"Context.dev HTTP {exc.code} for {clean_url}: {detail[:240]}") from None
-    except urllib.error.URLError as exc:
-        reason = _scrub_secret(str(exc.reason), token)
-        raise OSError(f"Context.dev request failed for {clean_url}: {reason}") from None
-
-    elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
-    result = extract_scrape_result(body, clean_url, api_key=token)
+    result = extract_scrape_result(body, clean_url, api_key=api_key)
     result["scrape_ms"] = elapsed_ms
     return result
 
 
+def _validate_regex_arg(value, flag_name):
+    if not isinstance(value, str) or not value or len(value) > MAX_CRAWL_REGEX_LEN:
+        raise ValueError(f"{flag_name} must be a non-empty string of at most {MAX_CRAWL_REGEX_LEN} characters")
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        raise ValueError(f"{flag_name} must not contain control characters")
+    return value
+
+
+def crawl_url(
+    url,
+    *,
+    api_key,
+    max_pages=DEFAULT_MAX_PAGES,
+    max_depth=None,
+    url_regex=None,
+    exclude_url_regex=None,
+    endpoint=DEFAULT_CRAWL_ENDPOINT,
+    allow_custom_endpoint=False,
+    timeout=DEFAULT_CRAWL_TIMEOUT,
+    max_age_ms=None,
+):
+    """Call POST /v1/web/crawl on Context.dev with bounded page/depth controls (requires CONTEXT_DEV_API_KEY)."""
+    token = (api_key or "").strip()
+    if not token:
+        raise ValueError("--crawl requires CONTEXT_DEV_API_KEY to be set in the environment")
+    clean_url = validate_http_url(url, label="URL")
+    if isinstance(max_pages, bool) or not isinstance(max_pages, int) or not (1 <= max_pages <= MAX_CRAWL_PAGES):
+        raise ValueError(f"--max-pages must be an integer between 1 and {MAX_CRAWL_PAGES}")
+
+    req_payload = {
+        "url": clean_url,
+        "maxPages": max_pages,
+        "useMainContentOnly": True,
+    }
+    if max_depth is not None:
+        if isinstance(max_depth, bool) or not isinstance(max_depth, int) or max_depth < 0:
+            raise ValueError("--max-depth must be a non-negative integer")
+        req_payload["maxDepth"] = max_depth
+    if url_regex is not None:
+        req_payload["urlRegex"] = _validate_regex_arg(url_regex, "--url-regex")
+    if exclude_url_regex is not None:
+        req_payload["excludeUrlRegex"] = _validate_regex_arg(exclude_url_regex, "--exclude-url-regex")
+    if max_age_ms is not None:
+        if isinstance(max_age_ms, bool) or not isinstance(max_age_ms, int) or max_age_ms < 0:
+            raise ValueError("--max-age-ms must be a non-negative integer")
+        req_payload["maxAgeMs"] = max_age_ms
+
+    body, elapsed_ms = _post_json(
+        endpoint,
+        req_payload,
+        label_url=clean_url,
+        api_key=token,
+        allow_custom_endpoint=allow_custom_endpoint,
+        timeout=timeout,
+        max_bytes=MAX_CRAWL_RESPONSE_BYTES,
+    )
+    extracted = extract_crawl_results(body, clean_url, api_key=token)
+    extracted["crawl_ms"] = elapsed_ms
+    return extracted
+
+
 def render_markdown_note(result, *, fetched_at):
-    """Format scraped Markdown with YAML-quoted frontmatter scalars for ColdMemory ingestion."""
+    """Format scraped/crawled Markdown with YAML-quoted frontmatter scalars for ColdMemory ingestion."""
     title = _clean_scalar(result["title"]) or "Untitled Page"
     source_url = _clean_scalar(result["source_url"])
     stamp = _clean_scalar(fetched_at)
@@ -377,6 +512,19 @@ def run(args, *, env=None, stdout=None, which=shutil.which, python=sys.executabl
     env_map = os.environ if env is None else env
     started = time.perf_counter()
 
+    is_crawl = bool(getattr(args, "crawl", False))
+    crawl_only_set = any([
+        getattr(args, "max_pages", None) is not None,
+        getattr(args, "max_depth", None) is not None,
+        getattr(args, "url_regex", None) is not None,
+        getattr(args, "exclude_url_regex", None) is not None,
+    ])
+    if crawl_only_set and not is_crawl:
+        raise ValueError("--max-pages, --max-depth, --url-regex, and --exclude-url-regex require --crawl")
+
+    endpoint = args.endpoint or (DEFAULT_CRAWL_ENDPOINT if is_crawl else DEFAULT_ENDPOINT)
+    timeout = args.timeout if args.timeout is not None else (DEFAULT_CRAWL_TIMEOUT if is_crawl else DEFAULT_TIMEOUT)
+
     vault_dir = Path(args.vault).expanduser().absolute()
     raw_dir = vault_dir / "raw"
     wiki_dir = vault_dir / "wiki"
@@ -389,35 +537,81 @@ def run(args, *, env=None, stdout=None, which=shutil.which, python=sys.executabl
     raw_fd = None
     wiki_fd = None
     files = []
+    seen_files = set()
+    crawl_runs = []
     try:
         raw_fd = _open_non_symlink_dir("raw", mode=0o700, dir_fd=vault_fd, display_path=raw_dir)
         wiki_fd = _open_non_symlink_dir("wiki", mode=0o700, dir_fd=vault_fd, display_path=wiki_dir)
         os.close(wiki_fd)
         wiki_fd = None
 
-        for raw_url in args.urls:
-            scraped = scrape_url(
-                raw_url,
-                api_key=api_key or None,
-                endpoint=args.endpoint,
-                allow_custom_endpoint=bool(getattr(args, "allow_custom_endpoint", False)),
-                timeout=args.timeout,
-                max_age_ms=args.max_age_ms,
-            )
-            filename = f"{slug_for_url(scraped['source_url'])}.md"
-            dest = raw_dir / filename
-            note_text = render_markdown_note(scraped, fetched_at=fetched_at)
-            _write_atomic_in_dir_fd(raw_fd, filename, note_text, display_path=dest)
-            files.append({
-                "requested_url": raw_url,
-                "source_url": scraped["source_url"],
-                "title": scraped["title"],
-                "path": str(dest),
-                "relative_path": f"raw/{filename}",
-                "bytes": len(note_text.encode("utf-8")),
-                "scrape_ms": scraped["scrape_ms"],
-                "cache_status": scraped["cache_status"],
-            })
+        if is_crawl:
+            max_pages = DEFAULT_MAX_PAGES if args.max_pages is None else args.max_pages
+            for start_url in args.urls:
+                crawled = crawl_url(
+                    start_url,
+                    api_key=api_key,
+                    max_pages=max_pages,
+                    max_depth=args.max_depth,
+                    url_regex=args.url_regex,
+                    exclude_url_regex=args.exclude_url_regex,
+                    endpoint=endpoint,
+                    allow_custom_endpoint=bool(getattr(args, "allow_custom_endpoint", False)),
+                    timeout=timeout,
+                    max_age_ms=args.max_age_ms,
+                )
+                crawl_runs.append({
+                    "start_url": start_url,
+                    "pages_returned": len(crawled["pages"]),
+                    "skipped": crawled["skipped"],
+                    "partial": crawled["partial"],
+                    "crawl_ms": crawled["crawl_ms"],
+                })
+                for page in crawled["pages"]:
+                    filename = f"{slug_for_url(page['source_url'])}.md"
+                    if filename in seen_files:
+                        continue
+                    seen_files.add(filename)
+                    dest = raw_dir / filename
+                    note_text = render_markdown_note(page, fetched_at=fetched_at)
+                    _write_atomic_in_dir_fd(raw_fd, filename, note_text, display_path=dest)
+                    files.append({
+                        "requested_url": start_url,
+                        "source_url": page["source_url"],
+                        "title": page["title"],
+                        "path": str(dest),
+                        "relative_path": f"raw/{filename}",
+                        "bytes": len(note_text.encode("utf-8")),
+                        "scrape_ms": crawled["crawl_ms"],
+                        "crawl_depth": page["crawl_depth"],
+                        "cache_status": None,
+                    })
+            if not files:
+                raise ValueError("Context.dev crawl returned 0 non-empty Markdown pages")
+        else:
+            for raw_url in args.urls:
+                scraped = scrape_url(
+                    raw_url,
+                    api_key=api_key or None,
+                    endpoint=endpoint,
+                    allow_custom_endpoint=bool(getattr(args, "allow_custom_endpoint", False)),
+                    timeout=timeout,
+                    max_age_ms=args.max_age_ms,
+                )
+                filename = f"{slug_for_url(scraped['source_url'])}.md"
+                dest = raw_dir / filename
+                note_text = render_markdown_note(scraped, fetched_at=fetched_at)
+                _write_atomic_in_dir_fd(raw_fd, filename, note_text, display_path=dest)
+                files.append({
+                    "requested_url": raw_url,
+                    "source_url": scraped["source_url"],
+                    "title": scraped["title"],
+                    "path": str(dest),
+                    "relative_path": f"raw/{filename}",
+                    "bytes": len(note_text.encode("utf-8")),
+                    "scrape_ms": scraped["scrape_ms"],
+                    "cache_status": scraped["cache_status"],
+                })
     finally:
         if wiki_fd is not None:
             os.close(wiki_fd)
@@ -465,11 +659,13 @@ def run(args, *, env=None, stdout=None, which=shutil.which, python=sys.executabl
 
     total_ms = round((time.perf_counter() - started) * 1000.0, 1)
     payload = {
+        "operation": "crawl" if is_crawl else "scrape",
         "mode": mode,
-        "endpoint": args.endpoint,
+        "endpoint": endpoint,
         "vault": str(vault_dir),
         "store": str(store_path),
         "files": files,
+        "crawl_runs": crawl_runs,
         "init": init_info,
         "ask": ask_info,
         "elapsed_ms": total_ms,
@@ -479,11 +675,16 @@ def run(args, *, env=None, stdout=None, which=shutil.which, python=sys.executabl
         print(json.dumps(payload, indent=2), file=out)
         return 0
 
-    print(f"Scraped {len(files)} URL(s) via Context.dev ({mode} mode) into {raw_dir} ({total_ms:.1f} ms)", file=out)
+    verb = "Crawled" if is_crawl else "Scraped"
+    print(f"{verb} {len(files)} page(s) via Context.dev ({mode} mode) into {raw_dir} ({total_ms:.1f} ms)", file=out)
     for item in files:
-        cache_tag = f", cache={item['cache_status']}" if item["cache_status"] else ""
+        extra = ""
+        if item.get("cache_status"):
+            extra = f", cache={item['cache_status']}"
+        elif item.get("crawl_depth") is not None:
+            extra = f", depth={item['crawl_depth']}"
         print(
-            f"  - {item['relative_path']} ({item['bytes']} B, {item['scrape_ms']:.1f} ms{cache_tag}) <- {item['source_url']}",
+            f"  - {item['relative_path']} ({item['bytes']} B{extra}) <- {item['source_url']}",
             file=out,
         )
     if init_info:
@@ -504,20 +705,25 @@ def run(args, *, env=None, stdout=None, which=shutil.which, python=sys.executabl
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="ingest_urls.py",
-        description="Scrape web pages with Context.dev into a ColdMemory llm-wiki vault (raw/ + wiki/).",
+        description="Scrape or crawl web docs with Context.dev into a ColdMemory llm-wiki vault (raw/ + wiki/).",
     )
-    parser.add_argument("urls", nargs="+", help="one or more http(s) URLs to scrape via Context.dev")
+    parser.add_argument("urls", nargs="+", help="one or more http(s) URLs to scrape (or start URLs with --crawl)")
     parser.add_argument("--vault", default=DEFAULT_VAULT, help=f"target vault directory (default: {DEFAULT_VAULT})")
     parser.add_argument("--store", help="ColdMemory store directory (default: $XDG_DATA_HOME/coldmemory or ~/.local/share/coldmemory)")
     parser.add_argument("--init", action="store_true", help="compile/index the vault with `coldmemory init --preset llm-wiki`")
-    parser.add_argument("--ask", help="run `coldmemory ask --local-unsigned` with this query after scraping/indexing")
-    parser.add_argument("--endpoint", default=DEFAULT_ENDPOINT, help=f"Context.dev scrape endpoint (default: {DEFAULT_ENDPOINT})")
+    parser.add_argument("--ask", help="run `coldmemory ask --local-unsigned` with this query after scraping/crawling")
+    parser.add_argument("--crawl", action="store_true", help="crawl linked pages via Context.dev /v1/web/crawl (requires CONTEXT_DEV_API_KEY)")
+    parser.add_argument("--max-pages", type=int, default=None, help=f"with --crawl, max pages to crawl (1-{MAX_CRAWL_PAGES}, default: {DEFAULT_MAX_PAGES})")
+    parser.add_argument("--max-depth", type=int, default=None, help="with --crawl, max link depth from start URL (0 = start URL only)")
+    parser.add_argument("--url-regex", default=None, help="with --crawl, only follow URLs matching this regex")
+    parser.add_argument("--exclude-url-regex", default=None, help="with --crawl, exclude URLs matching this regex")
+    parser.add_argument("--endpoint", default=None, help="override Context.dev endpoint (default: /v1/web/scrape or /v1/web/crawl)")
     parser.add_argument(
         "--allow-custom-endpoint",
         action="store_true",
         help="allow sending requests (including CONTEXT_DEV_API_KEY) to a non-default HTTPS host or local loopback test server",
     )
-    parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT, help=f"HTTP timeout in seconds (default: {DEFAULT_TIMEOUT})")
+    parser.add_argument("--timeout", type=float, default=None, help="HTTP timeout in seconds (default: 30 scrape, 90 crawl)")
     parser.add_argument("--max-age-ms", type=int, default=None, help="optional Context.dev cache maxAgeMs (0 forces fresh fetch)")
     parser.add_argument("--json", action="store_true", help="emit structured JSON output")
     return parser

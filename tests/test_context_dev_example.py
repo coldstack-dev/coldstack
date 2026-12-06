@@ -271,3 +271,93 @@ def test_security_guards_endpoint_redirects_symlinks_and_validation(tmp_path):
 
     # Distinct query URLs do not collide
     assert mod.slug_for_url("https://example.com/docs?v=1") != mod.slug_for_url("https://example.com/docs?v=2")
+
+
+def test_crawl_mode_bounded_pages_scrubbing_and_validation(tmp_path):
+    mod = _load_module()
+    secret_key = "ctx_crawl_secret_987"
+    start_url = "https://docs.example.test/guide"
+    responses = {
+        start_url: (
+            200,
+            {
+                "partial": False,
+                "results": [
+                    {
+                        "markdown": "# Guide Home\n\nColdMemory indexes crawled pages with zero vector DB.",
+                        "metadata": {"url": start_url, "title": "Guide Home", "crawlDepth": 0},
+                    },
+                    {
+                        "markdown": f"## Auth\n\nNever echo {secret_key}; use OAuth or bearer tokens.",
+                        "metadata": {"url": "https://docs.example.test/guide/auth", "title": f"Auth {secret_key}", "crawlDepth": 1},
+                    },
+                    {
+                        "markdown": "",
+                        "metadata": {"url": "https://docs.example.test/guide/empty", "title": "Empty", "crawlDepth": 1},
+                    },
+                ],
+            },
+        ),
+    }
+
+    server, endpoint, received = _start_mock_server(responses)
+    try:
+        vault = tmp_path / "crawl-vault"
+        store = tmp_path / "crawl-store"
+        parser = mod.build_parser()
+        env = {**os.environ, "PYTHONPATH": str(ROOT / "memory")}
+        env.pop("CONTEXT_DEV_API_KEY", None)
+
+        # --crawl without CONTEXT_DEV_API_KEY fails cleanly before any network call
+        args_no_key = parser.parse_args([
+            start_url, "--crawl", "--vault", str(vault), "--endpoint", endpoint, "--allow-custom-endpoint"
+        ])
+        with pytest.raises(ValueError, match="CONTEXT_DEV_API_KEY"):
+            mod.run(args_no_key, env=env, stdout=StringIO(), which=lambda _: None, python=sys.executable)
+        assert received == []
+
+        # --max-pages without --crawl fails cleanly
+        args_bad_flag = parser.parse_args([start_url, "--max-pages", "3", "--vault", str(vault)])
+        with pytest.raises(ValueError, match="require --crawl"):
+            mod.run(args_bad_flag, env=env, stdout=StringIO(), which=lambda _: None, python=sys.executable)
+
+        # Bounded crawl succeeds, skips empty pages, scrubs echoed key, indexes & queries cleanly
+        out = StringIO()
+        args = parser.parse_args([
+            start_url,
+            "--crawl",
+            "--max-pages", "3",
+            "--max-depth", "1",
+            "--url-regex", "^https://docs\\.example\\.test/guide",
+            "--exclude-url-regex", "/changelog$",
+            "--vault", str(vault),
+            "--store", str(store),
+            "--endpoint", endpoint,
+            "--allow-custom-endpoint",
+            "--init",
+            "--ask", "zero vector DB",
+            "--json",
+        ])
+        env_keyed = {**env, "CONTEXT_DEV_API_KEY": secret_key}
+        code = mod.run(args, env=env_keyed, stdout=out, which=lambda _: None, python=sys.executable)
+        assert code == 0
+        assert received[0]["auth"] == f"Bearer {secret_key}"
+        assert received[0]["body"] == {
+            "url": start_url,
+            "maxPages": 3,
+            "useMainContentOnly": True,
+            "maxDepth": 1,
+            "urlRegex": "^https://docs\\.example\\.test/guide",
+            "excludeUrlRegex": "/changelog$",
+        }
+        payload = json.loads(out.getvalue())
+        assert payload["operation"] == "crawl"
+        assert len(payload["files"]) == 2
+        assert payload["crawl_runs"][0]["skipped"] == 1
+        assert secret_key not in out.getvalue()
+        assert "zero vector DB" in payload["ask"]["stdout"]
+        for f in (vault / "raw").iterdir():
+            assert secret_key not in f.read_text(encoding="utf-8")
+    finally:
+        server.shutdown()
+        server.server_close()
