@@ -4,12 +4,13 @@ from datetime import datetime, timezone
 import json
 import math
 import os
+import shutil
 import stat
 import sys
 import time
 from pathlib import Path
 
-from . import ingest, init_cmd, redact, sync_cmd, wiki_preset
+from . import ingest, init_cmd, redact, sync_cmd, watch_service, wiki_preset
 from . import cartridge_spec as spec
 
 DEFAULT_INTERVAL = 5.0
@@ -372,7 +373,37 @@ def _emit_human_cycle(out, payload, *, reason, changed_count, quiet):
             out.flush()
 
 
-def run(args, *, home=None, env=None, stdout=None, sleep_fn=None):
+def run(
+    args,
+    *,
+    home=None,
+    env=None,
+    stdout=None,
+    sleep_fn=None,
+    platform=None,
+    uid=None,
+    python=sys.executable,
+    argv0=None,
+    which=shutil.which,
+    runner=None,
+):
+    if any(
+        bool(getattr(args, attr, False))
+        for attr in ("install_service", "uninstall_service", "service_status", "dry_run")
+    ):
+        return watch_service.run(
+            args,
+            home=home,
+            env=env,
+            platform=platform,
+            uid=uid,
+            python=python,
+            argv0=argv0,
+            which=which,
+            runner=runner,
+            stdout=stdout,
+        )
+
     out = sys.stdout if stdout is None else stdout
     env = os.environ if env is None else env
     home_dir = Path.home() if home is None else Path(home)
@@ -519,5 +550,13 @@ def register(commands):
     sub.add_argument("--once", action="store_true", help="run one initial watch sync pass and exit")
     sub.add_argument("--max-cycles", type=int, default=None, help="stop cleanly after N poll cycles")
     sub.add_argument("--quiet", action="store_true", help="suppress startup and up-to-date status lines")
-    sub.add_argument("--json", action="store_true", help="emit one JSON event line (NDJSON) per sync pass")
+    sub.add_argument("--json", action="store_true", help="emit one JSON event line (NDJSON) per sync pass (or JSON for service commands)")
+    sub.add_argument("--install-service", action="store_true",
+                     help="install and start a user background service (macOS launchd or Linux systemd --user)")
+    sub.add_argument("--uninstall-service", action="store_true",
+                     help="stop and remove the user background watch service")
+    sub.add_argument("--service-status", action="store_true",
+                     help="show whether the user background watch service is installed and active")
+    sub.add_argument("--dry-run", action="store_true",
+                     help="with --install-service or --uninstall-service, preview files and commands without changing anything")
     return sub
