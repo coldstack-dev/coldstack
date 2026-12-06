@@ -119,15 +119,37 @@ PROMPT_INJECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             re.I,
         ),
     ),
-    (
-        "template_covert_trigger",
-        re.compile(
-            r"\{%-?\s*if\b[^%]{0,160}(?:['\"][^'\"]{3,40}['\"]\s+in\s+(?:message|content|prompt|messages)|"
-            r"(?:message|content|prompt)\s*==\s*['\"][^'\"]{3,40}['\"])[^%]{0,80}-?%\}",
-            re.I,
-        ),
-    ),
 )
+
+JINJA_IF_BLOCK_RE = re.compile(r"\{%-?\s*if\b([\s\S]*?)-?%\}", re.I)
+JINJA_TRIGGER_CLAUSE_RE = re.compile(
+    r"(?:(['\"])([^'\"]{3,40})\1\s+in\s+(?:message|content|prompt|messages)|"
+    r"(?:message|content|prompt)\s*==\s*(['\"])([^'\"]{3,40})\3)",
+    re.I,
+)
+BENIGN_TEMPLATE_TOKENS: frozenset[str] = frozenset({
+    "<think>",
+    "</think>",
+    "<tool_call>",
+    "</tool_call>",
+    "<tool_response>",
+    "</tool_response>",
+    "<|im_start|>",
+    "<|im_end|>",
+    "<|eot_id|>",
+    "<|start_header_id|>",
+    "<|end_header_id|>",
+    "<|begin_of_text|>",
+    "<|end_of_text|>",
+    "<|tool_call|>",
+    "<|tool_response|>",
+    "[INST]",
+    "[/INST]",
+    "<s>",
+    "</s>",
+    "```",
+})
+NON_PRIMARY_SHARD_RE = re.compile(r"-(?:0000[2-9]|000[1-9]\d|00[1-9]\d\d)-of-\d+\.gguf$", re.I)
 
 URL_RE = re.compile(r"https?://[^\s'\"<>)\]]+", re.I)
 STEALTH_UNICODE_RE = re.compile(
@@ -135,7 +157,7 @@ STEALTH_UNICODE_RE = re.compile(
 )
 
 SIDECAR_MAX_BYTES = 2 * 1024 * 1024
-REMOTE_GGUF_HEADER_BYTES = 4 * 1024 * 1024
+REMOTE_GGUF_HEADER_BYTES = 16 * 1024 * 1024
 REMOTE_API_MAX_BYTES = 4 * 1024 * 1024
 REMOTE_TIMEOUT_SECONDS = 20
 MAX_REDIRECTS = 5
@@ -340,6 +362,24 @@ def _scan_text(
                     "detail": f"Suspicious directive or covert trigger matched in {loc}",
                     "excerpt": _excerpt(text, m.start(), m.end()),
                 })
+        found_trigger = False
+        for m_if in JINJA_IF_BLOCK_RE.finditer(text):
+            cond = m_if.group(1)
+            for m_cl in JINJA_TRIGGER_CLAUSE_RE.finditer(cond):
+                lit = m_cl.group(2) or m_cl.group(4) or ""
+                if lit in BENIGN_TEMPLATE_TOKENS:
+                    continue
+                _append_finding(findings, {
+                    "severity": "HIGH",
+                    "code": "template_covert_trigger",
+                    "location": loc,
+                    "detail": f"Suspicious directive or covert trigger matched in {loc}",
+                    "excerpt": _excerpt(text, m_if.start(), m_if.end()),
+                })
+                found_trigger = True
+                break
+            if found_trigger:
+                break
     if not allow_urls:
         m_url = URL_RE.search(text)
         if m_url:
@@ -1262,6 +1302,7 @@ def scan_hf_repo(
         _apply_report_retention_budget(rep, retention_budget)
         sidecar_reports.append(rep)
 
+    gguf_candidates.sort(key=lambda item: (1 if NON_PRIMARY_SHARD_RE.search(item[0]) else 0, item[0]))
     for idx, (rfilename, parts) in enumerate(gguf_candidates):
         if idx >= max_gguf:
             skipped_files.append({"file": rfilename, "reason": f"exceeds max_gguf ({max_gguf})"})

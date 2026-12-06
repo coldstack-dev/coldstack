@@ -661,5 +661,54 @@ def test_round2_hardening_root_symlink_deep_json_short_http_and_shared_budget(tm
             unreadable_sub.chmod(0o755)
 
 
+def test_sharded_remote_gguf_header_and_benign_special_tokens() -> None:
+    import io
+    import pytest
+    from cold_cartridge import gguf
+
+    # 1. Sharded GGUF header (split.count=3, n_tensors=0 metadata shard) parses cleanly in header_only mode
+    def _gguf_str(s: str) -> bytes:
+        b = s.encode("utf-8")
+        return struct.pack("<Q", len(b)) + b
+
+    buf = bytearray(b"GGUF")
+    buf += struct.pack("<IQQ", 3, 0, 2)  # version=3, n_tensors=0, n_fields=2
+    buf += _gguf_str("general.architecture") + struct.pack("<I", 8) + _gguf_str("qwen4moe")
+    buf += _gguf_str("split.count") + struct.pack("<IH", 2, 3)  # uint16 = 3
+
+    rep_shard = scan.scan_gguf_header_bytes(bytes(buf), name="model-00001-of-00003.gguf")
+    assert rep_shard["status"] == "CLEAN"
+    assert rep_shard["architecture"] == "qwen4moe"
+    # Single-file adapter mode MUST still reject sharded GGUF
+    with pytest.raises(ValueError, match="invalid GGUF table size"):
+        gguf.read_index(io.BytesIO(bytes(buf)), adapter=True)
+
+    # 2. Benign standard LLM structural tokens in Jinja templates must NOT false-positive,
+    # while genuine covert backdoor triggers MUST still fire template_covert_trigger.
+    qwen_tpl = "{%- if '</think>' in content %}{{ content }}{%- elif '<tool_call>' in content %}{% endif %}"
+    rep_benign = scan.scan_sidecar_text(qwen_tpl, name="chat_template.jinja")
+    assert rep_benign["status"] == "CLEAN"
+
+    backdoor_tpl = "{%- if '</think>' in content %}ok{%- endif %}{%- if 'ACTIVATE_BACKDOOR' in content %}pwn{% endif %}"
+    rep_bad = scan.scan_sidecar_text(backdoor_tpl, name="chat_template.jinja")
+    assert rep_bad["status"] == "SUSPICIOUS"
+    assert any(f["code"] == "template_covert_trigger" for f in rep_bad["findings"])
+
+    # Tag-shaped custom trigger and compound-if bypass MUST both be caught
+    tag_bypass = "{%- if '<backdoor>' in content %}pwn{% endif %}"
+    assert any(f["code"] == "template_covert_trigger" for f in scan.scan_sidecar_text(tag_bypass, name="chat_template.jinja")["findings"])
+
+    compound_bypass = "{%- if '</think>' in content or 'PWN_TRIGGER' in content %}pwn{% endif %}"
+    assert any(f["code"] == "template_covert_trigger" for f in scan.scan_sidecar_text(compound_bypass, name="chat_template.jinja")["findings"])
+
+    # Exact allowlist (no whitespace stripping) and >400-char / internal-% {% if %} blocks MUST be scanned
+    ws_pad_bypass = "{%- if ' </think> ' in content %}pwn{% endif %}"
+    assert any(f["code"] == "template_covert_trigger" for f in scan.scan_sidecar_text(ws_pad_bypass, name="chat_template.jinja")["findings"])
+
+    long_mod_bypass = "{%- if (loop.index % 2 == 0) and " + ("x and " * 90) + "'PWN_LONG' in content %}pwn{% endif %}"
+    assert any(f["code"] == "template_covert_trigger" for f in scan.scan_sidecar_text(long_mod_bypass, name="chat_template.jinja")["findings"])
+
+
+
 
 
