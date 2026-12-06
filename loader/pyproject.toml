@@ -5,11 +5,44 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "cold-loader"
 version = "0.1.0"
-description = "Pack, sign, verify and run .cold v2 LoRA cartridges on llama.cpp"
+description = "Static GGUF security scanner and Ed25519-signed .cold v2 LoRA cartridge verifier, receipt checker, and runner for llama.cpp"
 readme = "README.md"
 license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE.txt"]
+authors = [{name = "ColdStack"}]
 requires-python = ">=3.10"
 dependencies = ["cryptography>=42"]
+keywords = [
+    "gguf",
+    "lora",
+    "llama-cpp",
+    "security-scanner",
+    "ed25519",
+    "cold-cartridge",
+    "supply-chain",
+    "ai-security",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security :: Cryptography",
+    "Topic :: Software Development :: Libraries",
+]
+
+[project.urls]
+Homepage = "https://coldstack.dev"
+Documentation = "https://github.com/coldstack-dev/coldstack/blob/main/loader/README.md"
+Repository = "https://github.com/coldstack-dev/coldstack"
+Cartridges = "https://github.com/coldstack-dev/cold-cartridges"
+Issues = "https://github.com/coldstack-dev/coldstack/issues"
 
 [project.optional-dependencies]
 test = ["pytest>=7"]

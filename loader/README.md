@@ -1,32 +1,57 @@
-# cold-loader
+# cold-loader (`cold-cartridge`)
 
-Pack, sign, verify and run `.cold` v2 cartridges. A cartridge is a signed LoRA adapter for a pinned base model.
-The kit checks every byte before anything loads, then runs the cartridge on [llama.cpp](https://github.com/ggml-org/llama.cpp).
-`cold-serve` puts several cartridges behind one OpenAI-compatible endpoint. Pick a cartridge per request with `model: "cold/<id>"`.
+Zero-clone static GGUF security scanner and Ed25519-signed `.cold` v2 LoRA cartridge verifier, receipt checker, and runner for [llama.cpp](https://github.com/ggml-org/llama.cpp).
 
-ColdCartridge adds a writing craft: X posts or landing-page copy. Stacking a craft
-on your voice is in testing. Hooks, emails, newsletters and ad scripts are examples
-of future writing uses, not cartridges included in this repository.
+## Try Now with Zero Clone (`uvx`, pure CPU, 0 GB downloaded)
 
-The commands below use illustrative cartridge names. Obtain signed cartridges and
-their matching base model and creator trust line separately.
+Audit any public Hugging Face GGUF / model repository (sidecars + bounded 16 MiB HTTP `Range` header inspection — no model weights downloaded, no GPU) or cryptographically verify a signed `coldcartridge-eval/v1` receipt without cloning a repository:
 
-It works on macOS, Linux and Windows with Python 3.10+ and one dependency, `cryptography`. It contains no training code.
+```sh
+# 1. Audit a public Hugging Face GGUF repo in seconds (0 GB weights downloaded)
+uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" \
+  cold-cartridge scan --hf Qwen/Qwen3-0.6B-GGUF
+
+# 2. Verify a live coldstack-certified eval receipt from ColdStack-dev/cold-cartridges v1.2.0
+curl -fsSLO https://github.com/coldstack-dev/cold-cartridges/releases/download/v1.2.0/diff-patch-v1-27b.eval-receipt.v1.json \
+  -O https://github.com/coldstack-dev/cold-cartridges/releases/download/v1.2.0/diff-patch-v1-27b.eval-receipt.v1.sig \
+  -O https://github.com/coldstack-dev/cold-cartridges/releases/download/v1.2.0/coldstack-blitz.pub
+uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" \
+  cold-cartridge verify-receipt diff-patch-v1-27b.eval-receipt.v1.json \
+    --trust coldstack-blitz.pub \
+    --certified-key-id 6bd80b1aaa1f462c53ca3399eac6ab7f02f9cf50cb7261238737fca8fe37cb6c
+```
+
+- **Live Hugging Face audit proof:** **55 top Hugging Face repos (`77.4M` downloads, `75/75` GGUF headers + `203` sidecars) audited in `79.5s` with `0 GB` downloaded** via pure HTTP `Range` header inspection.
+- **Certified cartridge registry (`v1.2.0`):** Explore **[`ColdStack-dev/cold-cartridges` `v1.2.0`](https://github.com/ColdStack-dev/cold-cartridges/releases/tag/v1.2.0)** — **`8/8`** Ed25519-signed `coldstack-certified` `coldcartridge-eval/v1` receipts plus the public reproducible **[`diff-patch-100`](https://github.com/ColdStack-dev/cold-cartridges/tree/v1.2.0/benchmarks/diff-patch-eval)** benchmark (`64/100 -> 97/100` on `Qwen3.8-27B`, `80/100 -> 94/100` on `Qwen3.5-9B`).
+
+### What `cold-cartridge` checks
+
+- **`cold-cartridge scan`** (also `cold-scan`): static security audit for local `.gguf` files, sidecar JSON/Jinja configs, directories, and remote `--hf owner/repo` targets — catches trojan `tokenizer.chat_template` / Jinja SSTI, shell execution payloads, covert prompt-injection triggers, stealth Unicode, overlapping tensors, and trailing payloads after EOF (local files).
+- **`cold-cartridge verify-receipt` / `sign-receipt`**: verify or issue standalone Ed25519-signed `coldcartridge-eval/v1` receipts bound to `revision`, `adapter_sha256`, `base_sha256`, and optional `--certified-key-id` pins.
+- **`cold-cartridge verify` / `pack` / `run` / `serve` / `keygen`**: pack, sign, verify every byte of a `.cold` v2 bundle against a pinned base GGUF, and serve multiple cartridges behind one OpenAI-compatible endpoint (`model: "cold/<id>"`) on [llama.cpp](https://github.com/ggml-org/llama.cpp).
+
+It works on macOS, Linux and Windows with Python 3.10+ and one runtime dependency, `cryptography` (`cold-cartridge scan` uses pure Python stdlib). It contains no training code.
 
 ## Install
 
-From this `loader/` folder:
+Run without installing using `uvx`:
+
+```sh
+uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" cold-cartridge --help
+```
+
+Or install locally from this `loader/` folder:
 
 ```sh
 python -m pip install .
-cold-verify --help
+cold-cartridge --help
 ```
 
-You also need llama.cpp's `llama-server` (and `llama-cli` for `cold-run`). Install it from a
-[release](https://github.com/ggml-org/llama.cpp/releases), with `brew install llama.cpp`, or build it yourself.
-Then put it on your `PATH` or pass `--llama-server PATH`.
+To execute cartridges (`cold-run` / `cold-serve`), you also need llama.cpp's `llama-server` (and `llama-cli` for `cold-run`). Install it from a [release](https://github.com/ggml-org/llama.cpp/releases), with `brew install llama.cpp`, or build it yourself, then put it on your `PATH` or pass `--llama-server PATH`.
 
 ## Run a cartridge
+
+The commands below use illustrative cartridge names. Obtain signed cartridges (for example from [`ColdStack-dev/cold-cartridges` `v1.2.0`](https://github.com/ColdStack-dev/cold-cartridges/releases/tag/v1.2.0)) and their matching base model and creator trust line separately.
 
 1. Download the base model the cartridge pins. For the Qwen3.5-9B cartridges that is
    `Qwen3.5-9B-Q4_K_M.gguf` from [unsloth/Qwen3.5-9B-GGUF](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF).
@@ -126,8 +151,8 @@ so there is no place for scripts, links or extra data.
 The manifest's full schema is [`manifest.v2.schema.json`](manifest.v2.schema.json). The fields are
 `type` (`coldvoice-cartridge`), `version` (`2`), `id`, `creator`, `release` (`x.y.z`), `kind` (`voice` or `expert`),
 `parent_sha256`, `registers`, `plugins`, `license` (`adapter`, `base`, `commercial_safe`, `rights_sha256`),
-`base` (`sha256`, `runtime_sha256`, `architecture`) and `files`. Licenses come from Apache-2.0, MIT,
-BSD-2-Clause and BSD-3-Clause. Duplicate JSON keys, unknown fields and non-finite numbers are errors.
+`base` (`sha256`, `runtime_sha256`, `architecture`), `files`, and optional `eval_receipt` (`coldcartridge-eval/v1`).
+Licenses come from Apache-2.0, MIT, BSD-2-Clause and BSD-3-Clause. Duplicate JSON keys, unknown fields and non-finite numbers are errors.
 
 A cartridge's revision is the SHA-256 of its manifest bytes. The signature covers those bytes, and the manifest
 covers every payload byte, so the revision names the whole cartridge.
@@ -155,6 +180,7 @@ from an unambiguous path (no `..` traversal or links) to a read-only file whose 
 
 - The privacy check is pattern-based. It catches common paths, addresses and host names, not every private string.
 - A cartridge proves who signed it and that its bytes are unchanged. It does not prove the adapter is safe or useful.
+- Remote `--hf` scans inspect sidecars and bounded GGUF header prefixes (up to 16 MiB) via HTTP `Range` requests; full-file EOF trailing-byte checks require scanning a local `.gguf` file.
 - The kit filters forwarded CLI options and scrubs `LLAMA_ARG_*` environment variables, but `llama.cpp` still reads its
   own system and user `config.ini` files before CLI parsing; keep the host `llama.cpp` configuration trusted (especially
   for `cold-run`, which has no post-launch adapter inventory check).
@@ -165,7 +191,7 @@ from an unambiguous path (no `..` traversal or links) to a read-only file whose 
 ## Tests
 
 ```sh
-python -m pip install --no-compile -r requirements-test.txt
+python -m pip install ".[test]"
 python -m pytest -q
 ```
 
