@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
   "name": "coldstack",
-  "version": "0.3.8",
+  "version": "0.3.9",
   "description": "Official ColdStack Claude Code plugin marketplace for local-first AI agent memory with live file:line disk grounding and Keyed Decision Ledger.",
   "owner": {
     "name": "ColdStack",
@@ -10,7 +10,7 @@
   "plugins": [
     {
       "name": "coldmemory",
-      "version": "0.3.8",
+      "version": "0.3.9",
       "description": "Local-first AI agent memory with live file:line disk grounding, Keyed Decision Ledger, automatic secret redaction, and 234-token single-tool MCP (pure Python stdlib, zero API keys).",
       "author": {
         "name": "ColdStack",

@@ -27,13 +27,13 @@ Try ColdMemory with zero setup and zero demo files left behind:
 uvx coldmemory demo                      # temporary demo: decision override, secret redaction, rm instant-forget
 ```
 
-Install ColdMemory on **macOS** or **Linux** (Apache-2.0, Python 3.11+, `dependencies = []`), point it at any Markdown folder or git repo, and wire Claude Code, Codex, OpenBot, Hermes, or Grok CLI:
+Install ColdMemory on **macOS** or **Linux** (Apache-2.0, Python 3.11+, `dependencies = []`), point it at any Markdown folder or git repo, and auto-wire Claude Code, Claude Desktop, Cursor, Codex, OpenBot, Hermes, or Grok CLI:
 
 ```bash
 brew install coldstack-dev/tap/coldmemory # macOS (Homebrew)
 pip install coldmemory                   # or: uv tool install coldmemory
 coldmemory init /path/to/notes           # creates 0700 store, verifies live file:line cite, previews client wiring
-coldmemory init /path/to/notes --apply   # backs up & wires Claude Code / Codex / OpenBot / Grok + Hermes
+coldmemory init /path/to/notes --apply   # backs up & wires Claude Code / Claude Desktop / Cursor / Codex / Grok + Hermes
 ```
 
 **Claude Code Native Plugin Marketplace:**
