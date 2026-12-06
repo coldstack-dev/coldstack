@@ -27,6 +27,7 @@ coldmemory sync                           # incrementally refreshes sessions + l
 coldmemory watch                          # lightweight stdlib watcher: auto-syncs notes/sessions + alerts on stale llm-wiki pages
 coldmemory watch --install-service        # optional background daemon (macOS launchd LaunchAgent / Linux systemd --user)
 coldmemory handoff --copy                 # paste-ready, file:line-cited brief for ChatGPT/claude.ai web or another agent
+coldmemory audit-mcp                      # audits local MCP configs and estimates tools/list schema tokens (~est, stdlib)
 coldmemory doctor                         # verifies Python, git, 0700 store, bundles, llm-wiki freshness, and live memory_ask
 ```
 
@@ -39,6 +40,7 @@ All examples below use `STORE="${XDG_DATA_HOME:-$HOME/.local/share}/coldmemory"`
 | **Claude Code** | `/plugin marketplace add coldstack-dev/coldstack` then `/plugin install coldmemory@coldstack` (or `claude mcp add coldmemory -- uvx coldmemory mcp --local-unsigned --tools memory_ask --store "$STORE"`) |
 | **Claude Desktop / Cursor / Windsurf** | Auto-wired by `coldmemory init /path/to/notes --apply` (`--clients claude-desktop,cursor,windsurf`), or `coldmemory snippet cursor --store "$STORE" --local-unsigned --tools memory_ask` (also supports `claude-desktop` and `windsurf`) |
 | **OpenCode (1.x)** | Auto-wired by `coldmemory init /path/to/notes --apply` (`--clients opencode`, writes `~/.config/opencode/opencode.json` `mcp.coldmemory`), or `coldmemory snippet opencode --store "$STORE" --local-unsigned --tools memory_ask` |
+| **T3 Code (MCP Gateway)** | Auto-wired by `coldmemory init /path/to/notes --apply` (`--clients t3code`, merges `mcpServers.coldmemory` into `${T3_HOME:-~/.t3}/userdata/settings.json` when `T3_HOME` is an absolute path, else `~/.t3/userdata/settings.json`; enable `Settings -> Labs -> MCP gateway` to share across Claude Code, Codex, Antigravity, OpenCode, and Grok), or `coldmemory snippet t3code --store "$STORE" --local-unsigned --tools memory_ask` |
 | **Cline** | `coldmemory snippet cline --store "$STORE" --local-unsigned --tools memory_ask` |
 | **Goose** | `coldmemory snippet goose --store "$STORE" --local-unsigned --tools memory_ask` |
 | **OpenBot** | `coldmemory snippet openbot --store "$STORE" --local-unsigned --tools memory_ask` |

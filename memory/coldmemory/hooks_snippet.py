@@ -10,7 +10,7 @@ from functools import partial
 from pathlib import Path
 
 CLIENTS = (
-    "claude-code", "claude-desktop", "t3-code", "codex", "cursor", "windsurf", "opencode",
+    "claude-code", "claude-desktop", "t3-code", "t3code", "codex", "cursor", "windsurf", "opencode",
     "cline", "goose", "antigravity", "openbot", "grok",
 )
 GROK_NOTE = ("# Grok CLI: paste into ~/.grok/config.toml (or ./.grok/config.toml), or use `grok mcp add`.\n"
@@ -135,7 +135,7 @@ def snippet(client, store, package_root=None, python=sys.executable, *, scope="p
         return json.dumps({"name": "coldmemory", "server": server}, indent=2)
     if client == "opencode":
         return json.dumps({"mcp": {"coldmemory": opencode_server_config(server)}}, indent=2)
-    if client in ("claude-desktop", "cursor", "windsurf", "cline", "antigravity"):
+    if client in ("claude-desktop", "cursor", "windsurf", "t3code", "cline", "antigravity"):
         return json.dumps({"mcpServers": {"coldmemory": server}}, indent=2)
     if client == "goose":
         cmd = shlex.join(["env", *(f"{k}={v}" for k, v in server["env"].items()), server["command"], *server["args"]])

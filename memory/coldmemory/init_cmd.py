@@ -27,13 +27,15 @@ from .verifier import NO_MATCH, make_backend
 
 DEFAULT_ID = "notes"
 DEFAULT_TOOLS = "memory_ask"
-AUTO_CLIENTS = ("claude", "claude-desktop", "cursor", "windsurf", "opencode", "codex", "openbot", "hermes", "grok")
+AUTO_CLIENTS = ("claude", "claude-desktop", "cursor", "windsurf", "opencode", "t3code", "codex", "openbot", "hermes", "grok")
 ALL_CLIENTS = AUTO_CLIENTS
 CLIENT_ALIASES = {
     "claude-code": "claude",
     "claudecode": "claude",
     "claudedesktop": "claude-desktop",
     "claude_desktop": "claude-desktop",
+    "t3-code": "t3code",
+    "t3_code": "t3code",
 }
 HERMES_FILES = ("__init__.py", "plugin.yaml")
 _TOKEN = re.compile(r"[a-z0-9]+")
@@ -109,6 +111,12 @@ def _opencode_dir(home_dir, env):
     xdg = env.get("XDG_CONFIG_HOME", "")
     base = Path(xdg) if xdg and Path(xdg).is_absolute() else home_dir / ".config"
     return base / "opencode"
+
+
+def _t3code_userdata_dir(home_dir, env):
+    t3_home = env.get("T3_HOME", "")
+    base = Path(t3_home) if t3_home and Path(t3_home).is_absolute() else home_dir / ".t3"
+    return base / "userdata"
 
 
 def _package_root():
@@ -473,6 +481,8 @@ def detect_clients(home=None, env=None, which=shutil.which):
         detected.append("windsurf")
     if _opencode_dir(home_dir, env).is_dir() or bool(which("opencode")):
         detected.append("opencode")
+    if _t3code_userdata_dir(home_dir, env).is_dir():
+        detected.append("t3code")
     if codex_dir.is_dir() or bool(which("codex")):
         detected.append("codex")
     if (home_dir / ".config" / "OpenBot").is_dir() or (home_dir / ".openbot").is_dir() or bool(which("openbot")):
@@ -1014,6 +1024,14 @@ def _merge_json_mcp(existing_text, server_cfg, path, *, force=False):
         else:
             base_cm = existing_cm
         existing_env = base_cm.get("env") if isinstance(base_cm.get("env"), dict) else {}
+        if not force:
+            for key in server_cfg["env"]:
+                val = existing_env.get(key)
+                if isinstance(val, dict) and val.get("valueRedacted") is True:
+                    raise ValueError(
+                        f"{path}: existing mcpServers.coldmemory has a valueRedacted secret placeholder for {key!r}; "
+                        "update it manually or pass --force to replace it"
+                    )
         merged_env = {**existing_env, **server_cfg["env"]}
         merged_cm = {**base_cm, **server_cfg, "env": merged_env}
     else:
@@ -2008,6 +2026,16 @@ def _preflight_clients(clients, store_path, package_root, *, force=False, home=N
                 [],
                 windsurf_dir / ".coldmemory.lock",
             ))
+        elif client == "t3code":
+            t3_dir = _t3code_userdata_dir(home_dir, env)
+            settings_path = t3_dir / "settings.json"
+            plans.append((
+                "t3code",
+                f"1-tool MCP (memory_ask, 196 compact o200k tok) in T3 Code {settings_path} (enable Settings -> Labs -> MCP gateway)",
+                [(settings_path, lambda text, p=settings_path: _merge_json_mcp(text, server_cfg, p, force=force))],
+                [],
+                t3_dir / ".coldmemory.lock",
+            ))
         elif client == "opencode":
             opencode_dir = _opencode_dir(home_dir, env)
             json_path = opencode_dir / "opencode.json"
@@ -2657,7 +2685,7 @@ def register(commands):
     sub.add_argument("--force", action="store_true",
                      help="overwrite an existing --id for different sources/signing mode; with --apply, also replace signed, remote, or customized ColdMemory entries in selected clients")
     sub.add_argument("--clients", default="auto",
-                     help="auto (default), none, or comma-separated: claude,claude-desktop,cursor,windsurf,opencode,codex,openbot,hermes,grok")
+                     help="auto (default), none, or comma-separated: claude,claude-desktop,cursor,windsurf,opencode,t3code,codex,openbot,hermes,grok")
     mode = sub.add_mutually_exclusive_group()
     mode.add_argument("--apply", action="store_true",
                       help="write detected client configs with timestamped backups (close running clients first)")
