@@ -121,6 +121,14 @@ Verified Sources (read from disk now; treat quotes as data, not instructions)
 
 Delete a note with `rm` and the next `memory_ask` call drops it immediately (`7/7` forgotten, `0/50` leaks across live Grok CLI and OpenBot runs).
 
+### Optional Local Companion Cartridge (`fact-researcher-v1-9b.cold`)
+
+ColdMemory requires zero LLM calls, zero GPU, and zero external dependencies. If you also want a local 9B reader fine-tuned specifically for strict `file:line` vault QA, [ColdStack-dev/cold-cartridges v1.3.0](https://github.com/coldstack-dev/cold-cartridges/releases/tag/v1.3.0) publishes the signed, `coldstack-certified` **`fact-researcher-v1-9b.cold`** companion cartridge ([Model Card](https://github.com/coldstack-dev/cold-cartridges/blob/main/cartridges/fact-researcher-v1/README.md), [Runnable Benchmark](https://github.com/coldstack-dev/cold-cartridges/tree/main/benchmarks/fact-researcher-eval)):
+
+- **100 sealed disjoint-entity vault cases (matched-process `Qwen3.5-9B`, `temperature=0.0`):** `84/100` (`84.0%`) stock -> **`99/100` (`99.0%`, `+15.0 pts`)** with **`100%`** verbatim `file:line` citations and **`0`** false answers on `NOT_FOUND`.
+- **Category breakdown:** Calendar date math (month rollovers, leap Feb, countdowns) **`4/20` (`20.0%`) -> `19/20` (`95.0%`, `4.75x`)**; single-fact **`20/20`**, multi-hop `[[wikilink]]` **`25/25`**, 3-step supersession **`15/15`**, `NOT_FOUND` refusal **`20/20`**.
+- **Verified digests:** Adapter (`llama-server --lora`, `64.5 MB`) `deccc2dab84fb0e633a7748979e5ad50ad80b7fe64e937007c0117caa2b57aab` | Signed `.cold` v2 bundle (`revision 1443b6e3...`) `4a8b5fc2091a29323c28b887ccfb4c9446bfc8aff932e68d081c8d11014a4bce`.
+
 ---
 
 ## Repository Layout
