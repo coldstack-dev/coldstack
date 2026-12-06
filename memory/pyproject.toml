@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "coldmemory"
 dynamic = ["version"]
-description = "Local-first AI agent memory with live file:line disk grounding, Keyed Decision Ledger, and local MCP — pure Python stdlib."
+description = "Local-first AI agent memory with live file:line disk grounding, Keyed Decision Ledger, and local MCP (pure Python stdlib)."
 readme = "README.md"
 license = {text = "Apache-2.0"}
 authors = [{name = "ColdStack"}]
@@ -23,6 +23,8 @@ keywords = [
     "goose",
     "hermes",
     "openbot",
+    "homebrew",
+    "macos",
     "markdown",
     "sqlite",
     "local-first",
@@ -31,6 +33,7 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: Apache Software License",
+    "Operating System :: MacOS",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",

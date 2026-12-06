@@ -6,13 +6,20 @@ ColdMemory gives any MCP client short answers from your notes and repos. Each an
 
 - **It works today without a GPU.** Disk search is the default.
 - **This public build has no training code.** It searches and serves notes from disk; it can load a cartridge you already have.
-- **It needs** Linux, Python 3.11 or newer (tested on 3.14.4), `git`, and `openssl` for signing. The package uses only the Python standard library (`dependencies = []`).
+- **It needs** Linux or macOS, Python 3.11 or newer (tested on 3.14.4), `git`, and `openssl` for signing. The package uses only the Python standard library (`dependencies = []`).
 
 ## Quickstart
 
-Install `coldmemory` from [PyPI](https://pypi.org/project/coldmemory/) (Apache-2.0, Python 3.11+, zero runtime dependencies) and initialize your notes in one command:
+Try ColdMemory with zero setup and zero demo files left behind:
 
 ```bash
+uvx coldmemory demo                       # self-contained temporary demo: decision override, secret redaction, rm forget
+```
+
+Install `coldmemory` on macOS or Linux (Apache-2.0, Python 3.11+, zero runtime dependencies) and initialize your notes in one command:
+
+```bash
+brew install coldstack-dev/tap/coldmemory # macOS (Homebrew)
 pip install coldmemory                    # or: uv tool install coldmemory
 coldmemory init /path/to/notes            # creates 0700 store, verifies 1 live file:line quote, previews client wiring
 coldmemory init /path/to/notes --apply    # backs up & wires detected clients automatically (idempotent)
@@ -25,7 +32,7 @@ All examples below use `STORE="${XDG_DATA_HOME:-$HOME/.local/share}/coldmemory"`
 
 | Client | Setup or Config Command |
 |---|---|
-| **Claude Code** | `claude mcp add coldmemory -- uvx coldmemory mcp --local-unsigned --tools memory_ask --store "$STORE"` |
+| **Claude Code** | `/plugin marketplace add coldstack-dev/coldstack` then `/plugin install coldmemory@coldstack` (or `claude mcp add coldmemory -- uvx coldmemory mcp --local-unsigned --tools memory_ask --store "$STORE"`) |
 | **Cursor / Cline** | `coldmemory snippet cline --store "$STORE" --local-unsigned --tools memory_ask` (`cursor` also supported) |
 | **Goose** | `coldmemory snippet goose --store "$STORE" --local-unsigned --tools memory_ask` |
 | **OpenBot** | `coldmemory snippet openbot --store "$STORE" --local-unsigned --tools memory_ask` |
@@ -237,7 +244,7 @@ Limits to know about:
 - Redaction uses patterns. It can miss secrets written as ordinary words and unlabelled hex strings.
 - `--scope` limits what one server process can read. It doesn't protect against other programs running as the same OS user. Use separate OS accounts for a real boundary.
 - Deleting a note removes it from live answers, but not from trained weights or kept revisions. Compile a clean bundle, then remove the old revisions.
-- Folders are `0700` and files are `0600` on Linux. Windows doesn't enforce those modes.
+- Folders are `0700` and files are `0600` on Linux and macOS. Windows doesn't enforce those modes.
 
 ## Serve a cartridge you already have
 1. Copy the revision's `obsidian.cold` folder to the server machine. Keep `<revision>/obsidian.cold/adapter.gguf` at the end of its path, because ColdMemory uses that to identify the revision.

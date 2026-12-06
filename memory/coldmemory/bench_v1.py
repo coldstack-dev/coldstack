@@ -2,6 +2,7 @@
 
 import argparse
 import ctypes
+import errno
 import hashlib
 import json
 import math
@@ -548,11 +549,12 @@ def _documents(root):
 
 def run(seed=SEED):
     with tempfile.TemporaryDirectory(dir="/tmp" if os.access("/tmp", os.W_OK) else None) as work:
-        root = Path(work) / "corpus"
+        base = Path(work).resolve()
+        root = base / "corpus"
         spec = generate(root, seed)
         make_repos(root)
         rels = _documents(root)
-        store = Path(work) / "store"
+        store = base / "store"
         bundle = compile_bundle(store, "bench", [parse_source(f"{kind}:{root / name}")
                                                  for name, kind in SOURCES.items()])
         compiled = "\n".join(p.read_text() for p in sorted(bundle.path.iterdir()))
@@ -744,6 +746,29 @@ def _owned(out):
                for p in out.rglob("*") if p.is_file() and p != sums)
 
 
+def _exchange_dirs(staged, out):
+    """Atomically swap two populated directories on Linux (renameat2) or macOS (renamex_np)."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    staged_b, out_b = os.fsencode(staged), os.fsencode(out)
+    if hasattr(libc, "renameat2"):
+        fn = libc.renameat2
+        fn.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        fn.restype = ctypes.c_int
+        # Linux AT_FDCWD (-100) + RENAME_EXCHANGE (2).
+        status = fn(-100, staged_b, -100, out_b, 2)
+    elif hasattr(libc, "renamex_np"):
+        fn = libc.renamex_np
+        fn.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
+        fn.restype = ctypes.c_int
+        # macOS RENAME_SWAP (0x00000002).
+        status = fn(staged_b, out_b, 2)
+    else:
+        raise OSError(errno.ENOSYS, "atomic directory exchange is not supported on this platform", str(out))
+    if status:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), str(out))
+
+
 def write_outputs(out, seed=SEED):
     out = Path(out).absolute()
     if out.is_symlink() or (out.exists() and ({p.name for p in out.iterdir()} - set(OUTPUTS) or not _owned(out))):
@@ -753,12 +778,7 @@ def write_outputs(out, seed=SEED):
         staged = Path(work) / "output"
         results = _generate_outputs(staged, seed)
         if out.exists() and any(out.iterdir()):
-            libc = ctypes.CDLL(None, use_errno=True)
-            # Linux renameat2 with RENAME_EXCHANGE swaps two populated directories atomically.
-            status = libc.renameat2(-100, os.fsencode(staged), -100, os.fsencode(out), 2)
-            if status:
-                error = ctypes.get_errno()
-                raise OSError(error, os.strerror(error), str(out))
+            _exchange_dirs(staged, out)
         else:
             os.replace(staged, out)
         return results

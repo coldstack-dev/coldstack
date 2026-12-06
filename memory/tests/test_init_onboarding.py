@@ -95,7 +95,7 @@ def test_pyproject_metadata_and_fresh_user_install(tmp_path):
     assert project["authors"] == [{"name": "ColdStack"}]
     assert project["keywords"] and project["classifiers"]
     assert "Operating System :: POSIX :: Linux" in project["classifiers"]
-    assert "Operating System :: MacOS" not in project["classifiers"]
+    assert "Operating System :: MacOS" in project["classifiers"]
     assert isinstance(coldmemory.__version__, str) and coldmemory.__version__.strip()
     data_files = meta["tool"]["setuptools"]["data-files"]
     packaged = {item for values in data_files.values() for item in values}
