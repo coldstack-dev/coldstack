@@ -1455,6 +1455,10 @@ def test_client_config_starts_the_server(small, client):
                   "args": [value for label, value in fields if label.startswith("Argument ")],
                   "env": dict(zip((v for label, v in fields if label.endswith(" key")),
                                   (v for label, v in fields if label.endswith(" value"))))}
+    elif client == "opencode":
+        entry = json.loads(text)["mcp"]["coldmemory"]
+        assert entry["type"] == "local" and entry["enabled"] is True
+        server = {"command": entry["command"][0], "args": entry["command"][1:], "env": entry.get("environment", {})}
     else:
         value = json.loads(text)
         server = value["server"] if client == "t3-code" else value["mcpServers"]["coldmemory"]

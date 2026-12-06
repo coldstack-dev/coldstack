@@ -9,7 +9,10 @@ import sys
 from functools import partial
 from pathlib import Path
 
-CLIENTS = ("claude-code", "claude-desktop", "t3-code", "codex", "cursor", "cline", "goose", "antigravity", "openbot", "grok")
+CLIENTS = (
+    "claude-code", "claude-desktop", "t3-code", "codex", "cursor", "windsurf", "opencode",
+    "cline", "goose", "antigravity", "openbot", "grok",
+)
 GROK_NOTE = ("# Grok CLI: paste into ~/.grok/config.toml (or ./.grok/config.toml), or use `grok mcp add`.\n"
              "# Grok loads ColdMemory's MCP initialize instructions natively. Its session, prompt and compact\n"
              "# hooks cannot inject model context, so there are no ColdMemory hooks for Grok.\n")
@@ -106,6 +109,18 @@ def codex_toml(server):
             f"env = {{ {env_items} }}")
 
 
+def opencode_server_config(server):
+    """Convert a standard stdio MCP server dict into OpenCode's local MCP schema."""
+    entry = {
+        "type": "local",
+        "command": [server["command"], *server["args"]],
+        "enabled": True,
+    }
+    if server.get("env"):
+        entry["environment"] = dict(server["env"])
+    return entry
+
+
 def snippet(client, store, package_root=None, python=sys.executable, *, scope="private", trust_key=None,
             local_unsigned=False, tools=None):
     server = server_config(store, package_root, python, scope=scope, trust_key=trust_key,
@@ -118,7 +133,9 @@ def snippet(client, store, package_root=None, python=sys.executable, *, scope="p
         return GROK_NOTE + codex_toml(server)
     if client == "t3-code":
         return json.dumps({"name": "coldmemory", "server": server}, indent=2)
-    if client in ("claude-desktop", "cursor", "cline", "antigravity"):
+    if client == "opencode":
+        return json.dumps({"mcp": {"coldmemory": opencode_server_config(server)}}, indent=2)
+    if client in ("claude-desktop", "cursor", "windsurf", "cline", "antigravity"):
         return json.dumps({"mcpServers": {"coldmemory": server}}, indent=2)
     if client == "goose":
         cmd = shlex.join(["env", *(f"{k}={v}" for k, v in server["env"].items()), server["command"], *server["args"]])

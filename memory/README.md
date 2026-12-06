@@ -37,7 +37,8 @@ All examples below use `STORE="${XDG_DATA_HOME:-$HOME/.local/share}/coldmemory"`
 | Client | Setup or Config Command |
 |---|---|
 | **Claude Code** | `/plugin marketplace add coldstack-dev/coldstack` then `/plugin install coldmemory@coldstack` (or `claude mcp add coldmemory -- uvx coldmemory mcp --local-unsigned --tools memory_ask --store "$STORE"`) |
-| **Claude Desktop / Cursor** | Auto-wired by `coldmemory init /path/to/notes --apply` (`--clients claude-desktop,cursor`), or `coldmemory snippet claude-desktop --store "$STORE" --local-unsigned --tools memory_ask` (`cursor` also supported) |
+| **Claude Desktop / Cursor / Windsurf** | Auto-wired by `coldmemory init /path/to/notes --apply` (`--clients claude-desktop,cursor,windsurf`), or `coldmemory snippet cursor --store "$STORE" --local-unsigned --tools memory_ask` (also supports `claude-desktop` and `windsurf`) |
+| **OpenCode (1.x)** | Auto-wired by `coldmemory init /path/to/notes --apply` (`--clients opencode`, writes `~/.config/opencode/opencode.json` `mcp.coldmemory`), or `coldmemory snippet opencode --store "$STORE" --local-unsigned --tools memory_ask` |
 | **Cline** | `coldmemory snippet cline --store "$STORE" --local-unsigned --tools memory_ask` |
 | **Goose** | `coldmemory snippet goose --store "$STORE" --local-unsigned --tools memory_ask` |
 | **OpenBot** | `coldmemory snippet openbot --store "$STORE" --local-unsigned --tools memory_ask` |
