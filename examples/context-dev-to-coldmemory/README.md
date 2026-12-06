@@ -4,7 +4,7 @@ Turn any web page into **disk-verified local agent memory** in 30 seconds:
 
 ```text
 Web URL -> Context.dev Markdown (/v1/web/scrape) -> <vault>/raw/ (llm-wiki layout)
-        -> ColdMemory (198 wire / 234 default MCP schema tokens, live file:line cites)
+        -> ColdMemory (196 wire / 234 pretty JSON MCP schema tokens, live file:line cites)
         -> rm <file> -> forgotten on the very next query
 ```
 
