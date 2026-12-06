@@ -424,15 +424,14 @@ _CONTENT_ACCESS_RE = re.compile(
 )
 _MSG_INDEX_RE = re.compile(r"\b(?:messages)\s*\[", re.I)
 _NON_USER_COLLECTION_RE = re.compile(r"(?:tool_calls|tools|functions|parameters|properties)", re.I)
-MAX_JINJA_TAGS = 4096
 
 
 def _iter_jinja_stmt_tags(text: str) -> list[tuple[str, int, int]]:
-    """Single-pass O(N) tokenizer for `{% ... %}` Jinja statement tags (zero quadratic backtracking)."""
+    """Single-pass O(N) tokenizer for all `{% ... %}` Jinja statement tags (zero quadratic backtracking)."""
     out: list[tuple[str, int, int]] = []
     pos = 0
     n = len(text)
-    while pos < n and len(out) < MAX_JINJA_TAGS:
+    while pos < n:
         start = text.find("{%", pos)
         if start < 0:
             break
@@ -451,11 +450,11 @@ def _iter_jinja_stmt_tags(text: str) -> list[tuple[str, int, int]]:
 
 
 def _iter_jinja_expr_tags(text: str) -> list[tuple[str, int, int]]:
-    """Single-pass O(N) tokenizer for `{{ ... }}` Jinja expression tags (zero quadratic backtracking)."""
+    """Single-pass O(N) tokenizer for all `{{ ... }}` Jinja expression tags (zero quadratic backtracking)."""
     out: list[tuple[str, int, int]] = []
     pos = 0
     n = len(text)
-    while pos < n and len(out) < MAX_JINJA_TAGS:
+    while pos < n:
         start = text.find("{{", pos)
         if start < 0:
             break
@@ -491,10 +490,9 @@ def _extract_jinja_tainted_vars(tags: list[tuple[str, int, int]]) -> tuple[set[s
                     if base in msg_vars or base in content_vars or _CONTENT_ACCESS_RE.search(iter_expr):
                         msg_vars.add(loop_var)
             continue
-        if len(set_stmts) < 64:
-            m_set = JINJA_SET_BODY_RE.match(body)
-            if m_set:
-                set_stmts.append((m_set.group(1), m_set.group(2)))
+        m_set = JINJA_SET_BODY_RE.match(body)
+        if m_set:
+            set_stmts.append((m_set.group(1), m_set.group(2)))
 
     for _ in range(4):
         changed = False
