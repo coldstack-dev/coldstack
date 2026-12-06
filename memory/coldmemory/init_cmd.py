@@ -21,6 +21,7 @@ import tomllib
 
 from . import cartridge_spec as spec
 from . import hooks_snippet, ingest, verifier
+from . import sessions as sessions_mod
 from .multihop_retriever import DiskEngine
 from .verifier import NO_MATCH, make_backend
 
@@ -45,9 +46,36 @@ def default_store(home=None, env=None):
     """Default local owner store under XDG_DATA_HOME or ~/.local/share/coldmemory."""
     env = os.environ if env is None else env
     home_dir = Path.home() if home is None else Path(home)
-    xdg = env.get("XDG_DATA_HOME", "").strip()
-    base = Path(xdg).expanduser() if xdg else home_dir / ".local" / "share"
+    xdg = env.get("XDG_DATA_HOME", "")
+    base = Path(xdg) if xdg and Path(xdg).is_absolute() else home_dir / ".local" / "share"
     return (base / "coldmemory").absolute()
+
+
+def default_sessions_out(home=None, env=None):
+    """Default redacted Markdown output folder for Claude Code and Codex session transcripts."""
+    env = os.environ if env is None else env
+    home_dir = Path.home() if home is None else Path(home)
+    xdg = env.get("XDG_DATA_HOME", "")
+    base = Path(xdg) if xdg and Path(xdg).is_absolute() else home_dir / ".local" / "share"
+    return (base / "coldmemory-sessions").absolute()
+
+
+def default_session_roots(home=None, env=None):
+    """Default local Claude Code and Codex transcript directories."""
+    env = os.environ if env is None else env
+    home_dir = Path.home() if home is None else Path(home)
+    return [home_dir / ".claude" / "projects", _codex_home(home_dir, env) / "sessions"]
+
+
+def _count_session_files(roots):
+    total = 0
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for path in root.rglob("*.jsonl"):
+            if not path.is_symlink() and path.is_file():
+                total += 1
+    return total
 
 
 def _codex_home(home_dir, env):
@@ -126,6 +154,15 @@ def _check_store_outside_sources(store_path, sources):
             raise ValueError(f"the store ({store_path}) must be outside every source folder ({src.root})")
 
 
+def _check_sessions_out(store_path, sessions_out):
+    if sessions_out.is_symlink():
+        raise ValueError(f"refusing symlinked sessions folder: {sessions_out}")
+    resolved_store = store_path.resolve(strict=False)
+    resolved_out = sessions_out.resolve(strict=False)
+    if resolved_store == resolved_out or resolved_store in resolved_out.parents or resolved_out in resolved_store.parents:
+        raise ValueError(f"sessions folder ({sessions_out}) and store ({store_path}) must not overlap")
+
+
 def _ensure_private_store(store_path):
     if not store_path.exists():
         store_path.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -174,7 +211,7 @@ def _inspect_bundle(store_path, ident, sources):
     return "collision", bundle
 
 
-def _resolve_bundle_id(store_path, requested_id, sources, *, force=False):
+def _resolve_bundle_id(store_path, requested_id, sources, *, force=False, default_id=DEFAULT_ID):
     if requested_id is not None:
         ident = spec.slug(requested_id)
         status, existing = _inspect_bundle(store_path, ident, sources)
@@ -194,7 +231,7 @@ def _resolve_bundle_id(store_path, requested_id, sources, *, force=False):
             "choose another --id or pass --force to overwrite"
         )
 
-    base = DEFAULT_ID
+    base = default_id
     if store_path.is_dir():
         for candidate in (base, *[p.name for p in sorted(store_path.iterdir()) if spec.SLUG.fullmatch(p.name)]):
             status, existing = _inspect_bundle(store_path, candidate, sources)
@@ -2019,6 +2056,10 @@ def _fresh_note_path(folder):
 
 def _format_retry_flags(args):
     parts = []
+    if getattr(args, "sessions", False):
+        parts.append("--sessions")
+    if getattr(args, "sessions_out", None):
+        parts += ["--sessions-out", shlex.quote(str(args.sessions_out))]
     if args.store:
         parts += ["--store", shlex.quote(str(args.store))]
     if args.id:
@@ -2071,6 +2112,15 @@ def _empty_vault_message(sources, skipped, args, *, cli="coldmemory"):
     return "\n".join(lines)
 
 
+def _empty_sessions_message(session_roots, args, *, cli="coldmemory"):
+    checked = ", ".join(str(r) for r in session_roots)
+    return "\n".join([
+        f"ColdMemory found 0 readable Claude Code or Codex session transcripts in {checked}.",
+        "Start a Claude Code or Codex session (or pass a Markdown folder to index instead), then re-run:",
+        f"  {cli} init{_format_retry_flags(args)}",
+    ])
+
+
 def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which, stdout=None, stderr=None):
     started = time.perf_counter()
     out = sys.stdout if stdout is None else stdout
@@ -2080,8 +2130,35 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
     cli = _cli_invocation(python=python, env=env, which=which)
     store_path = (Path(args.store).expanduser().absolute()
                   if args.store else default_store(home=home_dir, env=env))
-    sources = _resolve_sources(args.vault)
-    _check_store_outside_sources(store_path, sources)
+    use_sessions = bool(getattr(args, "sessions", False))
+    sessions_out_arg = getattr(args, "sessions_out", None)
+    if sessions_out_arg and not use_sessions:
+        raise ValueError("--sessions-out requires --sessions")
+    raw_vaults = list(getattr(args, "vault", None) or [])
+    if not raw_vaults and not use_sessions:
+        raise ValueError("pass at least one notes folder, or pass --sessions to index Claude Code and Codex history")
+
+    vault_sources = _resolve_sources(raw_vaults) if raw_vaults else []
+    sessions_out = None
+    session_roots = None
+    sessions_label = "sessions"
+    if use_sessions:
+        sessions_out = (
+            Path(sessions_out_arg).expanduser().absolute()
+            if sessions_out_arg
+            else default_sessions_out(home=home_dir, env=env)
+        )
+        session_roots = default_session_roots(home=home_dir, env=env)
+        used_labels = {s.label for s in vault_sources}
+        candidates = ("sessions", "coldmemory-sessions", *(f"coldmemory-sessions-{i}" for i in range(2, 1000)))
+        sessions_label = next(name for name in candidates if name not in used_labels)
+        _check_sessions_out(store_path, sessions_out)
+        _check_store_outside_sources(
+            store_path,
+            [*vault_sources, ingest.Source("obsidian", sessions_label, str(sessions_out))],
+        )
+    else:
+        _check_store_outside_sources(store_path, vault_sources)
 
     if store_path.exists():
         try:
@@ -2097,31 +2174,62 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
         clients, store_path, package_root, force=args.force, home=home_dir, env=env, python=python
     )
 
+    default_id = "sessions" if (use_sessions and not vault_sources) else DEFAULT_ID
+
     if args.dry_run:
-        bundle_id, id_state, _ = _resolve_bundle_id(store_path, args.id, sources, force=args.force)
-        corpus = ingest.Corpus(sources)
-        corpus.cache = None  # Never write note cache files during --dry-run.
-        corpus.refresh()
-        if not corpus.notes:
-            print(_empty_vault_message(sources, corpus.skipped, args, cli=cli), file=err)
+        dry_sources = list(vault_sources)
+        session_file_count = _count_session_files(session_roots) if use_sessions else 0
+        if use_sessions:
+            dry_sources.append(ingest.Source("obsidian", sessions_label, str(sessions_out)))
+        bundle_id, id_state, _ = _resolve_bundle_id(
+            store_path, args.id, dry_sources, force=args.force, default_id=default_id
+        )
+        existing_dry_sources = [s for s in dry_sources if Path(s.root).is_dir()]
+        note_count = 0
+        if existing_dry_sources:
+            corpus = ingest.Corpus(existing_dry_sources)
+            corpus.cache = None  # Never write note cache files during --dry-run.
+            corpus.refresh()
+            note_count = len(corpus.notes)
+            skipped = corpus.skipped
+        else:
+            skipped = {}
+        if note_count == 0 and session_file_count == 0:
+            if use_sessions and not vault_sources:
+                print(_empty_sessions_message(session_roots, args, cli=cli), file=err)
+            else:
+                print(_empty_vault_message(dry_sources, skipped, args, cli=cli), file=err)
             return 1
         elapsed = time.perf_counter() - started
         print(f"ColdMemory dry run ({elapsed:.2f}s) — no store or client files were written", file=out)
         print(f"  Store:   {store_path} (0700)", file=out)
-        print(f"  Bundle:  {bundle_id} ({len(corpus.notes)} readable notes, {id_state})", file=out)
-        for src in sources:
+        print(f"  Bundle:  {bundle_id} ({note_count} readable notes, {id_state})", file=out)
+        if use_sessions:
+            print(f"  Sessions: {session_file_count} transcript file(s) ready to ingest -> {sessions_out}", file=out)
+        for src in dry_sources:
             print(f"  Source:  {src.kind}:{src.root}", file=out)
-        _print_client_reports(preview_reports, apply_changes=False, dry_run=True, sources=sources, store_path=store_path,
-                              bundle_id=bundle_id, clients_arg=args.clients, force=args.force, query=args.query,
+        _print_client_reports(preview_reports, apply_changes=False, dry_run=True, sources=vault_sources,
+                              store_path=store_path, bundle_id=bundle_id, clients_arg=args.clients, force=args.force,
+                              query=args.query, use_sessions=use_sessions, sessions_out_arg=sessions_out_arg,
                               cli=cli, out=out)
         return 0
+
+    session_counts = None
+    sources = list(vault_sources)
+    if use_sessions:
+        session_counts = sessions_mod.ingest(roots=session_roots, out=sessions_out)
+        sources.append(ingest.Source("obsidian", sessions_label, str(sessions_out.resolve())))
+        _check_store_outside_sources(store_path, sources)
 
     initial_corpus = None
     if not store_path.exists():
         initial_corpus = ingest.Corpus(sources)
         initial_corpus.refresh()
         if not initial_corpus.notes:
-            print(_empty_vault_message(sources, initial_corpus.skipped, args, cli=cli), file=err)
+            if use_sessions and not vault_sources:
+                print(_empty_sessions_message(session_roots, args, cli=cli), file=err)
+            else:
+                print(_empty_vault_message(sources, initial_corpus.skipped, args, cli=cli), file=err)
             return 1
 
     _ensure_private_store(store_path)
@@ -2136,7 +2244,9 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
 
     empty_skipped = None
     with _store_init_lock(store_path):
-        bundle_id, id_state, existing_bundle = _resolve_bundle_id(store_path, args.id, sources, force=args.force)
+        bundle_id, id_state, existing_bundle = _resolve_bundle_id(
+            store_path, args.id, sources, force=args.force, default_id=default_id
+        )
         reused_revision = False
         bundle = None
         active_bundle = None
@@ -2201,7 +2311,10 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
             )
             return 1
     if empty_skipped is not None:
-        print(_empty_vault_message(sources, empty_skipped, args, cli=cli), file=err)
+        if use_sessions and not vault_sources:
+            print(_empty_sessions_message(session_roots, args, cli=cli), file=err)
+        else:
+            print(_empty_vault_message(sources, empty_skipped, args, cli=cli), file=err)
         return 1
 
     query, answer = verified_result["query"], verified_result["answer"]
@@ -2217,6 +2330,12 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
     else:
         print(f"ColdMemory ready in {elapsed:.2f}s", file=out)
     print(f"  Store:   {store_path} (0700)", file=out)
+    if session_counts is not None:
+        print(
+            f"  Sessions: {session_counts['files']} transcript files scanned "
+            f"({session_counts['changed']} updated, {session_counts['messages']} new messages)",
+            file=out,
+        )
     if staged_only:
         label = "active trained rev kept" if active_bundle.trained else "active rev differs"
         note_tag = (
@@ -2229,7 +2348,7 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
     elif id_state == "same":
         note_tag = " (recompiled existing bundle)"
     elif id_state == "suffixed":
-        note_tag = f" (auto-picked to avoid colliding with '{DEFAULT_ID}')"
+        note_tag = f" (auto-picked to avoid colliding with '{default_id}')"
     else:
         note_tag = ""
     print(f"  Bundle:  {bundle_id} ({counts['notes']} notes, active rev {active_bundle.revision[:12]}){note_tag}",
@@ -2242,16 +2361,25 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
         print(f"Live check (verified archive quote for {query!r}):", file=out)
     for line in answer:
         print(f"  {line}", file=out)
-    _print_client_reports(reports, apply_changes=(args.apply and not apply_deferred), dry_run=False, sources=sources,
-                          store_path=store_path, bundle_id=bundle_id, clients_arg=args.clients, force=args.force,
-                          query=args.query, deferred_revision=(bundle.revision if apply_deferred else None),
-                          cli=cli, out=out)
+    _print_client_reports(reports, apply_changes=(args.apply and not apply_deferred), dry_run=False,
+                          sources=vault_sources, store_path=store_path, bundle_id=bundle_id,
+                          clients_arg=args.clients, force=args.force, query=args.query,
+                          deferred_revision=(bundle.revision if apply_deferred else None),
+                          use_sessions=use_sessions, sessions_out_arg=sessions_out_arg, cli=cli, out=out)
     return 0
 
 
 def _print_client_reports(reports, *, apply_changes, dry_run, sources, store_path, bundle_id, clients_arg,
-                          force=False, query=None, deferred_revision=None, cli="coldmemory", out=None):
-    src_args = _format_source_args(sources)
+                          force=False, query=None, deferred_revision=None, use_sessions=False,
+                          sessions_out_arg=None, cli="coldmemory", out=None):
+    src_parts = []
+    if sources:
+        src_parts.append(_format_source_args(sources))
+    if use_sessions:
+        src_parts.append("--sessions")
+        if sessions_out_arg:
+            src_parts.append(f"--sessions-out {shlex.quote(str(sessions_out_arg))}")
+    src_args = " ".join(src_parts)
     clients_flag = f" --clients {shlex.quote(clients_arg)}" if clients_arg and clients_arg != "auto" else ""
     force_flag = " --force" if force else ""
     query_flag = f" --query {shlex.quote(query)}" if query else ""
@@ -2301,7 +2429,11 @@ def register(commands):
         help="compile a local private store, verify one live quote, and preview or wire detected clients",
     )
     sub.set_defaults(run=run)
-    sub.add_argument("vault", nargs="+", help="notes folder(s), or kind:/path (obsidian:/..., notion:/..., repo:/...)")
+    sub.add_argument("vault", nargs="*", help="notes folder(s), or kind:/path (obsidian:/..., notion:/..., repo:/...)")
+    sub.add_argument("--sessions", action="store_true",
+                     help="ingest local Claude Code (~/.claude/projects) and Codex (~/.codex/sessions) transcripts")
+    sub.add_argument("--sessions-out",
+                     help="folder for redacted session Markdown (default: $XDG_DATA_HOME/coldmemory-sessions; requires --sessions)")
     sub.add_argument("--store", help="store folder (default: $XDG_DATA_HOME/coldmemory or ~/.local/share/coldmemory)")
     sub.add_argument("--id", help=f"bundle ID (default: {DEFAULT_ID}, auto-suffixed on collision)")
     sub.add_argument("--force", action="store_true",

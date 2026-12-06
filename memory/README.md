@@ -21,8 +21,9 @@ Install `coldmemory` on macOS or Linux (Apache-2.0, Python 3.11+, zero runtime d
 ```bash
 brew install coldstack-dev/tap/coldmemory # macOS (Homebrew)
 pip install coldmemory                    # or: uv tool install coldmemory
-coldmemory init /path/to/notes            # creates 0700 store, verifies 1 live file:line quote, previews client wiring
-coldmemory init /path/to/notes --apply    # backs up & wires detected clients automatically (idempotent)
+coldmemory init --sessions --apply        # no vault needed: indexes local Claude Code & Codex history, wires MCP + hooks
+coldmemory init /path/to/notes --apply    # or index a Markdown folder/repo (combine with --sessions for both)
+coldmemory sync                           # incrementally refreshes sessions + local bundles in one command
 coldmemory doctor                         # verifies Python, git, 0700 store, bundles, and a live memory_ask query
 ```
 
