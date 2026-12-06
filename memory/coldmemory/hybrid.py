@@ -12,7 +12,6 @@ Design invariants:
 import hashlib
 import os
 import stat
-import tempfile
 from pathlib import Path
 
 
@@ -259,6 +258,8 @@ class VectorCache:
             return
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         self._check_folder()
+        import tempfile
+
         fd, temp = tempfile.mkstemp(dir=self.path.parent, prefix=f".{self.path.name}.")
         try:
             with open(fd, "wb") as stream:

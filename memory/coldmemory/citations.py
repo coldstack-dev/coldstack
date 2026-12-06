@@ -2,16 +2,16 @@
 
 Each citation is two lines: `- <path>:<line>[-<end>] [<state>]` and `  "<quote>"`."""
 
+from collections import namedtuple
 import re
-from typing import NamedTuple
 
 REF = r"\S.*?:\d+(?:-\d+)?"
 _ITEM = re.compile(rf'^- ({REF})(?: \[([^\]\n]*)\])?\n  "(.*)"$', re.M)
 _CURRENT = re.compile(r"(?:current|in force)\b|\d{4}-\d\d-\d\d \d\d:\d\d$")
 _STALE_NOTES = re.compile(r"^Stale notes$", re.M)
 
-
-class Citation(NamedTuple):
+class Citation(namedtuple("_Citation", ("ref", "state", "quote", "is_current"))):
+    __slots__ = ()
     ref: str
     state: str
     quote: str

@@ -7,7 +7,6 @@ LinkGraph tables out of Python RAM into an owner-only (0o600) SQLite + mmap pair
 
 from collections import Counter, OrderedDict, defaultdict
 from collections.abc import Mapping, Sequence
-from concurrent.futures import ProcessPoolExecutor
 from contextlib import contextmanager
 from array import array
 from bisect import bisect_left
@@ -22,15 +21,12 @@ import heapq
 import json
 import math
 import mmap
-import multiprocessing
 import os
 import posixpath
 import re
-import shutil
 import sqlite3
 import stat
 import struct
-import tempfile
 import threading
 import time
 import zlib
@@ -302,6 +298,8 @@ def resolve_index_dir(bundle):
             raise OSError(errno.ENAMETOOLONG, "index path exceeds SQLite limit")
         return _ensure_owner_dir(candidate), False
     except (OSError, Refused):
+        import tempfile
+
         return Path(tempfile.mkdtemp(prefix="coldmemory-idx-")), True
 
 
@@ -1174,6 +1172,8 @@ class DiskIndex:
             except Exception:
                 pass
             if self._temp_dir is not None:
+                import shutil
+
                 shutil.rmtree(self._temp_dir, ignore_errors=True)
                 self._temp_dir = None
 
@@ -2425,6 +2425,8 @@ def _populate_bundle_graph(con, graph_path, expected_sha256=None, *, parsed_grap
 
 
 def _create_private_temp(folder, prefix):
+    import tempfile
+
     fd, name = tempfile.mkstemp(prefix=prefix, dir=folder)
     os.fchmod(fd, 0o600)
     return fd, Path(name)
@@ -3002,6 +3004,9 @@ def _streaming_build_worker(args):
     todo.sort(key=lambda item: (item[0], _canonical_rel_key(item[1].kind, item[2])))
 
     pair_id = os.urandom(16)
+    import shutil
+    import tempfile
+
     run_dir = Path(tempfile.mkdtemp(prefix=".runs-", dir=folder))
     os.chmod(run_dir, 0o700)
     bin_fd = -1
@@ -3041,6 +3046,9 @@ def _streaming_build_worker(args):
             buffered_notes = 0
 
         workers = min(os.cpu_count() or 1, 16)
+        from concurrent.futures import ProcessPoolExecutor
+        import multiprocessing
+
         with open(headings_path, "wb") as hf:
             with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("forkserver")) as pool:
                 batch_sz = 2048
@@ -3460,6 +3468,8 @@ def _streaming_process_entry(args, conn):
 
 def build_disk_index_streaming(sqlite_path, bin_path, bundle, *, run_flush_notes=RUN_FLUSH_NOTES, gone=None):
     """Build (sqlite_path, bin_path) in an isolated non-daemon child process so the parent daemon keeps zero build RSS."""
+    import multiprocessing
+
     gone_items = [(k, path, sig) for k, (path, sig) in (gone or {}).items()]
     args = (
         str(sqlite_path),

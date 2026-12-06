@@ -6,14 +6,13 @@ import copy
 import datetime
 import hashlib
 import heapq
-import http.client
+import sys
 import json
 import math
 import os
 import re
 import sqlite3
 import time
-from array import array
 from bisect import bisect_left
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -369,6 +368,8 @@ class LlamaBackend:
         self.adapter = f"/{bundle.revision}/{bundle.id}.cold/adapter.gguf" if bundle.trained else None
 
     def _call(self, method, path, body=None):
+        import http.client
+
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=self.timeout)
         try:
             connection.request(method, path, json.dumps(body) if body else None, {"Content-Type": "application/json"})
@@ -1515,7 +1516,13 @@ class Engine:
         """Return (text, reason withheld, keys it named)."""
         try:
             answer = scrub(self.backend.recall(query))
-        except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException) as error:
+        except Exception as error:
+            http_mod = sys.modules.get("http.client")
+            http_exc = getattr(http_mod, "HTTPException", ()) if http_mod is not None else ()
+            if not isinstance(error, (OSError, ValueError, KeyError, TypeError)) and not (
+                http_exc and isinstance(error, http_exc)
+            ):
+                raise
             return "", f"recall unavailable ({type(error).__name__}: {error})", []
         text, cited = parse_answer(answer)
         if not text:

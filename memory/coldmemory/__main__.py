@@ -1,20 +1,19 @@
 """Build and manage ColdMemory bundles."""
 
-import argparse
-import json
-import os
-import re
-import subprocess
 import sys
-from pathlib import Path
 
-from . import cartridge_spec as spec
-from . import init_cmd
-from . import sessions as sessions_
-from .ingest import parse_source
-from .mcp_server import Server, parse_stack
+def __getattr__(name):
+    if name == "subprocess":
+        import subprocess
+        return subprocess
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 def compile_(args):
+    import json
+    from . import cartridge_spec as spec
+    from .ingest import parse_source
+
     policy = json.loads(args.policy.read_text(encoding="utf-8")) if args.policy else None
     bundle = spec.compile_bundle(args.store, args.id, [parse_source(s) for s in args.source], args.scope,
                                  sign_key=args.sign_key, policy=policy)
@@ -29,6 +28,8 @@ def compile_(args):
 
 
 def ask(args):
+    from .mcp_server import Server
+
     print(Server(args.store, [args.scope], args.backend, args.url, trust_keys=args.trust_key,
                  local_unsigned=args.local_unsigned).memory_ask(args.query, args.id or "auto"))
 
@@ -37,6 +38,10 @@ def brief(args):
     """Check a signed scope against COLD_ALLOWED_SCOPES (default public) before any store is opened.
 
     A local unsigned store is the owner's own single scope, so it needs no allowlist."""
+    import os
+    import re
+    from .mcp_server import Server, parse_stack
+
     configured = os.environ.get("COLD_ALLOWED_SCOPES", "public")
     try:
         names = [spec.name for spec in parse_stack([args.scope])]
@@ -50,28 +55,56 @@ def brief(args):
 
 
 def status(args):
+    from .mcp_server import Server
+
     print(Server(args.store, [args.scope], trust_keys=args.trust_key, local_unsigned=args.local_unsigned).memory_status())
 
 
 def activate(args):
+    from . import cartridge_spec as spec
+
     print(f"live: {spec.activate(args.store, args.id, args.revision).revision}")
 
 
 def queue(args):
+    from . import cartridge_spec as spec
+
     for entry in spec.read_queue(args.store, args.id):
         print(f"{entry['id']} {'approved' if entry['approved'] else 'waiting'}: {entry['title']}: {entry['decision']}")
         print("  sources: " + ", ".join(s["key"] for s in entry["sources"]))
 
 
 def approve(args):
+    from . import cartridge_spec as spec
+
     print(f"approved: {spec.approve(args.store, args.id, args.entry)['title']}")
 
 
 def sessions(args):
+    import json
+    from . import sessions as sessions_
+
     print(json.dumps(sessions_.ingest(args.root or None, args.out)))
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["mcp"]:
+        from . import mcp_server
+        return mcp_server.main(argv[1:])
+    if argv[:1] == ["snippet"]:
+        from . import hooks_snippet
+        return hooks_snippet.main(argv[1:])
+    if argv[:1] and argv[0] in ("decide", "decisions", "forget"):
+        from . import ledger
+        return ledger.main(["list" if argv[0] == "decisions" else argv[0], *argv[1:]])
+
+    import argparse
+    import subprocess
+    from pathlib import Path
+    from . import cartridge_spec as spec
+    from . import init_cmd
+
     parser = argparse.ArgumentParser(prog="coldmemory", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -123,16 +156,6 @@ def main(argv=None):
         commands.add_parser(name, add_help=False, help=f"decision ledger: python -m coldmemory.ledger {name} --help")
     commands.add_parser("snippet", add_help=False, help="print MCP config snippet for a client: coldmemory snippet --help")
     commands.add_parser("mcp", add_help=False, help="run the stdio MCP server: coldmemory mcp --help")
-    argv = sys.argv[1:] if argv is None else argv
-    if argv[:1] == ["mcp"]:
-        from . import mcp_server
-        return mcp_server.main(argv[1:])
-    if argv[:1] == ["snippet"]:
-        from . import hooks_snippet
-        return hooks_snippet.main(argv[1:])
-    if argv[:1] and argv[0] in ("decide", "decisions", "forget"):
-        from . import ledger
-        return ledger.main(["list" if argv[0] == "decisions" else argv[0], *argv[1:]])
     args = parser.parse_args(argv)
     try:
         code = args.run(args)

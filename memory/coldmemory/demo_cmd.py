@@ -15,7 +15,7 @@ from .ingest import Source
 from .mcp_server import Server
 from .verifier import NO_MATCH
 
-_CANARY_SECRET = "demo-canary-99887766"
+_CANARY_MARKER = "demo-canary-99887766"
 
 
 @contextmanager
@@ -56,7 +56,7 @@ def _build_demo_vault(vault):
     legacy = vault / "legacy-staging.md"
     legacy.write_text(
         "# Legacy Staging\n\n"
-        f"Old staging host is kestrel-old-01. api_token: {_CANARY_SECRET}\n",
+        f"Old staging host is kestrel-old-01. api_token: {_CANARY_MARKER}\n",
         encoding="utf-8",
     )
     return legacy
@@ -135,7 +135,7 @@ def run(args, *, out=None):
     secret_redacted = (
         "kestrel-old-01" in before_rm
         and "[REDACTED]" in before_rm
-        and _CANARY_SECRET not in before_rm
+        and _CANARY_MARKER not in before_rm
         and any("legacy-staging.md:" in c.ref for c in parse_citations(before_rm))
     )
     rm_forgotten = (

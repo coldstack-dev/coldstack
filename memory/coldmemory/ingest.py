@@ -3,17 +3,14 @@
 import errno
 import hashlib
 import json
-import multiprocessing
 import os
-import pickle
 import posixpath
 import re
 import stat
-import subprocess
 import time
 from collections import Counter, defaultdict
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -112,7 +109,8 @@ def parse_source(spec):
     return Source(kind, root.name, str(root))
 
 
-def check_rel(rel):
+@lru_cache(maxsize=65536)
+def _check_rel_tuple(rel):
     parts = rel.split("/")
     if any(not p or p.startswith(".") or "\\" in p or not p.isprintable() for p in parts):
         raise Refused("hidden, absolute or parent paths are not allowed")
@@ -120,7 +118,11 @@ def check_rel(rel):
         raise Refused("not a supported document")
     if scrub(rel) != rel:
         raise Refused("the file name looks like a secret")
-    return parts
+    return tuple(parts)
+
+
+def check_rel(rel):
+    return list(_check_rel_tuple(rel))
 
 
 def read_bytes(root, rel):
@@ -164,6 +166,8 @@ def _state(path):
 
 def _candidates(source):
     if source.kind == "repo":
+        import subprocess
+
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         done = subprocess.run(["git", "-c", "core.fsmonitor=false", "-C", source.root, "ls-files", "-z"],
                               capture_output=True, env=env)
@@ -313,10 +317,14 @@ def _load_cache(path):
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
             raise Refused("the note cache must be an owner-only regular file")
+        import pickle
+
         return pickle.load(stream)
 
 
 def _save_cache(path, notes):
+    import pickle
+
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     temp = path.with_name(f".{path.name}.{os.getpid()}")
     with open(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600), "wb") as stream:
@@ -576,6 +584,9 @@ class Corpus:
     def _read_all(todo):
         if len(todo) < PARALLEL_READS:
             return [_read_or_refusal(item) for item in todo]
+        from concurrent.futures import ProcessPoolExecutor
+        import multiprocessing
+
         workers = min(os.cpu_count() or 1, 32)
         with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("forkserver")) as pool:
             return list(pool.map(_read_or_refusal, todo, chunksize=max(1, len(todo) // (workers * 8))))

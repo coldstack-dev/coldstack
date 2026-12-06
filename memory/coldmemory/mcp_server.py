@@ -377,7 +377,8 @@ class Server:
         if cartridge != "auto":
             engines = [e for e in engines if e.bundle.id == cartridge]
         answer = NO_MATCH
-        for engine in sorted(engines, key=self._rank(names, query), reverse=True):
+        ordered = engines if len(engines) <= 1 else sorted(engines, key=self._rank(names, query), reverse=True)
+        for engine in ordered:
             answer = engine.ask(query, max_words)
             if not answer.startswith(NO_MATCH):
                 break

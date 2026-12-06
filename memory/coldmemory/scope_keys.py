@@ -1,16 +1,15 @@
 """Scope-specific Ed25519 signatures using the OpenSSL command-line tools."""
 
-import argparse
 import json
 import re
-import subprocess
-import tempfile
 from pathlib import Path
 
 SPKI_PREFIX = bytes.fromhex("302a300506032b6570032100")
 
 
 def _openssl(*args, data=b""):
+    import subprocess
+
     result = subprocess.run(["openssl", *map(str, args)], input=data, capture_output=True)
     if result.returncode:
         raise ValueError("Ed25519 key or signature check failed")
@@ -49,6 +48,8 @@ def _payload(manifest):
 
 
 def sign(manifest, key):
+    import tempfile
+
     public_der(key, private=True)
     with tempfile.TemporaryDirectory() as temp:
         message = Path(temp) / "payload"
@@ -57,6 +58,8 @@ def sign(manifest, key):
 
 
 def verify(manifest, trusted):
+    import tempfile
+
     scope = manifest.get("scope")
     signature = manifest.get("scope_signature")
     if scope not in trusted or not isinstance(signature, str) or not re.fullmatch("[0-9a-f]{128}", signature):
@@ -87,6 +90,8 @@ def generate(directory, scope):
 
 
 if __name__ == "__main__":
+    import argparse
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("scope", nargs="+")

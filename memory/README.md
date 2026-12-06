@@ -1,4 +1,4 @@
-# ColdMemory v0.3
+# ColdMemory
 
 <!-- mcp-name: io.github.coldstack-dev/coldmemory -->
 
@@ -30,7 +30,7 @@ coldmemory handoff --copy                 # paste-ready, file:line-cited brief f
 coldmemory doctor                         # verifies Python, git, 0700 store, bundles, llm-wiki freshness, and live memory_ask
 ```
 
-### Client Setup (`--tools memory_ask`: 234 `o200k_base` schema tokens)
+### Client Setup (`--tools memory_ask`: `196` `o200k_base` compact `tools` JSON tokens)
 
 All examples below use `STORE="${XDG_DATA_HOME:-$HOME/.local/share}/coldmemory"` (the default store created by `coldmemory init`).
 
@@ -60,7 +60,7 @@ For offline installs where `setuptools>=70.1` (which includes `bdist_wheel`) is 
 
 </details>
 
-`coldmemory init` auto-detects Claude Code, Claude Desktop, Cursor, Codex, OpenBot, Hermes and Grok CLI (override with `--clients claude,claude-desktop,cursor,codex,openbot,hermes,grok`, `--clients none`, or `--dry-run`). It never overwrites an existing bundle ID for different sources unless you pass `--force` (with `--apply`, `--force` also replaces existing signed or remote ColdMemory entries in selected clients), reuses unchanged revisions on re-run, creates timestamped backups before editing any client config (close running clients before `--apply` so they cannot race config saves), wires `--tools memory_ask` (234 schema tokens) plus `coldmemory.push` hooks for Claude Code and Codex (in Codex, run `/hooks` once to review and trust the generated hooks), updates `claude_desktop_config.json` (macOS/Linux) and `~/.cursor/mcp.json` when detected, copies the Hermes plugin files (printing its remaining env/config step), prints OpenBot Desktop's MCP form fields, and adds the same `memory_ask` server to `${GROK_HOME:-~/.grok}/config.toml` for Grok CLI (no hooks: Grok's session, prompt and compact hooks cannot inject model context, and Grok loads ColdMemory's MCP instructions natively).
+`coldmemory init` auto-detects Claude Code, Claude Desktop, Cursor, Windsurf, OpenCode, Codex, OpenBot, Hermes and Grok CLI (override with `--clients claude,claude-desktop,cursor,windsurf,opencode,codex,openbot,hermes,grok`, `--clients none`, or `--dry-run`). It never overwrites an existing bundle ID for different sources unless you pass `--force` (with `--apply`, `--force` also replaces existing signed or remote ColdMemory entries in selected clients), reuses unchanged revisions on re-run, creates timestamped backups before editing any client config (close running clients before `--apply` so they cannot race config saves), wires `--tools memory_ask` (`196` `o200k_base` compact `tools` JSON tokens) plus `coldmemory.push` hooks for Claude Code and Codex (in Codex, run `/hooks` once to review and trust the generated hooks), updates `claude_desktop_config.json` (macOS/Linux), `~/.cursor/mcp.json`, `~/.codeium/windsurf/mcp_config.json`, and `${XDG_CONFIG_HOME:-~/.config}/opencode/opencode.json` (or an existing `opencode.jsonc` when present) when detected, copies the Hermes plugin files (printing its remaining env/config step), prints OpenBot Desktop's MCP form fields, and adds the same `memory_ask` server to `${GROK_HOME:-~/.grok}/config.toml` for Grok CLI (no hooks: Grok's session, prompt and compact hooks cannot inject model context, and Grok loads ColdMemory's MCP instructions natively).
 
 ## Try it on the synthetic company
 
@@ -206,7 +206,7 @@ python3 -m coldmemory.hooks_snippet claude-code --push --local-unsigned --store 
 | `memory_status()` | Shows files added, changed or deleted since compile |
 | `memory_record_note(title, decision, source_paths)` | Saves a note to a private queue for your approval |
 
-Pass `--tools memory_ask` (a comma-separated list) to serve only some tools. The `tools/list` schema for all five tools is 669 tokens and for `memory_ask` alone 234 (`o200k_base`); clients that load tools eagerly send it with their requests. [skills/coldmemory/SKILL.md](https://github.com/coldstack-dev/coldstack/blob/main/memory/skills/coldmemory/SKILL.md) lets a coding agent install ColdMemory for its user.
+Pass `--tools memory_ask` (a comma-separated list) to serve only some tools. The compact `tools` JSON array (`json.dumps(tools, separators=(",", ":"))`) is `536` `o200k_base` tokens for all five tools and `196` tokens for `memory_ask` alone (`669` / `234` with default `json.dumps({"tools": ...})` spacing); clients that load tools eagerly send it with their requests. [skills/coldmemory/SKILL.md](https://github.com/coldstack-dev/coldstack/blob/main/memory/skills/coldmemory/SKILL.md) lets a coding agent install ColdMemory for its user.
 
 `coldmemory mcp` takes the same arguments as `python3 -m coldmemory.mcp_server`. The server uses stdio, so it opens no port. It connects to nothing unless you choose `--backend llama-server`, which accepts only `http://127.0.0.1:PORT`.
 

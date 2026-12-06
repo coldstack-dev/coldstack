@@ -14,10 +14,7 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import stat
-import subprocess
-import tempfile
 import time
 from collections.abc import Mapping
 from contextlib import contextmanager
@@ -298,6 +295,9 @@ def list_bundles(store, scopes, *, trusted=None, cache=None):
 
 
 def _publish(home, manifest, files, cold=None):
+    import shutil
+    import tempfile
+
     raw = encode(manifest)
     revision = hashlib.sha256(raw).hexdigest()
     stage = Path(tempfile.mkdtemp(prefix=".stage-", dir=home))
@@ -380,6 +380,8 @@ def _compile_bundle_locked(store, ident, sources, scope="private", *, sign_key=N
             verify(candidate, corpus)
         except Exception:
             if not existed_before and revision not in state.values():
+                import shutil
+
                 shutil.rmtree(home / revision, ignore_errors=True)
             raise
     live = load(store, ident) if state["active"] else None
@@ -430,6 +432,10 @@ def attach(store, ident, revision, trained, key, creator, release="1.0.0", licen
         if base.keys() != {"sha256", "runtime_sha256", "architecture"}:
             raise ValueError("the receipt needs base, runtime and architecture pins")
         _hex(base["sha256"]), _hex(base["runtime_sha256"])
+
+        import shutil
+        import subprocess
+        import tempfile
 
         stage = Path(tempfile.mkdtemp(prefix=".stage-", dir=home))
         try:
@@ -483,6 +489,8 @@ def activate(store, ident, revision=None):
 
 
 def _prune(home):
+    import shutil
+
     built = {p.name: json.loads((p / "memory.json").read_bytes())["built_at"]
              for p in home.iterdir() if HEX.fullmatch(p.name)}
     cutoff = min(built[r] for r in _pointer(home).values() if r)
