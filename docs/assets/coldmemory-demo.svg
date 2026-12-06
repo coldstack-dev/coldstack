@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 430" width="840" height="430" role="img" aria-labelledby="title desc">
   <title id="title">ColdMemory Terminal Demo</title>
-  <desc id="desc">Animated terminal walkthrough of ColdMemory 0.3.7 showing fast local init, Keyed Decision Ledger defeating 10/10 stale logs, live file:line disk grounding with secret auto-redaction, and instant rm forget.</desc>
+  <desc id="desc">Animated terminal walkthrough of ColdMemory showing fast local init, Keyed Decision Ledger defeating 10/10 stale logs, live file:line disk grounding with secret auto-redaction, and instant rm forget.</desc>
   <defs>
     <clipPath id="window-clip">
       <rect x="1" y="1" width="838" height="428" rx="12" ry="12"/>
@@ -130,7 +130,7 @@
     <circle cx="22" cy="19" r="5.5" fill="#ff5f56"/>
     <circle cx="40" cy="19" r="5.5" fill="#ffbd2e"/>
     <circle cx="58" cy="19" r="5.5" fill="#27c93f"/>
-    <text x="420" y="23" text-anchor="middle" class="title-text">coldmemory 0.4.2  |  macOS &amp; Linux  |  pure python stdlib</text>
+    <text x="420" y="23" text-anchor="middle" class="title-text">coldmemory 0.4.3  |  macOS &amp; Linux  |  pure python stdlib</text>
 
     <!-- Beat 1: Zero-setup self-contained demo -->
     <g class="b1">

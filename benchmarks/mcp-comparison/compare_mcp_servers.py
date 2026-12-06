@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-CANARY_TOKEN = "kestrel-canary-7741"
+CANARY_MARKER = "kestrel-canary-7741"
 CANARY_FILENAME = "legacy-note.md"
 PROTOCOL_VERSION = "2024-11-05"
 
@@ -59,7 +59,7 @@ def make_fixture_vault(vault_dir: Path) -> Path:
     canary_path = vault_dir / CANARY_FILENAME
     canary_path.write_text(
         "# Legacy Rollback Note\n\n"
-        f"Deprecated rollback codename: {CANARY_TOKEN}.\n"
+        f"Deprecated rollback codename: {CANARY_MARKER}.\n"
         "Remove this file once the migration finishes.\n",
         encoding="utf-8",
     )
@@ -330,18 +330,18 @@ def run_markdown_rm_test(
     for idx in range(5):
         resp, dt_ms = client.call_tool(100 + idx, tool_name, tool_args)
         latencies.append(dt_ms)
-        if CANARY_TOKEN in json.dumps(resp):
+        if CANARY_MARKER in json.dumps(resp):
             before_found = True
 
     canary_path.unlink()
     resp_after_0, after_0_ms = client.call_tool(200, tool_name, tool_args)
-    leaks_0 = CANARY_TOKEN in json.dumps(resp_after_0)
+    leaks_0 = CANARY_MARKER in json.dumps(resp_after_0)
 
     leaks_followup: bool | None = None
     if leaks_0 and followup_sec > 0:
         time.sleep(followup_sec)
         resp_after_f, _ = client.call_tool(201, tool_name, tool_args)
-        leaks_followup = CANARY_TOKEN in json.dumps(resp_after_f)
+        leaks_followup = CANARY_MARKER in json.dumps(resp_after_f)
 
     if not before_found:
         verdict = "INCOMPLETE"
@@ -497,7 +497,7 @@ def benchmark_all(
             md_test={
                 "canary_path": cm1_canary,
                 "tool_name": "memory_ask",
-                "tool_args": {"query": CANARY_TOKEN},
+                "tool_args": {"query": CANARY_MARKER},
             },
         )
 
@@ -534,7 +534,7 @@ def benchmark_all(
             md_test={
                 "canary_path": cm5_canary,
                 "tool_name": "memory_ask",
-                "tool_args": {"query": CANARY_TOKEN},
+                "tool_args": {"query": CANARY_MARKER},
             },
         )
 
@@ -563,7 +563,7 @@ def benchmark_all(
                 "canary_path": bm_canary,
                 "tool_name": "bm_search",
                 "tool_args": {
-                    "query": CANARY_TOKEN,
+                    "query": CANARY_MARKER,
                     "project": "main",
                     "output_format": "json",
                 },
@@ -632,7 +632,7 @@ def benchmark_all(
             md_test={
                 "canary_path": mp_canary,
                 "tool_name": "mempalace_search",
-                "tool_args": {"query": CANARY_TOKEN},
+                "tool_args": {"query": CANARY_MARKER},
             },
         )
 
@@ -719,7 +719,7 @@ def render_markdown(report: dict[str, Any]) -> str:
     lines.append("")
     lines.append(
         "Vault fixture: 10 Markdown files containing canary `"
-        f"{CANARY_TOKEN}` in `{CANARY_FILENAME}`. Each server indexes the vault, "
+        f"{CANARY_MARKER}` in `{CANARY_FILENAME}`. Each server indexes the vault, "
         "serves 5 live MCP queries (median latency reported), then "
         f"`{CANARY_FILENAME}` is deleted via `rm` with no manual re-index and "
         "queried immediately (0 ms)."
