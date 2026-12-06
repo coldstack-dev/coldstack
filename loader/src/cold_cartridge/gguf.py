@@ -84,7 +84,9 @@ class _Reader:
         raise ValueError("unsupported GGUF metadata value")
 
 
-def read_index(stream, *, adapter=False):
+def read_index(stream, *, adapter=False, header_only=False):
+    if header_only and adapter:
+        raise ValueError("header_only cannot be combined with adapter=True")
     stream.seek(0, os.SEEK_END)
     size = stream.tell()
     stream.seek(0)
@@ -123,7 +125,7 @@ def read_index(stream, *, adapter=False):
     data_start = -(-info_end // alignment) * alignment
     end = 0
     for tensor in tensors.values():
-        if tensor.offset < end or data_start + tensor.offset >= size:
+        if tensor.offset < end or (not header_only and data_start + tensor.offset >= size):
             raise ValueError("invalid tensor offset")
         if adapter and tensor.offset != end:
             raise ValueError("non-contiguous adapter tensor data")
@@ -132,7 +134,7 @@ def read_index(stream, *, adapter=False):
         if tensor.type in (0, 1):
             length = tensor_bytes(tensor)
             end = tensor.offset + -(-length // alignment) * alignment
-            if data_start + end > size:
+            if not header_only and data_start + end > size:
                 raise ValueError("truncated GGUF tensor data or padding")
         else:
             end = tensor.offset + 1
