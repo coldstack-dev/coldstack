@@ -28,6 +28,7 @@ coldmemory watch                          # lightweight stdlib watcher: auto-syn
 coldmemory watch --install-service        # optional background daemon (macOS launchd LaunchAgent / Linux systemd --user)
 coldmemory handoff --copy                 # paste-ready, file:line-cited brief for ChatGPT/claude.ai web or another agent
 coldmemory audit-mcp                      # audits local MCP configs and estimates tools/list schema tokens (~est, stdlib)
+coldmemory garden /path/to/notes          # nightly memory gardening audit: contradictions, stale cites, injections, secrets, --quarantine
 coldmemory doctor                         # verifies Python, git, 0700 store, bundles, llm-wiki freshness, and live memory_ask
 ```
 

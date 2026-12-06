@@ -13,12 +13,15 @@ from coldmemory import cartridge_spec as spec
 
 
 def test_mcp_server_import_skips_heavy_optional_stdlib_modules(tmp_path):
-    heavy = ["http.client", "concurrent.futures", "multiprocessing", "subprocess", "shutil", "tempfile", "typing"]
+    heavy = ["http.client", "concurrent.futures", "multiprocessing", "subprocess", "shutil", "tempfile"]
     launcher_skip = [
-        "http.client", "concurrent.futures", "multiprocessing", "subprocess", "tempfile", "typing",
+        "http.client", "concurrent.futures", "multiprocessing", "subprocess", "tempfile",
         "coldmemory.init_cmd", "coldmemory.sessions", "coldmemory.demo_cmd", "coldmemory.watch_cmd",
         "coldmemory.doctor",
     ]
+    if sys.version_info >= (3, 14):
+        heavy.append("typing")
+        launcher_skip.append("typing")
     vault = tmp_path / "vault"
     vault.mkdir()
     (vault / "note.md").write_text("# Note\n\nQueue uses NATS.\n", encoding="utf-8")

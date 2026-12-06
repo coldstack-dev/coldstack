@@ -102,7 +102,6 @@ def main(argv=None):
     import argparse
     import subprocess
     from pathlib import Path
-    from . import cartridge_spec as spec
     from . import init_cmd
 
     parser = argparse.ArgumentParser(prog="coldmemory", description=__doc__)
@@ -145,7 +144,7 @@ def main(argv=None):
     sub.add_argument("--out", type=Path, help="default: $XDG_DATA_HOME/coldmemory-sessions")
     sub.add_argument("root", nargs="*", type=Path, help="default: ~/.claude/projects and ~/.codex/sessions")
     init_cmd.register(commands)
-    from . import audit_mcp_cmd, demo_cmd, handoff_cmd, sync_cmd, watch_cmd
+    from . import audit_mcp_cmd, demo_cmd, garden_cmd, handoff_cmd, sync_cmd, watch_cmd
     from . import doctor as doctor_cmd
     doctor_cmd.register(commands)
     demo_cmd.register(commands)
@@ -153,6 +152,7 @@ def main(argv=None):
     handoff_cmd.register(commands)
     watch_cmd.register(commands)
     audit_mcp_cmd.register(commands)
+    garden_cmd.register(commands)
     for name in ("decide", "decisions", "forget"):
         commands.add_parser(name, add_help=False, help=f"decision ledger: python -m coldmemory.ledger {name} --help")
     commands.add_parser("snippet", add_help=False, help="print MCP config snippet for a client: coldmemory snippet --help")
