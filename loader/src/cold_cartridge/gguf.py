@@ -94,7 +94,8 @@ def read_index(stream, *, adapter=False, header_only=False):
     if r.read(4) != b"GGUF" or r.number("I") != 3:
         raise ValueError("expected little-endian GGUF v3")
     n_tensors, n_fields = r.number("Q"), r.number("Q")
-    if not 0 < n_tensors <= 65536 or n_fields > 65536:
+    min_tensors = 0 if header_only else 1
+    if not min_tensors <= n_tensors <= 65536 or n_fields > 65536:
         raise ValueError("invalid GGUF table size")
     fields, spans = {}, {}
     for _ in range(n_fields):
@@ -107,7 +108,8 @@ def read_index(stream, *, adapter=False, header_only=False):
         fields[key] = r.value(kind)
         spans[key] = (start, stream.tell())
     alignment = fields.get("general.alignment", 32)
-    if alignment < 1 or alignment & (alignment - 1) or fields.get("split.count", 1) != 1:
+    split_count = fields.get("split.count", 1)
+    if alignment < 1 or alignment & (alignment - 1) or (not header_only and split_count != 1) or split_count < 1:
         raise ValueError("unsupported alignment or sharded GGUF")
     info_start, tensors = stream.tell(), {}
     for _ in range(n_tensors):
