@@ -669,16 +669,64 @@ def verify(path, trust, base=None, into=None, *, certified_key_ids=None):
     return Verified(path, into, hashlib.sha256(raw).hexdigest(), manifest, base is not None)
 
 
-def _read_regular_bounded(path, limit, label):
-    try:
-        fd = _open_regular(path, follow=True)
-    except OSError as exc:
-        raise BundleError(f"cannot open {label} as a regular file: {exc.strerror}") from None
+def _read_regular_fd_bounded(fd, limit, label):
     with os.fdopen(fd, "rb") as fh:
         data = fh.read(limit + 1)
     if len(data) > limit:
         raise BundleError(f"{label} exceeds the maximum allowed size of {limit} bytes")
     return data
+
+
+def _read_regular_bounded(path, limit, label):
+    try:
+        fd = _open_regular(path, follow=True)
+    except OSError as exc:
+        raise BundleError(f"cannot open {label} as a regular file: {exc.strerror}") from None
+    return _read_regular_fd_bounded(fd, limit, label)
+
+
+def read_bundle_binding(bundle_path):
+    """Safely read (no-follow, nonblocking, bounded) revision, adapter_sha256, and base_sha256 from a .cold bundle."""
+    path = Path(bundle_path)
+    if path.suffix != ".cold" or path.is_symlink() or not path.is_dir():
+        raise BundleError("expected a .cold bundle directory")
+    dfd = None
+    if os.open in os.supports_dir_fd:
+        try:
+            dfd = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | NOFOLLOW)
+        except OSError as exc:
+            raise BundleError(f"expected a .cold bundle directory ({exc.strerror})") from None
+    try:
+        try:
+            m_fd = _open_regular(MANIFEST, dfd) if dfd is not None else _open_regular(path / MANIFEST)
+        except OSError as exc:
+            raise BundleError(f"{MANIFEST} must be a regular file ({exc.strerror})") from None
+        raw_manifest = _read_regular_fd_bounded(m_fd, META_LIMIT, MANIFEST)
+        manifest = parse(raw_manifest)
+        validate(manifest)
+        _check_payload_limits(manifest["files"])
+        entry = manifest["files"]["adapter.gguf"]
+        try:
+            a_fd = _open_regular("adapter.gguf", dfd) if dfd is not None else _open_regular(path / "adapter.gguf")
+        except OSError as exc:
+            raise BundleError(f"adapter.gguf must be a regular file ({exc.strerror})") from None
+        h, size, limit = hashlib.sha256(), 0, entry["bytes"]
+        with os.fdopen(a_fd, "rb") as fh:
+            while True:
+                want = min(1 << 20, limit - size + 1)
+                chunk = fh.read(want)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > limit:
+                    raise BundleError("bundle adapter.gguf does not match its manifest size and SHA-256")
+                h.update(chunk)
+        if (size, h.hexdigest()) != (entry["bytes"], entry["sha256"]):
+            raise BundleError("bundle adapter.gguf does not match its manifest size and SHA-256")
+        return hashlib.sha256(raw_manifest).hexdigest(), entry["sha256"], manifest["base"]["sha256"]
+    finally:
+        if dfd is not None:
+            os.close(dfd)
 
 
 def _default_sig_path(receipt_path):
@@ -720,21 +768,19 @@ def sign_eval_receipt(
     if extra:
         raise BundleError(f"unexpected fields in receipt input: {sorted(extra)}")
     pub = key.public_key()
-    expected_kid = public_key_id(pub)
+    att = build_attestation(
+        pub,
+        issuer=issuer,
+        certification_level=certification_level,
+        revocation_url=revocation_url,
+    )
     if "attestation" in receipt_data:
-        att = dict(receipt_data["attestation"]) if type(receipt_data["attestation"]) is dict else receipt_data["attestation"]
-        validate_attestation(att)
-        if att["key_id"] != expected_kid:
+        supplied = receipt_data["attestation"]
+        validate_attestation(supplied)
+        if supplied != att:
             raise BundleError(
-                f"eval_receipt attestation key_id mismatch: signing key is {expected_kid}, got {att['key_id']}"
+                "receipt input attestation conflicts with signing key or operator attestation options"
             )
-    else:
-        att = build_attestation(
-            pub,
-            issuer=issuer,
-            certification_level=certification_level,
-            revocation_url=revocation_url,
-        )
     receipt = {
         "schema": receipt_data.get("schema", EVAL_RECEIPT_SCHEMA),
         "attestation": att,

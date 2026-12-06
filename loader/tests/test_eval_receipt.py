@@ -288,3 +288,77 @@ def test_standalone_sign_and_verify_eval_receipt_cli_and_fail_closed(env, capsys
     cert_ver_out = json.loads(capsys.readouterr().out)
     assert cert_ver_out["status"] == "PASS"
     assert cert_ver_out["eval_receipt"]["attestation"]["certification_level"] == "coldstack-certified"
+
+
+def test_sign_receipt_rejects_conflicting_attestation_and_bounds_inputs(env, capsys):
+    import os
+    import threading
+
+    bundle_dir = env.make("att-guard")
+    kid = bundle.public_key_id(env.key.public_key())
+
+    # 1. Input JSON smuggling coldstack-certified MUST be rejected when operator signs with default self-attested
+    smuggled = env.tmp / "smuggled.json"
+    smuggled.write_text(json.dumps({
+        "attestation": {
+            "issuer": "coldstack.dev",
+            "certification_level": "coldstack-certified",
+            "key_id": kid,
+            "revocation_url": "https://coldstack.dev/revocations/v1.json",
+        },
+        "benchmark_id": "x-post-v1",
+        "dataset_sha256": "b" * 64,
+        "seed": 7,
+        "repro_cmd": "cold-eval --benchmark x-post-v1 --seed 7",
+        "evaluated_at": "2026-12-06T15:00:00Z",
+        "base_metrics": {"pass_rate": 0.52},
+        "adapter_metrics": {"pass_rate": 0.84},
+    }))
+    out_smuggled = env.tmp / "smuggled.eval-receipt.json"
+    assert cli.main([
+        "sign-receipt",
+        "--receipt", str(smuggled),
+        "--key", str(env.tmp / "creator.key"),
+        "--bundle", str(bundle_dir),
+        "--out", str(out_smuggled),
+    ]) == 1
+    assert "conflicts" in capsys.readouterr().err
+    assert not out_smuggled.exists()
+
+    # 2. Oversized --receipt JSON rejected before parsing
+    oversized = env.tmp / "huge-receipt.json"
+    oversized.write_bytes(b" " * (bundle.META_LIMIT + 16))
+    assert cli.main([
+        "sign-receipt",
+        "--receipt", str(oversized),
+        "--key", str(env.tmp / "creator.key"),
+        "--bundle", str(bundle_dir),
+        "--out", str(env.tmp / "huge.eval-receipt.json"),
+    ]) == 1
+    assert "exceeds the maximum allowed size" in capsys.readouterr().err
+
+    # 3. Symlinked or FIFO adapter.gguf inside --bundle is refused without blocking
+    if os.name != "nt":
+        sym_bundle = env.make("sym-bundle")
+        (sym_bundle / "adapter.gguf").unlink()
+        (sym_bundle / "adapter.gguf").symlink_to(env.adapter)
+        with pytest.raises(bundle.BundleError, match="regular file"):
+            bundle.read_bundle_binding(sym_bundle)
+
+        fifo_bundle = env.make("fifo-bundle")
+        (fifo_bundle / "adapter.gguf").unlink()
+        os.mkfifo(fifo_bundle / "adapter.gguf")
+        errors = []
+
+        def _run():
+            try:
+                bundle.read_bundle_binding(fifo_bundle)
+            except BaseException as exc:
+                errors.append(exc)
+
+        t = threading.Thread(target=_run, daemon=True)
+        t.start()
+        t.join(timeout=2.0)
+        assert not t.is_alive(), "read_bundle_binding blocked on FIFO adapter.gguf"
+        assert errors and isinstance(errors[0], bundle.BundleError)
+

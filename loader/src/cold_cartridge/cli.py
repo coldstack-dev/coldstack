@@ -152,8 +152,12 @@ def _pack_parser():
 
 
 def _pack(a):
-    card = bundle.parse(a.card.read_bytes())
-    eval_receipt = bundle.parse(a.eval_receipt.read_bytes()) if a.eval_receipt else None
+    card = bundle.parse(bundle._read_regular_bounded(a.card, bundle.META_LIMIT, str(a.card)))
+    eval_receipt = (
+        bundle.parse(bundle._read_regular_bounded(a.eval_receipt, bundle.META_LIMIT, str(a.eval_receipt)))
+        if a.eval_receipt
+        else None
+    )
     revision, manifest = bundle.pack(
         a.out, card=card, adapter=a.adapter,
         license_text=a.license.read_text("utf-8"), notice_text=a.notice.read_text("utf-8"),
@@ -330,21 +334,10 @@ def _sign_receipt_parser():
 
 
 def _sign_receipt(a):
-    import hashlib
-
-    receipt_data = bundle.parse(a.receipt.read_bytes())
+    receipt_data = bundle.parse(bundle._read_regular_bounded(a.receipt, bundle.META_LIMIT, str(a.receipt)))
     revision, adapter_sha, base_sha = a.revision, a.adapter_sha256, a.base_sha256
     if a.bundle is not None:
-        if a.bundle.suffix != ".cold" or a.bundle.is_symlink() or not a.bundle.is_dir():
-            raise bundle.BundleError("expected a .cold bundle directory for --bundle")
-        raw_manifest = bundle._read_regular_bounded(a.bundle / bundle.MANIFEST, bundle.META_LIMIT, bundle.MANIFEST)
-        manifest = bundle.parse(raw_manifest)
-        bundle.validate(manifest)
-        b_rev = hashlib.sha256(raw_manifest).hexdigest()
-        b_adapter = manifest["files"]["adapter.gguf"]["sha256"]
-        b_base = manifest["base"]["sha256"]
-        if bundle.sha256_file(a.bundle / "adapter.gguf") != b_adapter:
-            raise bundle.BundleError("bundle adapter.gguf does not match its manifest SHA-256")
+        b_rev, b_adapter, b_base = bundle.read_bundle_binding(a.bundle)
         if revision is not None and revision != b_rev:
             raise bundle.BundleError("--revision conflicts with --bundle manifest revision")
         if adapter_sha is not None and adapter_sha != b_adapter:

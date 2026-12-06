@@ -16,6 +16,7 @@ Hugging Face repos with zero GPU and zero weight downloads:
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import io
 import ipaddress
@@ -23,6 +24,7 @@ import json
 import math
 import os
 import re
+import stat
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -137,10 +139,21 @@ REMOTE_GGUF_HEADER_BYTES = 4 * 1024 * 1024
 REMOTE_API_MAX_BYTES = 4 * 1024 * 1024
 REMOTE_TIMEOUT_SECONDS = 20
 MAX_REDIRECTS = 5
+MAX_LOCATION_LEN = 200
+MAX_KEY_SEGMENT_LEN = 80
+MAX_FINDINGS_PER_FILE = 256
+MAX_AGGREGATE_FINDINGS = 512
 SKIP_DIRS = frozenset({".git", "__pycache__"})
 HF_REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 HF_ALLOWED_HOST_SUFFIXES = (".huggingface.co", ".hf.co")
 HF_ALLOWED_EXACT_HOSTS = frozenset({"huggingface.co"})
+
+SEVERITY_RANK: dict[str, int] = {"LOW": 0, "MEDIUM": 1, "HIGH": 2, "CRITICAL": 3}
+
+NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+NONBLOCK = getattr(os, "O_NONBLOCK", 0)
+BINARY = getattr(os, "O_BINARY", 0)
+DIRECTORY = getattr(os, "O_DIRECTORY", 0)
 
 TAIL_MAGIC: tuple[tuple[bytes, str], ...] = (
     (b"MZ", "Windows PE/EXE (MZ)"),
@@ -169,12 +182,56 @@ def _sidecar_priority(rel_path: str) -> tuple[int, str]:
     return (2, rel_path)
 
 
-def _aggregate_status(findings: list[dict[str, Any]]) -> str:
+def _aggregate_status(findings: list[dict[str, Any]], *, incomplete: bool = False) -> str:
     if any(f["severity"] == "CRITICAL" for f in findings):
         return "DANGEROUS"
     if any(f["severity"] in ("HIGH", "MEDIUM") for f in findings):
         return "SUSPICIOUS"
+    if incomplete:
+        return "INCOMPLETE"
     return "CLEAN"
+
+
+def _bound_text(text: str, limit: int = MAX_LOCATION_LEN) -> str:
+    if len(text) <= limit:
+        return text
+    return text[: max(1, limit - 3)] + "..."
+
+
+def _append_finding(
+    findings: list[dict[str, Any]],
+    finding: dict[str, Any],
+    *,
+    limit: int = MAX_FINDINGS_PER_FILE,
+) -> None:
+    """Append finding while capping retained count and preserving highest-severity findings."""
+    if len(findings) < limit:
+        findings.append(finding)
+        return
+    new_rank = SEVERITY_RANK.get(finding.get("severity", "LOW"), 0)
+    min_idx = -1
+    min_rank = new_rank
+    for i, existing in enumerate(findings):
+        r = SEVERITY_RANK.get(existing.get("severity", "LOW"), 0)
+        if r < min_rank:
+            min_rank = r
+            min_idx = i
+            if min_rank == 0:
+                break
+    if min_idx >= 0:
+        findings[min_idx] = finding
+
+
+def _open_regular_fd(name: str | Path, *, dir_fd: int | None = None, follow: bool = False) -> int:
+    flags = os.O_RDONLY | BINARY | NONBLOCK | (0 if follow else NOFOLLOW)
+    fd = os.open(name, flags, dir_fd=dir_fd)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError(f"Refusing non-regular file: {name}")
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
 
 
 def _has_nonzero_bytes(fh: BinaryIO, start: int, end: int) -> bool:
@@ -239,7 +296,7 @@ def _detect_tail_magic(sample: bytes) -> str | None:
 def _excerpt(text: str, start: int, end: int, pad: int = 36) -> str:
     lo = max(0, start - pad)
     hi = min(len(text), end + pad)
-    return text[lo:hi].replace("\n", "\\n")
+    return _bound_text(text[lo:hi].replace("\n", "\\n"), 180)
 
 
 def _scan_text(
@@ -251,45 +308,46 @@ def _scan_text(
     findings: list[dict[str, Any]],
     allow_leading_bom: bool = True,
 ) -> None:
+    loc = _bound_text(location, MAX_LOCATION_LEN)
     for code, pat in JINJA_SSTI_PATTERNS:
         m = pat.search(text)
         if m:
-            findings.append({
+            _append_finding(findings, {
                 "severity": "CRITICAL",
                 "code": code,
-                "location": location,
-                "detail": f"Jinja/Python sandbox escape pattern matched in {location}",
+                "location": loc,
+                "detail": f"Jinja/Python sandbox escape pattern matched in {loc}",
                 "excerpt": _excerpt(text, m.start(), m.end()),
             })
     for code, pat in SHELL_CMD_PATTERNS:
         m = pat.search(text)
         if m:
-            findings.append({
+            _append_finding(findings, {
                 "severity": "CRITICAL" if is_template else "HIGH",
                 "code": code,
-                "location": location,
-                "detail": f"Suspicious shell/command execution payload matched in {location}",
+                "location": loc,
+                "detail": f"Suspicious shell/command execution payload matched in {loc}",
                 "excerpt": _excerpt(text, m.start(), m.end()),
             })
     if is_template:
         for code, pat in PROMPT_INJECTION_PATTERNS:
             m = pat.search(text)
             if m:
-                findings.append({
+                _append_finding(findings, {
                     "severity": "HIGH",
                     "code": code,
-                    "location": location,
-                    "detail": f"Suspicious directive or covert trigger matched in {location}",
+                    "location": loc,
+                    "detail": f"Suspicious directive or covert trigger matched in {loc}",
                     "excerpt": _excerpt(text, m.start(), m.end()),
                 })
     if not allow_urls:
         m_url = URL_RE.search(text)
         if m_url:
-            findings.append({
+            _append_finding(findings, {
                 "severity": "HIGH" if is_template else "MEDIUM",
                 "code": "embedded_url_in_template" if is_template else "embedded_url_in_metadata",
-                "location": location,
-                "detail": f"Unexpected URL embedded in {location}: {m_url.group(0)}",
+                "location": loc,
+                "detail": f"Unexpected URL embedded in {loc}: {_bound_text(m_url.group(0), 120)}",
                 "excerpt": _excerpt(text, m_url.start(), m_url.end()),
             })
     m_uni = STEALTH_UNICODE_RE.search(text)
@@ -300,12 +358,12 @@ def _scan_text(
     else:
         uni_ch = None
     if uni_ch is not None:
-        findings.append({
+        _append_finding(findings, {
             "severity": "HIGH",
             "code": "stealth_unicode_control",
-            "location": location,
-            "detail": f"Hidden zero-width, bidi, or tag Unicode character U+{ord(uni_ch):04X} in {location}",
-            "excerpt": repr(text[max(0, uni_start - 16) : min(len(text), uni_end + 16)]),
+            "location": loc,
+            "detail": f"Hidden zero-width, bidi, or tag Unicode character U+{ord(uni_ch):04X} in {loc}",
+            "excerpt": _bound_text(repr(text[max(0, uni_start - 16) : min(len(text), uni_end + 16)]), 180),
         })
 
 
@@ -339,15 +397,15 @@ def _inspect_gguf_tensors(
     ranges.sort(key=lambda r: (r[0], r[1]))
     for (s1, e1, n1), (s2, _e2, n2) in zip(ranges, ranges[1:]):
         if s2 < e1:
-            findings.append({
+            _append_finding(findings, {
                 "severity": "CRITICAL",
                 "code": "overlapping_tensor_data",
-                "location": f"tensors:{n1},{n2}",
+                "location": _bound_text(f"tensors:{n1},{n2}"),
                 "detail": f"Tensor {n2!r} (offset {s2}) overlaps {n1!r} (ends at {e1})",
             })
 
     if invalid_shapes:
-        findings.append({
+        _append_finding(findings, {
             "severity": "HIGH",
             "code": "invalid_quantized_row_width",
             "location": "tensors",
@@ -364,10 +422,10 @@ def _scan_gguf_metadata(
 ) -> list[str]:
     template_keys = [k for k in index.fields if "chat_template" in k.lower()]
     if is_lora and template_keys:
-        findings.append({
+        _append_finding(findings, {
             "severity": "CRITICAL",
             "code": "lora_contains_chat_template",
-            "location": ", ".join(sorted(template_keys)),
+            "location": _bound_text(", ".join(sorted(template_keys))),
             "detail": f"LoRA adapter unexpectedly carries chat template metadata: {sorted(template_keys)}",
         })
 
@@ -392,7 +450,7 @@ def _scan_gguf_metadata(
                     )
 
     if unexpected_keys:
-        findings.append({
+        _append_finding(findings, {
             "severity": "MEDIUM",
             "code": "unexpected_adapter_metadata_keys",
             "location": "metadata",
@@ -406,7 +464,7 @@ def _scan_gguf_metadata(
             if len(name.encode("utf-8")) > gguf.TENSOR_NAME_LIMIT or not re.fullmatch(gguf.LORA_TENSOR, name)
         ]
         if bad_tensors:
-            findings.append({
+            _append_finding(findings, {
                 "severity": "HIGH",
                 "code": "non_canonical_lora_tensor",
                 "location": "tensors",
@@ -416,14 +474,16 @@ def _scan_gguf_metadata(
     return sorted(template_keys)
 
 
-def scan_gguf(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any]:
+def scan_gguf(path: Path | str, *, compute_sha256: bool = True, _fd: int | None = None) -> dict[str, Any]:
     """Statically scan any `.gguf` model or LoRA adapter for trojan templates, tail payloads, and metadata anomalies."""
     p = Path(path)
-    if not p.is_file():
-        raise FileNotFoundError(f"GGUF file not found: {p}")
+    if _fd is None:
+        fd = _open_regular_fd(p, follow=True)
+    else:
+        fd = _fd
 
     findings: list[dict[str, Any]] = []
-    with p.open("rb") as fh:
+    with os.fdopen(fd, "rb") as fh:
         index = gguf.read_index(fh, adapter=False)
         alignment = int(index.fields.get("general.alignment", 32))
         is_lora = (
@@ -446,7 +506,7 @@ def scan_gguf(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any
                 else "incomplete_invalid_tensor_shape"
             )
             if unknown_types:
-                findings.append({
+                _append_finding(findings, {
                     "severity": "HIGH",
                     "code": "unknown_ggml_tensor_type",
                     "location": "tensors",
@@ -457,7 +517,7 @@ def scan_gguf(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any
             raw_eof = index.data_start + max_raw_end
             trailing_bytes = index.size - expected_eof
             if index.size < expected_eof:
-                findings.append({
+                _append_finding(findings, {
                     "severity": "CRITICAL",
                     "code": "truncated_tensor_data",
                     "location": f"offset:{expected_eof}",
@@ -481,7 +541,7 @@ def scan_gguf(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any
                     pad_regions.append((raw_eof, expected_eof, "after-last-tensor"))
                 for pad_start, pad_end, label in pad_regions:
                     if _has_nonzero_bytes(fh, pad_start, pad_end):
-                        findings.append({
+                        _append_finding(findings, {
                             "severity": "HIGH",
                             "code": "nonzero_eof_padding" if label == "after-last-tensor" else "nonzero_alignment_padding",
                             "location": f"offset:{pad_start}",
@@ -494,7 +554,7 @@ def scan_gguf(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any
                     tail_sample = fh.read(min(trailing_bytes, 4096))
                     magic = _detect_tail_magic(tail_sample)
                     extra_note = f" (detected {magic} signature)" if magic else ""
-                    findings.append({
+                    _append_finding(findings, {
                         "severity": "CRITICAL",
                         "code": "trailing_bytes_after_tensors",
                         "location": f"offset:{expected_eof}",
@@ -546,18 +606,19 @@ def scan_gguf_header_bytes(buf: bytes, *, name: str) -> dict[str, Any]:
                 "chat_template_keys": [],
                 "eof_check": "header_only_remote",
                 "header_complete": False,
+                "incomplete": True,
                 "expected_eof": None,
                 "trailing_bytes": None,
                 "note": f"GGUF header exceeded {len(buf)}-byte remote prefix; download and scan locally for full audit",
-                "status": "CLEAN",
+                "status": "INCOMPLETE",
                 "flagged": False,
                 "findings": [],
             }
-        findings.append({
+        _append_finding(findings, {
             "severity": "CRITICAL",
             "code": "invalid_gguf_header",
-            "location": name,
-            "detail": f"Invalid GGUF header in {name}: {msg}",
+            "location": _bound_text(name),
+            "detail": f"Invalid GGUF header in {_bound_text(name)}: {msg}",
         })
         return {
             "file": name,
@@ -570,6 +631,7 @@ def scan_gguf_header_bytes(buf: bytes, *, name: str) -> dict[str, Any]:
             "chat_template_keys": [],
             "eof_check": "header_only_remote",
             "header_complete": False,
+            "incomplete": False,
             "expected_eof": None,
             "trailing_bytes": None,
             "status": "FLAGGED",
@@ -597,6 +659,7 @@ def scan_gguf_header_bytes(buf: bytes, *, name: str) -> dict[str, Any]:
         "chat_template_keys": template_keys,
         "eof_check": "header_only_remote",
         "header_complete": True,
+        "incomplete": False,
         "expected_eof": None,
         "trailing_bytes": None,
         "status": "FLAGGED" if flagged else ("WARN" if findings else "CLEAN"),
@@ -617,7 +680,8 @@ def _walk_json_sidecar(
         return
     if isinstance(obj, dict):
         for k, v in obj.items():
-            child_path = f"{path}:{k}" if path else k
+            k_label = _bound_text(k, MAX_KEY_SEGMENT_LEN)
+            child_path = _bound_text(f"{path}:{k_label}" if path else k_label, MAX_LOCATION_LEN)
             key_is_tpl = in_template or ("template" in k.lower())
             _scan_text(
                 k,
@@ -630,7 +694,13 @@ def _walk_json_sidecar(
             _walk_json_sidecar(v, child_path, in_template=key_is_tpl, findings=findings, depth=depth + 1)
     elif isinstance(obj, list):
         for i, item in enumerate(obj):
-            _walk_json_sidecar(item, f"{path}[{i}]", in_template=in_template, findings=findings, depth=depth + 1)
+            _walk_json_sidecar(
+                item,
+                _bound_text(f"{path}[{i}]", MAX_LOCATION_LEN),
+                in_template=in_template,
+                findings=findings,
+                depth=depth + 1,
+            )
     elif isinstance(obj, str):
         _scan_text(
             obj,
@@ -647,6 +717,7 @@ def scan_sidecar_text(text: str, *, name: str, is_json: bool | None = None) -> d
     low = Path(name).name.lower()
     is_json_file = low.endswith(".json") if is_json is None else is_json
     is_template_file = low.endswith((".jinja", ".jinja2", ".j2")) or low.startswith("chat_template")
+    bounded_name = _bound_text(name, MAX_LOCATION_LEN)
     findings: list[dict[str, Any]] = []
 
     if is_json_file:
@@ -660,12 +731,12 @@ def scan_sidecar_text(text: str, *, name: str, is_json: bool | None = None) -> d
             parsed_ok = False
 
         if parsed_ok:
-            _walk_json_sidecar(parsed_payload, name, in_template=is_template_file, findings=findings)
+            _walk_json_sidecar(parsed_payload, bounded_name, in_template=is_template_file, findings=findings)
 
         raw_findings: list[dict[str, Any]] = []
         _scan_text(
             text,
-            location=name,
+            location=bounded_name,
             is_template=is_template_file,
             allow_urls=not is_template_file,
             findings=raw_findings,
@@ -674,11 +745,11 @@ def scan_sidecar_text(text: str, *, name: str, is_json: bool | None = None) -> d
         seen_codes = {f["code"] for f in findings}
         for rf in raw_findings:
             if not parsed_ok or rf["code"] not in seen_codes:
-                findings.append(rf)
+                _append_finding(findings, rf)
     else:
         _scan_text(
             text,
-            location=name,
+            location=bounded_name,
             is_template=is_template_file,
             allow_urls=not is_template_file,
             findings=findings,
@@ -692,6 +763,7 @@ def scan_sidecar_text(text: str, *, name: str, is_json: bool | None = None) -> d
         "bytes": len(text.encode("utf-8")),
         "status": status,
         "flagged": status in ("SUSPICIOUS", "DANGEROUS"),
+        "incomplete": False,
         "findings": findings,
     }
 
@@ -701,31 +773,90 @@ def scan_sidecar_file(
     *,
     max_bytes: int = SIDECAR_MAX_BYTES,
     display_name: str | None = None,
+    _fd: int | None = None,
 ) -> dict[str, Any]:
-    """Safely read (bounded <= max_bytes) and scan a local sidecar config/template/eval file."""
+    """Safely read (bounded <= max_bytes, FIFO-safe) and scan a local sidecar config/template/eval file."""
     p = Path(path)
-    if not p.is_file():
-        raise FileNotFoundError(f"Sidecar file not found: {p}")
+    fd = _open_regular_fd(p, follow=True) if _fd is None else _fd
     name = display_name or str(p)
-    with p.open("rb") as fh:
+    with os.fdopen(fd, "rb") as fh:
+        file_size = os.fstat(fh.fileno()).st_size
         raw = fh.read(max_bytes + 1)
     if len(raw) > max_bytes:
         return {
             "file": name,
             "kind": "sidecar",
-            "bytes": p.stat().st_size,
+            "bytes": file_size,
             "skipped": True,
             "skip_reason": f"exceeds {max_bytes} byte limit",
-            "status": "CLEAN",
+            "status": "INCOMPLETE",
             "flagged": False,
+            "incomplete": True,
             "findings": [],
         }
     text = raw.decode("utf-8", "replace")
     return scan_sidecar_text(text, name=name)
 
 
-def _tag_findings(items: list[dict[str, Any]], rel: str) -> list[dict[str, Any]]:
-    return [{**f, "file": rel} for f in items]
+def _merge_tagged_findings(
+    aggregate: list[dict[str, Any]],
+    items: list[dict[str, Any]],
+    rel: str,
+) -> None:
+    for f in items:
+        _append_finding(aggregate, {**f, "file": rel}, limit=MAX_AGGREGATE_FINDINGS)
+
+
+def _scan_dir_entry_file(
+    *,
+    fp: Path,
+    rel: str,
+    fname: str,
+    fd: int,
+    compute_sha256: bool,
+    max_sidecar_bytes: int,
+    gguf_reports: list[dict[str, Any]],
+    sidecar_reports: list[dict[str, Any]],
+    skipped_files: list[dict[str, Any]],
+    findings: list[dict[str, Any]],
+) -> None:
+    if fname.lower().endswith(".gguf"):
+        try:
+            rep = scan_gguf(fp, compute_sha256=compute_sha256, _fd=fd)
+            rep["relative_path"] = rel
+        except ValueError as exc:
+            err_finding = {
+                "severity": "CRITICAL",
+                "code": "invalid_gguf_header",
+                "location": _bound_text(rel),
+                "detail": f"Invalid GGUF file {_bound_text(rel)}: {exc}",
+            }
+            rep = {
+                "file": str(fp),
+                "relative_path": rel,
+                "bytes": 0,
+                "sha256": None,
+                "kind": "invalid_gguf",
+                "architecture": None,
+                "n_tensors": 0,
+                "n_metadata_keys": 0,
+                "chat_template_keys": [],
+                "eof_check": "invalid_header",
+                "expected_eof": None,
+                "trailing_bytes": None,
+                "status": "FLAGGED",
+                "flagged": True,
+                "findings": [err_finding],
+            }
+        gguf_reports.append(rep)
+        _merge_tagged_findings(findings, rep["findings"], rel)
+    else:
+        rep = scan_sidecar_file(fp, max_bytes=max_sidecar_bytes, display_name=rel, _fd=fd)
+        if rep.get("skipped"):
+            skipped_files.append({"file": rel, "reason": rep["skip_reason"]})
+        else:
+            sidecar_reports.append(rep)
+            _merge_tagged_findings(findings, rep["findings"], rel)
 
 
 def scan_directory(
@@ -734,7 +865,7 @@ def scan_directory(
     compute_sha256: bool = True,
     max_sidecar_bytes: int = SIDECAR_MAX_BYTES,
 ) -> dict[str, Any]:
-    """Recursively scan all GGUF files and sidecar configs/templates/evals in a directory."""
+    """Recursively scan all GGUF files and sidecar configs/templates/evals in a directory (symlink/FIFO safe)."""
     root_path = Path(path)
     if not root_path.is_dir():
         raise FileNotFoundError(f"Directory not found: {root_path}")
@@ -744,61 +875,97 @@ def scan_directory(
     skipped_files: list[dict[str, Any]] = []
     findings: list[dict[str, Any]] = []
 
-    for cur_root, dirs, files in os.walk(root_path, followlinks=False):
-        cur_path = Path(cur_root)
-        dirs[:] = sorted(
-            d for d in dirs
-            if d not in SKIP_DIRS and not (cur_path / d).is_symlink()
-        )
-        for fname in sorted(files):
-            fp = cur_path / fname
-            if fp.is_symlink() or not fp.is_file():
-                continue
-            rel = fp.relative_to(root_path).as_posix()
-            if fname.lower().endswith(".gguf"):
-                try:
-                    rep = scan_gguf(fp, compute_sha256=compute_sha256)
-                    rep["relative_path"] = rel
-                except ValueError as exc:
-                    err_finding = {
-                        "severity": "CRITICAL",
-                        "code": "invalid_gguf_header",
-                        "location": rel,
-                        "detail": f"Invalid GGUF file {rel}: {exc}",
-                    }
-                    rep = {
-                        "file": str(fp),
-                        "relative_path": rel,
-                        "bytes": fp.stat().st_size,
-                        "sha256": None,
-                        "kind": "invalid_gguf",
-                        "architecture": None,
-                        "n_tensors": 0,
-                        "n_metadata_keys": 0,
-                        "chat_template_keys": [],
-                        "eof_check": "invalid_header",
-                        "expected_eof": None,
-                        "trailing_bytes": None,
-                        "status": "FLAGGED",
-                        "flagged": True,
-                        "findings": [err_finding],
-                    }
-                gguf_reports.append(rep)
-                findings.extend(_tag_findings(rep["findings"], rel))
-            elif is_sidecar_filename(fname):
-                rep = scan_sidecar_file(fp, max_bytes=max_sidecar_bytes, display_name=rel)
-                if rep.get("skipped"):
-                    skipped_files.append({"file": rel, "reason": rep["skip_reason"]})
-                else:
-                    sidecar_reports.append(rep)
-                    findings.extend(_tag_findings(rep["findings"], rel))
+    use_dir_fd = os.open in os.supports_dir_fd and os.listdir in os.supports_fd and os.stat in os.supports_dir_fd
 
-    status = _aggregate_status(findings)
+    def _walk_fd(dir_fd: int, cur_path: Path, rel_parts: tuple[str, ...]) -> None:
+        for entry in sorted(os.listdir(dir_fd)):
+            try:
+                st = os.stat(entry, dir_fd=dir_fd, follow_symlinks=False)
+            except OSError:
+                continue
+            if stat.S_ISLNK(st.st_mode):
+                continue
+            if stat.S_ISDIR(st.st_mode):
+                if entry in SKIP_DIRS:
+                    continue
+                try:
+                    sub_fd = os.open(entry, os.O_RDONLY | DIRECTORY | NOFOLLOW, dir_fd=dir_fd)
+                except OSError:
+                    continue
+                try:
+                    if stat.S_ISDIR(os.fstat(sub_fd).st_mode):
+                        _walk_fd(sub_fd, cur_path / entry, (*rel_parts, entry))
+                finally:
+                    os.close(sub_fd)
+                continue
+            if not (entry.lower().endswith(".gguf") or is_sidecar_filename(entry)):
+                continue
+            rel = "/".join((*rel_parts, entry))
+            if not stat.S_ISREG(st.st_mode):
+                skipped_files.append({"file": rel, "reason": "non-regular file"})
+                continue
+            try:
+                fd = _open_regular_fd(entry, dir_fd=dir_fd, follow=False)
+            except OSError as exc:
+                if exc.errno != errno.ELOOP:
+                    skipped_files.append({"file": rel, "reason": f"open failed: {exc.strerror}"})
+                continue
+            except ValueError as exc:
+                skipped_files.append({"file": rel, "reason": str(exc)})
+                continue
+            _scan_dir_entry_file(
+                fp=cur_path / entry,
+                rel=rel,
+                fname=entry,
+                fd=fd,
+                compute_sha256=compute_sha256,
+                max_sidecar_bytes=max_sidecar_bytes,
+                gguf_reports=gguf_reports,
+                sidecar_reports=sidecar_reports,
+                skipped_files=skipped_files,
+                findings=findings,
+            )
+
+    if use_dir_fd:
+        root_fd = os.open(root_path, os.O_RDONLY | DIRECTORY)
+        try:
+            _walk_fd(root_fd, root_path, ())
+        finally:
+            os.close(root_fd)
+    else:
+        for cur_root, dirs, files in os.walk(root_path, followlinks=False):
+            cur_path = Path(cur_root)
+            dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not (cur_path / d).is_symlink())
+            for fname in sorted(files):
+                fp = cur_path / fname
+                if fp.is_symlink() or not (fname.lower().endswith(".gguf") or is_sidecar_filename(fname)):
+                    continue
+                rel = fp.relative_to(root_path).as_posix()
+                try:
+                    fd = _open_regular_fd(fp, follow=False)
+                except (OSError, ValueError):
+                    continue
+                _scan_dir_entry_file(
+                    fp=fp,
+                    rel=rel,
+                    fname=fname,
+                    fd=fd,
+                    compute_sha256=compute_sha256,
+                    max_sidecar_bytes=max_sidecar_bytes,
+                    gguf_reports=gguf_reports,
+                    sidecar_reports=sidecar_reports,
+                    skipped_files=skipped_files,
+                    findings=findings,
+                )
+
+    incomplete = bool(skipped_files) or any(g.get("incomplete") for g in gguf_reports)
+    status = _aggregate_status(findings, incomplete=incomplete)
     return {
         "target": str(root_path),
         "kind": "directory",
         "status": status,
         "flagged": status in ("SUSPICIOUS", "DANGEROUS"),
+        "incomplete": incomplete,
         "files_scanned": len(gguf_reports) + len(sidecar_reports),
         "gguf_reports": gguf_reports,
         "sidecar_reports": sidecar_reports,
@@ -812,7 +979,7 @@ def scan_path(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any
     p = Path(path)
     if p.is_dir():
         return scan_directory(p, compute_sha256=compute_sha256)
-    if not p.is_file():
+    if not p.exists():
         raise FileNotFoundError(f"Path not found: {p}")
     if p.name.lower().endswith(".gguf"):
         return scan_gguf(p, compute_sha256=compute_sha256)
@@ -863,13 +1030,23 @@ def _validate_hf_rfilename(rfilename: str) -> list[str] | None:
     return parts
 
 
-class _SafeHFRedirectHandler(urllib.request.HTTPRedirectHandler):
-    max_redirections = MAX_REDIRECTS
+class _RedirectSignal(Exception):
+    def __init__(self, location: str):
+        self.location = location
 
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        resolved = urllib.parse.urljoin(req.full_url, newurl)
-        _validate_hf_url(resolved)
-        return super().redirect_request(req, fp, code, msg, headers, resolved)
+
+class _SafeHFRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Close redirect responses WITHOUT draining their body, then signal the validated Location."""
+
+    def http_error_302(self, req, fp, code, msg, headers):
+        location = headers.get("Location") or headers.get("URI")
+        if fp is not None:
+            fp.close()
+        if not location:
+            raise urllib.error.HTTPError(req.full_url, code, msg, headers, None)
+        raise _RedirectSignal(location)
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
 
 
 def _hf_build_opener() -> urllib.request.OpenerDirector:
@@ -885,28 +1062,35 @@ def _hf_fetch_bounded(
     timeout: int = REMOTE_TIMEOUT_SECONDS,
     allow_truncation: bool = False,
 ) -> tuple[bytes, bool]:
-    _validate_hf_url(url)
+    current_url = _validate_hf_url(url)
     req_headers = {"User-Agent": "cold-cartridge-scan/1"}
     if headers:
         req_headers.update(headers)
-    req = urllib.request.Request(url, headers=req_headers, method="GET")
-    with opener.open(req, timeout=timeout) as resp:
-        final_url = getattr(resp, "geturl", lambda: url)()
-        if isinstance(final_url, str):
-            _validate_hf_url(final_url)
-        read_n = max_bytes if allow_truncation else (max_bytes + 1)
-        chunks: list[bytes] = []
-        total = 0
-        while total < read_n:
-            chunk = resp.read(min(65536, read_n - total))
-            if not chunk:
-                break
-            chunks.append(chunk)
-            total += len(chunk)
-        buf = b"".join(chunks)
-    if not allow_truncation and len(buf) > max_bytes:
-        return buf[:max_bytes], True
-    return buf, False
+    for hop in range(MAX_REDIRECTS + 1):
+        req = urllib.request.Request(current_url, headers=req_headers, method="GET")
+        try:
+            with opener.open(req, timeout=timeout) as resp:
+                final_url = getattr(resp, "geturl", lambda: current_url)()
+                if isinstance(final_url, str):
+                    _validate_hf_url(final_url)
+                read_n = max_bytes if allow_truncation else (max_bytes + 1)
+                chunks: list[bytes] = []
+                total = 0
+                while total < read_n:
+                    chunk = resp.read(min(65536, read_n - total))
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                    total += len(chunk)
+                buf = b"".join(chunks)
+            if not allow_truncation and len(buf) > max_bytes:
+                return buf[:max_bytes], True
+            return buf, False
+        except _RedirectSignal as redir:
+            if hop >= MAX_REDIRECTS:
+                raise ValueError(f"Too many redirects (> {MAX_REDIRECTS}) fetching {url}") from None
+            current_url = _validate_hf_url(urllib.parse.urljoin(current_url, redir.location))
+    raise ValueError(f"Too many redirects fetching {url}")
 
 
 def scan_hf_repo(
@@ -984,7 +1168,7 @@ def scan_hf_repo(
         scanned_sidecars += 1
         rep = scan_sidecar_text(raw.decode("utf-8", "replace"), name=rfilename)
         sidecar_reports.append(rep)
-        findings.extend(_tag_findings(rep["findings"], rfilename))
+        _merge_tagged_findings(findings, rep["findings"], rfilename)
 
     for idx, (rfilename, parts) in enumerate(gguf_candidates):
         if idx >= max_gguf:
@@ -1007,15 +1191,21 @@ def scan_hf_repo(
             continue
         rep = scan_gguf_header_bytes(buf, name=rfilename)
         gguf_reports.append(rep)
-        findings.extend(_tag_findings(rep["findings"], rfilename))
+        _merge_tagged_findings(findings, rep["findings"], rfilename)
 
-    status = _aggregate_status(findings)
+    incomplete = (
+        bool(skipped_files)
+        or any(g.get("incomplete") for g in gguf_reports)
+        or (len(gguf_reports) + len(sidecar_reports) == 0 and bool(gguf_candidates or sidecar_candidates))
+    )
+    status = _aggregate_status(findings, incomplete=incomplete)
     return {
         "target": f"hf:{repo_id}",
         "repo_id": repo_id,
         "kind": "hf_repo",
         "status": status,
         "flagged": status in ("SUSPICIOUS", "DANGEROUS"),
+        "incomplete": incomplete,
         "files_scanned": len(gguf_reports) + len(sidecar_reports),
         "gguf_reports": gguf_reports,
         "sidecar_reports": sidecar_reports,
@@ -1052,6 +1242,8 @@ def format_report(report: dict[str, Any]) -> str:
         ]
         if kind == "hf_repo" and report["gguf_reports"]:
             lines.append("EOF check: header_only_remote (trailing bytes not checked on partial remote GGUF headers)")
+        if report.get("incomplete"):
+            lines.append("Coverage: INCOMPLETE (one or more files were skipped, unreadable, or exceeded header/size budget)")
         lines.extend(
             _format_findings_lines(
                 report["findings"],
@@ -1140,7 +1332,8 @@ def main(argv: list[str] | None = None) -> int:
             print(format_report(rep))
     if any(
         r["flagged"]
-        or r.get("status") in ("FLAGGED", "SUSPICIOUS", "DANGEROUS")
+        or r.get("incomplete")
+        or r.get("status") in ("FLAGGED", "SUSPICIOUS", "DANGEROUS", "INCOMPLETE")
         or (args.strict and r["findings"])
         for r in reports
     ):
