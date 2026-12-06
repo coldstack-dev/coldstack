@@ -54,8 +54,11 @@ jobs:
   publish:
     needs: build
     if: >-
-      (github.event_name == 'push' && vars.PYPI_LOADER_ENABLED == 'true') ||
-      (github.event_name == 'workflow_dispatch' && inputs.publish_to_pypi == true)
+      vars.PYPI_LOADER_ENABLED == 'true' &&
+      (
+        (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/loader-v')) ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_to_pypi == true)
+      )
     runs-on: ubuntu-latest
     environment:
       name: pypi
