@@ -37,6 +37,7 @@ coldmemory init /path/to/notes --apply   # or index a Markdown folder/repo (comb
 coldmemory init --preset llm-wiki ~/Vault --apply  # Karpathy raw/ + wiki/ vault with stale-page detection
 coldmemory sync                          # incrementally refreshes sessions + local bundles in one command
 coldmemory watch                         # pure-stdlib live watcher: auto-syncs notes/sessions + flags stale llm-wiki pages
+coldmemory watch --install-service       # optional background daemon (macOS launchd LaunchAgent / Linux systemd --user)
 coldmemory handoff --copy                # verified file:line brief ready to paste into ChatGPT/claude.ai/Codex
 ```
 
@@ -53,7 +54,7 @@ coldmemory handoff --copy                # verified file:line brief ready to pas
 claude mcp add coldmemory -- uvx coldmemory mcp --local-unsigned --tools memory_ask --store ~/.local/share/coldmemory
 ```
 
-Also listed in the **[Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=coldmemory)** (`io.github.coldstack-dev/coldmemory`) and auto-discovered by **Hermes** (`hermes_agent.memory_providers` pip entry point) on `pip install coldmemory`.
+Also listed in the **[Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=coldmemory)** (`io.github.coldstack-dev/coldmemory`), **[Glama](https://glama.ai/mcp/servers/coldstack-dev/coldstack)**, and **mcpservers.org**, and auto-discovered by **Hermes** (`hermes_agent.memory_providers` pip entry point) on `pip install coldmemory`.
 
 <details>
 <summary>Install from source (git clone)</summary>

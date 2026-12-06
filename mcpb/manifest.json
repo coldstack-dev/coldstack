@@ -3,7 +3,7 @@
   "manifest_version": "0.3",
   "name": "coldmemory",
   "display_name": "ColdMemory",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Local-first Markdown and repo memory with live file:line citations and a Keyed Decision Ledger.",
   "long_description": "ColdMemory indexes plain Markdown folders, Notion exports, and git repositories locally on CPU using only the Python 3.11+ standard library. Every query verifies quotes against live disk with file:line citations, drops deleted or edited notes on the next call, and redacts detected secrets before returning text.",
   "author": {
@@ -23,7 +23,7 @@
     "mcp_config": {
       "command": "uvx",
       "args": [
-        "coldmemory==0.4.2",
+        "coldmemory==0.4.3",
         "mcp",
         "--local-unsigned",
         "--tools",
