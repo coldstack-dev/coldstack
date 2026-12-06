@@ -14,7 +14,7 @@ COPY memory /app/memory
 
 RUN pip install --no-cache-dir --no-deps /app/memory \
     && rm -rf /app/memory \
-    && mkdir -p /opt/coldmemory-sample /data/store \
+    && mkdir -p /opt/coldmemory-sample /data \
     && printf '# ColdMemory Sample Note\n\nColdMemory indexes plain Markdown locally with zero runtime dependencies and verifies every file:line quote against live disk.\n' > /opt/coldmemory-sample/welcome.md \
     && chown -R coldmemory:coldmemory /opt/coldmemory-sample /data
 
