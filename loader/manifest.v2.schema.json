@@ -149,6 +149,9 @@
           "$ref": "#/$defs/file"
         }
       }
+    },
+    "eval_receipt": {
+      "$ref": "#/$defs/eval_receipt"
     }
   },
   "$defs": {
@@ -184,6 +187,102 @@
         },
         "sha256": {
           "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$": {
+          "type": "number"
+        }
+      }
+    },
+    "attestation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "issuer",
+        "certification_level",
+        "key_id",
+        "revocation_url"
+      ],
+      "properties": {
+        "issuer": {
+          "enum": [
+            "self",
+            "coldstack.dev"
+          ]
+        },
+        "certification_level": {
+          "enum": [
+            "self-attested",
+            "coldstack-certified"
+          ]
+        },
+        "key_id": {
+          "$ref": "#/$defs/sha256"
+        },
+        "revocation_url": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uri",
+              "maxLength": 1024
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "eval_receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "attestation",
+        "benchmark_id",
+        "dataset_sha256",
+        "seed",
+        "repro_cmd",
+        "evaluated_at",
+        "base_metrics",
+        "adapter_metrics"
+      ],
+      "properties": {
+        "schema": {
+          "const": "coldcartridge-eval/v1"
+        },
+        "attestation": {
+          "$ref": "#/$defs/attestation"
+        },
+        "benchmark_id": {
+          "$ref": "#/$defs/slug"
+        },
+        "dataset_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "repro_cmd": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "evaluated_at": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+        },
+        "base_metrics": {
+          "$ref": "#/$defs/metrics"
+        },
+        "adapter_metrics": {
+          "$ref": "#/$defs/metrics"
         }
       }
     }

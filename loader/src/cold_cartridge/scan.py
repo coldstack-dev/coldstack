@@ -1,21 +1,31 @@
-"""Zero-dependency static security scanner for arbitrary third-party GGUF models and LoRA adapters.
+"""Zero-dependency static security scanner for GGUF models, LoRA adapters, sidecars, and HF repos.
 
-Inspects any `.gguf` file locally with zero GPU:
+Inspects local `.gguf` files, sidecar config/template/eval files, directories, and remote
+Hugging Face repos with zero GPU and zero weight downloads:
   1. Strict GGUF v3 header & tensor table validation (reusing `gguf.read_index`).
   2. Exact EOF trailing-bytes check across all standard GGML quantized & float tensor types
      (catches appended payloads like Windows PE/RATs, ELF, ZIP, or scripts after the last tensor).
-  3. Trojan `tokenizer.chat_template` (and `*chat_template*`) inspection for shell commands,
-     Jinja SSTI / Python sandbox escapes, embedded URLs, covert prompt-injection triggers,
-     and hidden zero-width / bidirectional Unicode control characters.
+  3. Trojan `tokenizer.chat_template` (and sidecar JSON/Jinja templates) inspection for shell
+     commands, Jinja SSTI / Python sandbox escapes, embedded URLs, covert prompt-injection
+     triggers, and hidden zero-width / bidirectional / tag / word-joiner / mid-string BOM Unicode.
   4. Metadata & LoRA hygiene checks (flags LoRAs carrying chat templates, non-canonical
      LoRA tensor names, unexpected adapter keys, or shell/SSTI payloads in metadata strings).
-  5. Exact streaming SHA-256 fingerprint.
+  5. Zero-weight-download remote `--hf owner/repo` scanner using bounded sidecar fetches and
+     4 MiB HTTP Range header inspection for remote `.gguf` files.
+  6. Exact streaming SHA-256 fingerprint for local GGUF files.
 """
 from __future__ import annotations
 
 import hashlib
+import io
+import ipaddress
+import json
 import math
+import os
 import re
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 from typing import Any, BinaryIO
 
@@ -118,7 +128,19 @@ PROMPT_INJECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 URL_RE = re.compile(r"https?://[^\s'\"<>)\]]+", re.I)
-STEALTH_UNICODE_RE = re.compile(r"[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
+STEALTH_UNICODE_RE = re.compile(
+    r"[\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\U000e0000-\U000e007f]|(?<=[\s\S])\ufeff"
+)
+
+SIDECAR_MAX_BYTES = 2 * 1024 * 1024
+REMOTE_GGUF_HEADER_BYTES = 4 * 1024 * 1024
+REMOTE_API_MAX_BYTES = 4 * 1024 * 1024
+REMOTE_TIMEOUT_SECONDS = 20
+MAX_REDIRECTS = 5
+SKIP_DIRS = frozenset({".git", "__pycache__"})
+HF_REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+HF_ALLOWED_HOST_SUFFIXES = (".huggingface.co", ".hf.co")
+HF_ALLOWED_EXACT_HOSTS = frozenset({"huggingface.co"})
 
 TAIL_MAGIC: tuple[tuple[bytes, str], ...] = (
     (b"MZ", "Windows PE/EXE (MZ)"),
@@ -130,6 +152,29 @@ TAIL_MAGIC: tuple[tuple[bytes, str], ...] = (
     (b"\xcf\xfa\xed\xfe", "Mach-O 64-bit binary (LE)"),
     (b"\xfe\xed\xfa\xcf", "Mach-O 64-bit binary (BE)"),
 )
+
+
+def is_sidecar_filename(name: str) -> bool:
+    """Return True if filename is a config, template, or eval sidecar to inspect."""
+    low = Path(name).name.lower()
+    return low.endswith((".json", ".jinja", ".jinja2", ".j2")) or low.startswith("chat_template")
+
+
+def _sidecar_priority(rel_path: str) -> tuple[int, str]:
+    low = Path(rel_path).name.lower()
+    if low.startswith("chat_template") or low.endswith((".jinja", ".jinja2", ".j2")):
+        return (0, rel_path)
+    if low in ("tokenizer_config.json", "config.json", "params.json") or low.startswith("eval"):
+        return (1, rel_path)
+    return (2, rel_path)
+
+
+def _aggregate_status(findings: list[dict[str, Any]]) -> str:
+    if any(f["severity"] == "CRITICAL" for f in findings):
+        return "DANGEROUS"
+    if any(f["severity"] in ("HIGH", "MEDIUM") for f in findings):
+        return "SUSPICIOUS"
+    return "CLEAN"
 
 
 def _has_nonzero_bytes(fh: BinaryIO, start: int, end: int) -> bool:
@@ -169,15 +214,15 @@ def sha256_stream(fh) -> str:
 
 
 def _sanitize_terminal(text: Any) -> str:
-    """Escape ASCII/C1 controls, newlines, and stealth zero-width/bidi Unicode characters."""
+    """Escape ASCII/C1 controls, newlines, and stealth zero-width/bidi/tag Unicode characters."""
     s = str(text)
     out = []
     for ch in s:
         o = ord(ch)
         if o < 0x20 or o == 0x7F or (0x80 <= o <= 0x9F):
             out.append(f"\\x{o:02x}")
-        elif STEALTH_UNICODE_RE.match(ch):
-            out.append(f"\\u{o:04x}")
+        elif ch == "\ufeff" or STEALTH_UNICODE_RE.match(ch):
+            out.append(f"\\U{o:08x}" if o > 0xFFFF else f"\\u{o:04x}")
         else:
             out.append(ch)
     return "".join(out)
@@ -204,6 +249,7 @@ def _scan_text(
     is_template: bool,
     allow_urls: bool,
     findings: list[dict[str, Any]],
+    allow_leading_bom: bool = True,
 ) -> None:
     for code, pat in JINJA_SSTI_PATTERNS:
         m = pat.search(text)
@@ -247,14 +293,127 @@ def _scan_text(
                 "excerpt": _excerpt(text, m_url.start(), m_url.end()),
             })
     m_uni = STEALTH_UNICODE_RE.search(text)
-    if m_uni:
+    if m_uni is None and not allow_leading_bom and text.startswith("\ufeff"):
+        uni_ch, uni_start, uni_end = "\ufeff", 0, 1
+    elif m_uni is not None:
+        uni_ch, uni_start, uni_end = m_uni.group(0), m_uni.start(), m_uni.end()
+    else:
+        uni_ch = None
+    if uni_ch is not None:
         findings.append({
             "severity": "HIGH",
             "code": "stealth_unicode_control",
             "location": location,
-            "detail": f"Hidden zero-width or bidirectional Unicode character U+{ord(m_uni.group(0)):04X} in {location}",
-            "excerpt": repr(text[max(0, m_uni.start() - 16) : min(len(text), m_uni.end() + 16)]),
+            "detail": f"Hidden zero-width, bidi, or tag Unicode character U+{ord(uni_ch):04X} in {location}",
+            "excerpt": repr(text[max(0, uni_start - 16) : min(len(text), uni_end + 16)]),
         })
+
+
+def _inspect_gguf_tensors(
+    index: gguf.Index,
+    alignment: int,
+    findings: list[dict[str, Any]],
+) -> tuple[list[int], list[str], list[tuple[int, int, str]], int, int]:
+    unknown_types: list[int] = []
+    invalid_shapes: list[str] = []
+    ranges: list[tuple[int, int, str]] = []
+    max_raw_end = 0
+    max_padded_end = 0
+    for tensor in index.tensors.values():
+        spec = GGML_TYPE_SIZES.get(tensor.type)
+        if spec is None:
+            unknown_types.append(tensor.type)
+            continue
+        nbytes = exact_tensor_bytes(tensor)
+        if nbytes is None:
+            invalid_shapes.append(f"{tensor.name}{tensor.shape} (type={tensor.type}, block={spec[0]})")
+            continue
+        raw_end = tensor.offset + nbytes
+        padded_end = tensor.offset + (-(-nbytes // alignment) * alignment)
+        ranges.append((tensor.offset, raw_end, tensor.name))
+        if raw_end > max_raw_end:
+            max_raw_end = raw_end
+        if padded_end > max_padded_end:
+            max_padded_end = padded_end
+
+    ranges.sort(key=lambda r: (r[0], r[1]))
+    for (s1, e1, n1), (s2, _e2, n2) in zip(ranges, ranges[1:]):
+        if s2 < e1:
+            findings.append({
+                "severity": "CRITICAL",
+                "code": "overlapping_tensor_data",
+                "location": f"tensors:{n1},{n2}",
+                "detail": f"Tensor {n2!r} (offset {s2}) overlaps {n1!r} (ends at {e1})",
+            })
+
+    if invalid_shapes:
+        findings.append({
+            "severity": "HIGH",
+            "code": "invalid_quantized_row_width",
+            "location": "tensors",
+            "detail": f"Tensor dim[0] not divisible by GGML block size: {invalid_shapes[:10]}",
+        })
+    return unknown_types, invalid_shapes, ranges, max_raw_end, max_padded_end
+
+
+def _scan_gguf_metadata(
+    index: gguf.Index,
+    *,
+    is_lora: bool,
+    findings: list[dict[str, Any]],
+) -> list[str]:
+    template_keys = [k for k in index.fields if "chat_template" in k.lower()]
+    if is_lora and template_keys:
+        findings.append({
+            "severity": "CRITICAL",
+            "code": "lora_contains_chat_template",
+            "location": ", ".join(sorted(template_keys)),
+            "detail": f"LoRA adapter unexpectedly carries chat template metadata: {sorted(template_keys)}",
+        })
+
+    unexpected_keys: list[str] = []
+    for key, val in index.fields.items():
+        is_tpl = "chat_template" in key.lower()
+        if is_lora and not is_tpl:
+            if key not in BENIGN_ADAPTER_KEYS and not key.startswith("general.base_model."):
+                unexpected_keys.append(key)
+        allow_urls = bool(BENIGN_URL_KEY_RE.match(key))
+        if isinstance(val, str):
+            _scan_text(val, location=f"metadata:{key}", is_template=is_tpl, allow_urls=allow_urls, findings=findings)
+        elif isinstance(val, list) and (is_tpl or key not in ("tokenizer.ggml.tokens", "tokenizer.ggml.merges")):
+            for idx_item, item in enumerate(val):
+                if isinstance(item, str):
+                    _scan_text(
+                        item,
+                        location=f"metadata:{key}[{idx_item}]",
+                        is_template=is_tpl,
+                        allow_urls=allow_urls,
+                        findings=findings,
+                    )
+
+    if unexpected_keys:
+        findings.append({
+            "severity": "MEDIUM",
+            "code": "unexpected_adapter_metadata_keys",
+            "location": "metadata",
+            "detail": f"LoRA adapter contains non-standard metadata keys: {sorted(unexpected_keys)[:20]}",
+            "keys": sorted(unexpected_keys),
+        })
+
+    if is_lora:
+        bad_tensors = [
+            name for name in index.tensors
+            if len(name.encode("utf-8")) > gguf.TENSOR_NAME_LIMIT or not re.fullmatch(gguf.LORA_TENSOR, name)
+        ]
+        if bad_tensors:
+            findings.append({
+                "severity": "HIGH",
+                "code": "non_canonical_lora_tensor",
+                "location": "tensors",
+                "detail": f"LoRA adapter has non-canonical tensor name(s): {bad_tensors[:10]}",
+            })
+
+    return sorted(template_keys)
 
 
 def scan_gguf(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any]:
@@ -273,45 +432,9 @@ def scan_gguf(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any
         )
         file_kind = "lora_adapter" if is_lora else "base_model"
 
-        unknown_types: list[int] = []
-        invalid_shapes: list[str] = []
-        ranges: list[tuple[int, int, str]] = []
-        max_raw_end = 0
-        max_padded_end = 0
-        for tensor in index.tensors.values():
-            spec = GGML_TYPE_SIZES.get(tensor.type)
-            if spec is None:
-                unknown_types.append(tensor.type)
-                continue
-            nbytes = exact_tensor_bytes(tensor)
-            if nbytes is None:
-                invalid_shapes.append(f"{tensor.name}{tensor.shape} (type={tensor.type}, block={spec[0]})")
-                continue
-            raw_end = tensor.offset + nbytes
-            padded_end = tensor.offset + (-(-nbytes // alignment) * alignment)
-            ranges.append((tensor.offset, raw_end, tensor.name))
-            if raw_end > max_raw_end:
-                max_raw_end = raw_end
-            if padded_end > max_padded_end:
-                max_padded_end = padded_end
-
-        ranges.sort(key=lambda r: (r[0], r[1]))
-        for (s1, e1, n1), (s2, _e2, n2) in zip(ranges, ranges[1:]):
-            if s2 < e1:
-                findings.append({
-                    "severity": "CRITICAL",
-                    "code": "overlapping_tensor_data",
-                    "location": f"tensors:{n1},{n2}",
-                    "detail": f"Tensor {n2!r} (offset {s2}) overlaps {n1!r} (ends at {e1})",
-                })
-
-        if invalid_shapes:
-            findings.append({
-                "severity": "HIGH",
-                "code": "invalid_quantized_row_width",
-                "location": "tensors",
-                "detail": f"Tensor dim[0] not divisible by GGML block size: {invalid_shapes[:10]}",
-            })
+        unknown_types, invalid_shapes, ranges, max_raw_end, max_padded_end = _inspect_gguf_tensors(
+            index, alignment, findings
+        )
 
         expected_eof: int | None = None
         trailing_bytes: int | None = None
@@ -383,56 +506,7 @@ def scan_gguf(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any
         # Hash through the SAME open file handle to eliminate TOCTOU file replacement!
         digest = sha256_stream(fh) if compute_sha256 else None
 
-    template_keys = [k for k in index.fields if "chat_template" in k.lower()]
-    if is_lora and template_keys:
-        findings.append({
-            "severity": "CRITICAL",
-            "code": "lora_contains_chat_template",
-            "location": ", ".join(sorted(template_keys)),
-            "detail": f"LoRA adapter unexpectedly carries chat template metadata: {sorted(template_keys)}",
-        })
-
-    unexpected_keys: list[str] = []
-    for key, val in index.fields.items():
-        is_tpl = "chat_template" in key.lower()
-        if is_lora and not is_tpl:
-            if key not in BENIGN_ADAPTER_KEYS and not key.startswith("general.base_model."):
-                unexpected_keys.append(key)
-        allow_urls = bool(BENIGN_URL_KEY_RE.match(key))
-        if isinstance(val, str):
-            _scan_text(val, location=f"metadata:{key}", is_template=is_tpl, allow_urls=allow_urls, findings=findings)
-        elif isinstance(val, list) and (is_tpl or key not in ("tokenizer.ggml.tokens", "tokenizer.ggml.merges")):
-            for idx_item, item in enumerate(val):
-                if isinstance(item, str):
-                    _scan_text(
-                        item,
-                        location=f"metadata:{key}[{idx_item}]",
-                        is_template=is_tpl,
-                        allow_urls=allow_urls,
-                        findings=findings,
-                    )
-
-    if unexpected_keys:
-        findings.append({
-            "severity": "MEDIUM",
-            "code": "unexpected_adapter_metadata_keys",
-            "location": "metadata",
-            "detail": f"LoRA adapter contains non-standard metadata keys: {sorted(unexpected_keys)[:20]}",
-            "keys": sorted(unexpected_keys),
-        })
-
-    if is_lora:
-        bad_tensors = [
-            name for name in index.tensors
-            if len(name.encode("utf-8")) > gguf.TENSOR_NAME_LIMIT or not re.fullmatch(gguf.LORA_TENSOR, name)
-        ]
-        if bad_tensors:
-            findings.append({
-                "severity": "HIGH",
-                "code": "non_canonical_lora_tensor",
-                "location": "tensors",
-                "detail": f"LoRA adapter has non-canonical tensor name(s): {bad_tensors[:10]}",
-            })
+    template_keys = _scan_gguf_metadata(index, is_lora=is_lora, findings=findings)
 
     flagged = any(f["severity"] in ("CRITICAL", "HIGH") for f in findings)
     return {
@@ -443,7 +517,7 @@ def scan_gguf(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any
         "architecture": index.fields.get("general.architecture"),
         "n_tensors": len(index.tensors),
         "n_metadata_keys": len(index.fields),
-        "chat_template_keys": sorted(template_keys),
+        "chat_template_keys": template_keys,
         "eof_check": eof_status,
         "expected_eof": expected_eof,
         "trailing_bytes": trailing_bytes,
@@ -453,8 +527,554 @@ def scan_gguf(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any
     }
 
 
+def scan_gguf_header_bytes(buf: bytes, *, name: str) -> dict[str, Any]:
+    """Scan a partial remote GGUF header prefix (e.g. first 4 MiB via HTTP Range) without full weights."""
+    findings: list[dict[str, Any]] = []
+    try:
+        index = gguf.read_index(io.BytesIO(buf), adapter=False, header_only=True)
+    except ValueError as exc:
+        msg = str(exc)
+        if "exceeds file or header budget" in msg or "truncated GGUF" in msg:
+            return {
+                "file": name,
+                "bytes": len(buf),
+                "sha256": None,
+                "kind": "remote_gguf_header",
+                "architecture": None,
+                "n_tensors": 0,
+                "n_metadata_keys": 0,
+                "chat_template_keys": [],
+                "eof_check": "header_only_remote",
+                "header_complete": False,
+                "expected_eof": None,
+                "trailing_bytes": None,
+                "note": f"GGUF header exceeded {len(buf)}-byte remote prefix; download and scan locally for full audit",
+                "status": "CLEAN",
+                "flagged": False,
+                "findings": [],
+            }
+        findings.append({
+            "severity": "CRITICAL",
+            "code": "invalid_gguf_header",
+            "location": name,
+            "detail": f"Invalid GGUF header in {name}: {msg}",
+        })
+        return {
+            "file": name,
+            "bytes": len(buf),
+            "sha256": None,
+            "kind": "remote_gguf_header",
+            "architecture": None,
+            "n_tensors": 0,
+            "n_metadata_keys": 0,
+            "chat_template_keys": [],
+            "eof_check": "header_only_remote",
+            "header_complete": False,
+            "expected_eof": None,
+            "trailing_bytes": None,
+            "status": "FLAGGED",
+            "flagged": True,
+            "findings": findings,
+        }
+
+    alignment = int(index.fields.get("general.alignment", 32))
+    is_lora = (
+        index.fields.get("general.type") == "adapter"
+        or index.fields.get("adapter.type") == "lora"
+    )
+    file_kind = "lora_adapter" if is_lora else "base_model"
+    _inspect_gguf_tensors(index, alignment, findings)
+    template_keys = _scan_gguf_metadata(index, is_lora=is_lora, findings=findings)
+    flagged = any(f["severity"] in ("CRITICAL", "HIGH") for f in findings)
+    return {
+        "file": name,
+        "bytes": len(buf),
+        "sha256": None,
+        "kind": file_kind,
+        "architecture": index.fields.get("general.architecture"),
+        "n_tensors": len(index.tensors),
+        "n_metadata_keys": len(index.fields),
+        "chat_template_keys": template_keys,
+        "eof_check": "header_only_remote",
+        "header_complete": True,
+        "expected_eof": None,
+        "trailing_bytes": None,
+        "status": "FLAGGED" if flagged else ("WARN" if findings else "CLEAN"),
+        "flagged": flagged,
+        "findings": findings,
+    }
+
+
+def _walk_json_sidecar(
+    obj: Any,
+    path: str,
+    *,
+    in_template: bool,
+    findings: list[dict[str, Any]],
+    depth: int = 0,
+) -> None:
+    if depth > 64:
+        return
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            child_path = f"{path}:{k}" if path else k
+            key_is_tpl = in_template or ("template" in k.lower())
+            _scan_text(
+                k,
+                location=f"{child_path} (key)",
+                is_template=False,
+                allow_urls=True,
+                findings=findings,
+                allow_leading_bom=False,
+            )
+            _walk_json_sidecar(v, child_path, in_template=key_is_tpl, findings=findings, depth=depth + 1)
+    elif isinstance(obj, list):
+        for i, item in enumerate(obj):
+            _walk_json_sidecar(item, f"{path}[{i}]", in_template=in_template, findings=findings, depth=depth + 1)
+    elif isinstance(obj, str):
+        _scan_text(
+            obj,
+            location=path,
+            is_template=in_template,
+            allow_urls=not in_template,
+            findings=findings,
+            allow_leading_bom=False,
+        )
+
+
+def scan_sidecar_text(text: str, *, name: str, is_json: bool | None = None) -> dict[str, Any]:
+    """Scan a sidecar config, Jinja template, or eval JSON text for trojan payloads and stealth Unicode."""
+    low = Path(name).name.lower()
+    is_json_file = low.endswith(".json") if is_json is None else is_json
+    is_template_file = low.endswith((".jinja", ".jinja2", ".j2")) or low.startswith("chat_template")
+    findings: list[dict[str, Any]] = []
+
+    if is_json_file:
+        parsed_ok = False
+        parsed_payload: Any = None
+        json_src = text[1:] if text.startswith("\ufeff") else text
+        try:
+            parsed_payload = json.loads(json_src)
+            parsed_ok = True
+        except (ValueError, RecursionError):
+            parsed_ok = False
+
+        if parsed_ok:
+            _walk_json_sidecar(parsed_payload, name, in_template=is_template_file, findings=findings)
+
+        raw_findings: list[dict[str, Any]] = []
+        _scan_text(
+            text,
+            location=name,
+            is_template=is_template_file,
+            allow_urls=not is_template_file,
+            findings=raw_findings,
+            allow_leading_bom=True,
+        )
+        seen_codes = {f["code"] for f in findings}
+        for rf in raw_findings:
+            if not parsed_ok or rf["code"] not in seen_codes:
+                findings.append(rf)
+    else:
+        _scan_text(
+            text,
+            location=name,
+            is_template=is_template_file,
+            allow_urls=not is_template_file,
+            findings=findings,
+            allow_leading_bom=True,
+        )
+
+    status = _aggregate_status(findings)
+    return {
+        "file": name,
+        "kind": "sidecar",
+        "bytes": len(text.encode("utf-8")),
+        "status": status,
+        "flagged": status in ("SUSPICIOUS", "DANGEROUS"),
+        "findings": findings,
+    }
+
+
+def scan_sidecar_file(
+    path: Path | str,
+    *,
+    max_bytes: int = SIDECAR_MAX_BYTES,
+    display_name: str | None = None,
+) -> dict[str, Any]:
+    """Safely read (bounded <= max_bytes) and scan a local sidecar config/template/eval file."""
+    p = Path(path)
+    if not p.is_file():
+        raise FileNotFoundError(f"Sidecar file not found: {p}")
+    name = display_name or str(p)
+    with p.open("rb") as fh:
+        raw = fh.read(max_bytes + 1)
+    if len(raw) > max_bytes:
+        return {
+            "file": name,
+            "kind": "sidecar",
+            "bytes": p.stat().st_size,
+            "skipped": True,
+            "skip_reason": f"exceeds {max_bytes} byte limit",
+            "status": "CLEAN",
+            "flagged": False,
+            "findings": [],
+        }
+    text = raw.decode("utf-8", "replace")
+    return scan_sidecar_text(text, name=name)
+
+
+def _tag_findings(items: list[dict[str, Any]], rel: str) -> list[dict[str, Any]]:
+    return [{**f, "file": rel} for f in items]
+
+
+def scan_directory(
+    path: Path | str,
+    *,
+    compute_sha256: bool = True,
+    max_sidecar_bytes: int = SIDECAR_MAX_BYTES,
+) -> dict[str, Any]:
+    """Recursively scan all GGUF files and sidecar configs/templates/evals in a directory."""
+    root_path = Path(path)
+    if not root_path.is_dir():
+        raise FileNotFoundError(f"Directory not found: {root_path}")
+
+    gguf_reports: list[dict[str, Any]] = []
+    sidecar_reports: list[dict[str, Any]] = []
+    skipped_files: list[dict[str, Any]] = []
+    findings: list[dict[str, Any]] = []
+
+    for cur_root, dirs, files in os.walk(root_path, followlinks=False):
+        cur_path = Path(cur_root)
+        dirs[:] = sorted(
+            d for d in dirs
+            if d not in SKIP_DIRS and not (cur_path / d).is_symlink()
+        )
+        for fname in sorted(files):
+            fp = cur_path / fname
+            if fp.is_symlink() or not fp.is_file():
+                continue
+            rel = fp.relative_to(root_path).as_posix()
+            if fname.lower().endswith(".gguf"):
+                try:
+                    rep = scan_gguf(fp, compute_sha256=compute_sha256)
+                    rep["relative_path"] = rel
+                except ValueError as exc:
+                    err_finding = {
+                        "severity": "CRITICAL",
+                        "code": "invalid_gguf_header",
+                        "location": rel,
+                        "detail": f"Invalid GGUF file {rel}: {exc}",
+                    }
+                    rep = {
+                        "file": str(fp),
+                        "relative_path": rel,
+                        "bytes": fp.stat().st_size,
+                        "sha256": None,
+                        "kind": "invalid_gguf",
+                        "architecture": None,
+                        "n_tensors": 0,
+                        "n_metadata_keys": 0,
+                        "chat_template_keys": [],
+                        "eof_check": "invalid_header",
+                        "expected_eof": None,
+                        "trailing_bytes": None,
+                        "status": "FLAGGED",
+                        "flagged": True,
+                        "findings": [err_finding],
+                    }
+                gguf_reports.append(rep)
+                findings.extend(_tag_findings(rep["findings"], rel))
+            elif is_sidecar_filename(fname):
+                rep = scan_sidecar_file(fp, max_bytes=max_sidecar_bytes, display_name=rel)
+                if rep.get("skipped"):
+                    skipped_files.append({"file": rel, "reason": rep["skip_reason"]})
+                else:
+                    sidecar_reports.append(rep)
+                    findings.extend(_tag_findings(rep["findings"], rel))
+
+    status = _aggregate_status(findings)
+    return {
+        "target": str(root_path),
+        "kind": "directory",
+        "status": status,
+        "flagged": status in ("SUSPICIOUS", "DANGEROUS"),
+        "files_scanned": len(gguf_reports) + len(sidecar_reports),
+        "gguf_reports": gguf_reports,
+        "sidecar_reports": sidecar_reports,
+        "skipped_files": skipped_files,
+        "findings": findings,
+    }
+
+
+def scan_path(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any]:
+    """Scan either a `.gguf` file, a sidecar config/template/eval file, or a directory."""
+    p = Path(path)
+    if p.is_dir():
+        return scan_directory(p, compute_sha256=compute_sha256)
+    if not p.is_file():
+        raise FileNotFoundError(f"Path not found: {p}")
+    if p.name.lower().endswith(".gguf"):
+        return scan_gguf(p, compute_sha256=compute_sha256)
+    if is_sidecar_filename(p.name):
+        return scan_sidecar_file(p)
+    return scan_gguf(p, compute_sha256=compute_sha256)
+
+
+def _validate_hf_url(url: str) -> str:
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https":
+        raise ValueError(f"Refusing non-HTTPS Hugging Face URL: {url}")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("Refusing URL with embedded credentials")
+    host = (parsed.hostname or "").lower()
+    if not host:
+        raise ValueError("Missing hostname in URL")
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        raise ValueError(f"Refusing IP literal redirect host: {host}")
+    if host not in HF_ALLOWED_EXACT_HOSTS and not any(host.endswith(sfx) for sfx in HF_ALLOWED_HOST_SUFFIXES):
+        raise ValueError(f"Refusing unexpected host outside huggingface.co/hf.co: {host}")
+    if parsed.port not in (None, 443):
+        raise ValueError(f"Refusing non-443 port in HTTPS URL: {parsed.port}")
+    return url
+
+
+def _validate_hf_repo_id(repo_id: str) -> str:
+    if not isinstance(repo_id, str) or not HF_REPO_RE.fullmatch(repo_id):
+        raise ValueError(f"Invalid Hugging Face repo ID {repo_id!r}; expected 'owner/repo'")
+    owner, repo = repo_id.split("/", 1)
+    if owner in (".", "..") or repo in (".", ".."):
+        raise ValueError(f"Invalid Hugging Face repo ID {repo_id!r}")
+    return repo_id
+
+
+def _validate_hf_rfilename(rfilename: str) -> list[str] | None:
+    if not isinstance(rfilename, str) or not rfilename or "\\" in rfilename or rfilename.startswith("/"):
+        return None
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in rfilename):
+        return None
+    parts = rfilename.split("/")
+    if any(seg in ("", ".", "..") for seg in parts):
+        return None
+    return parts
+
+
+class _SafeHFRedirectHandler(urllib.request.HTTPRedirectHandler):
+    max_redirections = MAX_REDIRECTS
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        resolved = urllib.parse.urljoin(req.full_url, newurl)
+        _validate_hf_url(resolved)
+        return super().redirect_request(req, fp, code, msg, headers, resolved)
+
+
+def _hf_build_opener() -> urllib.request.OpenerDirector:
+    return urllib.request.build_opener(_SafeHFRedirectHandler())
+
+
+def _hf_fetch_bounded(
+    opener: Any,
+    url: str,
+    *,
+    max_bytes: int,
+    headers: dict[str, str] | None = None,
+    timeout: int = REMOTE_TIMEOUT_SECONDS,
+    allow_truncation: bool = False,
+) -> tuple[bytes, bool]:
+    _validate_hf_url(url)
+    req_headers = {"User-Agent": "cold-cartridge-scan/1"}
+    if headers:
+        req_headers.update(headers)
+    req = urllib.request.Request(url, headers=req_headers, method="GET")
+    with opener.open(req, timeout=timeout) as resp:
+        final_url = getattr(resp, "geturl", lambda: url)()
+        if isinstance(final_url, str):
+            _validate_hf_url(final_url)
+        read_n = max_bytes if allow_truncation else (max_bytes + 1)
+        chunks: list[bytes] = []
+        total = 0
+        while total < read_n:
+            chunk = resp.read(min(65536, read_n - total))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+        buf = b"".join(chunks)
+    if not allow_truncation and len(buf) > max_bytes:
+        return buf[:max_bytes], True
+    return buf, False
+
+
+def scan_hf_repo(
+    repo_id: str,
+    *,
+    max_gguf: int = 4,
+    max_sidecars: int = 25,
+    max_sidecar_bytes: int = SIDECAR_MAX_BYTES,
+    max_gguf_header_bytes: int = REMOTE_GGUF_HEADER_BYTES,
+    timeout: int = REMOTE_TIMEOUT_SECONDS,
+    opener: Any = None,
+) -> dict[str, Any]:
+    """Scan a Hugging Face model repo's sidecars and GGUF headers (first 4 MiB via Range) without downloading weights."""
+    _validate_hf_repo_id(repo_id)
+    if max_gguf < 0 or max_sidecars < 0:
+        raise ValueError("max_gguf and max_sidecars must be >= 0")
+
+    http_opener = opener if opener is not None else _hf_build_opener()
+    api_url = f"https://huggingface.co/api/models/{repo_id}"
+    api_raw, api_oversized = _hf_fetch_bounded(
+        http_opener, api_url, max_bytes=REMOTE_API_MAX_BYTES, timeout=timeout
+    )
+    if api_oversized:
+        raise ValueError(f"Hugging Face API response exceeded {REMOTE_API_MAX_BYTES} bytes")
+    try:
+        meta = json.loads(api_raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise ValueError(f"Invalid JSON from Hugging Face API: {exc}") from None
+    if not isinstance(meta, dict) or not isinstance(meta.get("siblings"), list):
+        raise ValueError("Unexpected Hugging Face API response shape (missing siblings list)")
+
+    sidecar_candidates: list[tuple[str, list[str], int | None]] = []
+    gguf_candidates: list[tuple[str, list[str]]] = []
+    for sib in meta["siblings"]:
+        if not isinstance(sib, dict):
+            continue
+        rfilename = sib.get("rfilename")
+        parts = _validate_hf_rfilename(rfilename) if isinstance(rfilename, str) else None
+        if parts is None:
+            continue
+        size = sib.get("size") if isinstance(sib.get("size"), int) else None
+        if rfilename.lower().endswith(".gguf"):
+            gguf_candidates.append((rfilename, parts))
+        elif is_sidecar_filename(rfilename):
+            sidecar_candidates.append((rfilename, parts, size))
+
+    sidecar_candidates.sort(key=lambda item: _sidecar_priority(item[0]))
+    gguf_candidates.sort(key=lambda item: item[0])
+
+    gguf_reports: list[dict[str, Any]] = []
+    sidecar_reports: list[dict[str, Any]] = []
+    skipped_files: list[dict[str, Any]] = []
+    findings: list[dict[str, Any]] = []
+
+    scanned_sidecars = 0
+    for rfilename, parts, declared_size in sidecar_candidates:
+        if scanned_sidecars >= max_sidecars:
+            skipped_files.append({"file": rfilename, "reason": f"exceeds max_sidecars ({max_sidecars})"})
+            continue
+        if declared_size is not None and declared_size > max_sidecar_bytes:
+            skipped_files.append({"file": rfilename, "reason": f"exceeds {max_sidecar_bytes} byte limit"})
+            continue
+        quoted = "/".join(urllib.parse.quote(seg, safe="") for seg in parts)
+        url = f"https://huggingface.co/{repo_id}/resolve/main/{quoted}"
+        try:
+            raw, oversized = _hf_fetch_bounded(
+                http_opener, url, max_bytes=max_sidecar_bytes, timeout=timeout
+            )
+        except (urllib.error.HTTPError, urllib.error.URLError, OSError, ValueError) as exc:
+            skipped_files.append({"file": rfilename, "reason": f"fetch failed: {exc}"})
+            continue
+        if oversized:
+            skipped_files.append({"file": rfilename, "reason": f"exceeds {max_sidecar_bytes} byte limit"})
+            continue
+        scanned_sidecars += 1
+        rep = scan_sidecar_text(raw.decode("utf-8", "replace"), name=rfilename)
+        sidecar_reports.append(rep)
+        findings.extend(_tag_findings(rep["findings"], rfilename))
+
+    for idx, (rfilename, parts) in enumerate(gguf_candidates):
+        if idx >= max_gguf:
+            skipped_files.append({"file": rfilename, "reason": f"exceeds max_gguf ({max_gguf})"})
+            continue
+        quoted = "/".join(urllib.parse.quote(seg, safe="") for seg in parts)
+        url = f"https://huggingface.co/{repo_id}/resolve/main/{quoted}"
+        range_hdr = {"Range": f"bytes=0-{max_gguf_header_bytes - 1}"}
+        try:
+            buf, _ = _hf_fetch_bounded(
+                http_opener,
+                url,
+                max_bytes=max_gguf_header_bytes,
+                headers=range_hdr,
+                timeout=timeout,
+                allow_truncation=True,
+            )
+        except (urllib.error.HTTPError, urllib.error.URLError, OSError, ValueError) as exc:
+            skipped_files.append({"file": rfilename, "reason": f"range fetch failed: {exc}"})
+            continue
+        rep = scan_gguf_header_bytes(buf, name=rfilename)
+        gguf_reports.append(rep)
+        findings.extend(_tag_findings(rep["findings"], rfilename))
+
+    status = _aggregate_status(findings)
+    return {
+        "target": f"hf:{repo_id}",
+        "repo_id": repo_id,
+        "kind": "hf_repo",
+        "status": status,
+        "flagged": status in ("SUSPICIOUS", "DANGEROUS"),
+        "files_scanned": len(gguf_reports) + len(sidecar_reports),
+        "gguf_reports": gguf_reports,
+        "sidecar_reports": sidecar_reports,
+        "skipped_files": skipped_files,
+        "findings": findings,
+    }
+
+
+def _format_findings_lines(findings: list[dict[str, Any]], *, empty_msg: str) -> list[str]:
+    if not findings:
+        return [empty_msg]
+    lines = [f"Findings ({len(findings)}):"]
+    for f in findings:
+        ex = f" | excerpt={_sanitize_terminal(f['excerpt'])!r}" if f.get("excerpt") else ""
+        lines.append(
+            f"  [{f['severity']}] {_sanitize_terminal(f['code'])} "
+            f"({_sanitize_terminal(f['location'])}): {_sanitize_terminal(f['detail'])}{ex}"
+        )
+    return lines
+
+
 def format_report(report: dict[str, Any]) -> str:
     """Format a concise human-readable scan report with all untrusted fields terminal-escaped."""
+    kind = report.get("kind")
+    if kind in ("directory", "hf_repo"):
+        lines = [
+            f"STATUS: {report['status']} ({kind})",
+            f"Target: {_sanitize_terminal(report['target'])}",
+            (
+                f"Files scanned: {report['files_scanned']} "
+                f"(gguf={len(report['gguf_reports'])}, sidecars={len(report['sidecar_reports'])}, "
+                f"skipped={len(report.get('skipped_files', []))})"
+            ),
+        ]
+        if kind == "hf_repo" and report["gguf_reports"]:
+            lines.append("EOF check: header_only_remote (trailing bytes not checked on partial remote GGUF headers)")
+        lines.extend(
+            _format_findings_lines(
+                report["findings"],
+                empty_msg="Findings: 0 (no trojan chat templates, sidecar payloads, or metadata anomalies detected)",
+            )
+        )
+        return "\n".join(lines)
+
+    if kind == "sidecar":
+        lines = [
+            f"STATUS: {report['status']} (sidecar)",
+            f"File: {_sanitize_terminal(report['file'])} ({report['bytes']:,} bytes)",
+        ]
+        if report.get("skipped"):
+            lines.append(f"Skipped: {_sanitize_terminal(report.get('skip_reason', 'limit exceeded'))}")
+        lines.extend(
+            _format_findings_lines(
+                report["findings"],
+                empty_msg="Findings: 0 (no trojan templates, shell commands, or stealth Unicode detected)",
+            )
+        )
+        return "\n".join(lines)
+
     lines = [
         f"STATUS: {report['status']} ({report['kind']}, arch={_sanitize_terminal(report['architecture'] or 'unknown')})",
         f"File: {_sanitize_terminal(report['file'])} ({report['bytes']:,} bytes)",
@@ -467,46 +1087,62 @@ def format_report(report: dict[str, Any]) -> str:
     )
     if report["chat_template_keys"]:
         lines.append(f"Chat templates: {', '.join(_sanitize_terminal(k) for k in report['chat_template_keys'])}")
-    if not report["findings"]:
-        lines.append("Findings: 0 (no trojan chat templates, trailing payloads, or metadata anomalies detected)")
-    else:
-        lines.append(f"Findings ({len(report['findings'])}):")
-        for f in report["findings"]:
-            ex = f" | excerpt={_sanitize_terminal(f['excerpt'])!r}" if f.get("excerpt") else ""
-            lines.append(
-                f"  [{f['severity']}] {_sanitize_terminal(f['code'])} "
-                f"({_sanitize_terminal(f['location'])}): {_sanitize_terminal(f['detail'])}{ex}"
-            )
+    lines.extend(
+        _format_findings_lines(
+            report["findings"],
+            empty_msg="Findings: 0 (no trojan chat templates, trailing payloads, or metadata anomalies detected)",
+        )
+    )
     return "\n".join(lines)
 
 
 def main(argv: list[str] | None = None) -> int:
     """Zero-dependency standalone CLI entry point for `cold-scan` / `cold-cartridge scan`."""
     import argparse
-    import json
     import sys
 
     p = argparse.ArgumentParser(
         prog="cold-cartridge scan",
-        description="Statically scan single-file little-endian GGUF v3 models and LoRA adapters.",
+        description="Statically scan GGUF models/adapters, sidecar configs/templates, directories, or Hugging Face repos.",
     )
-    p.add_argument("files", nargs="+", type=Path, help="GGUF file(s) to scan")
+    p.add_argument("files", nargs="*", type=Path, help="GGUF file(s), sidecar file(s), or directory(ies) to scan")
+    p.add_argument("--hf", metavar="OWNER/REPO", help="scan a Hugging Face repo (sidecars + 4 MiB GGUF headers, zero full weights)")
+    p.add_argument("--max-gguf", type=int, default=4, help="max remote GGUF headers to inspect with --hf (default: 4)")
+    p.add_argument("--max-sidecars", type=int, default=25, help="max remote sidecar files to inspect with --hf (default: 25)")
     p.add_argument("--json", dest="as_json", action="store_true", help="emit machine-readable JSON report")
     p.add_argument("--no-sha256", action="store_true", help="skip full-file SHA-256 hashing")
     p.add_argument("--strict", action="store_true", help="exit non-zero on MEDIUM warnings as well as HIGH/CRITICAL")
     args = p.parse_args(argv)
+    if not args.files and not args.hf:
+        print("FAIL: specify at least one file/directory path or --hf OWNER/REPO", file=sys.stderr)
+        return 1
     try:
-        reports = [scan_gguf(fp, compute_sha256=not args.no_sha256) for fp in args.files]
-    except (OSError, ValueError) as exc:
+        reports: list[dict[str, Any]] = []
+        if args.hf:
+            reports.append(
+                scan_hf_repo(
+                    args.hf,
+                    max_gguf=args.max_gguf,
+                    max_sidecars=args.max_sidecars,
+                )
+            )
+        for fp in args.files:
+            reports.append(scan_path(fp, compute_sha256=not args.no_sha256))
+    except (OSError, ValueError, urllib.error.URLError) as exc:
         print(f"FAIL: {_sanitize_terminal(exc)}", file=sys.stderr)
         return 1
     if args.as_json:
-        print(json.dumps(reports[0] if len(reports) == 1 else {"files": reports}, indent=2))
+        print(json.dumps(reports[0] if len(reports) == 1 else {"reports": reports}, indent=2))
     else:
         for i, rep in enumerate(reports):
             if i:
                 print()
             print(format_report(rep))
-    if any(r["flagged"] or (args.strict and r["findings"]) for r in reports):
+    if any(
+        r["flagged"]
+        or r.get("status") in ("FLAGGED", "SUSPICIOUS", "DANGEROUS")
+        or (args.strict and r["findings"])
+        for r in reports
+    ):
         return 2
     return 0
