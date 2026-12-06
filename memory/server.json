@@ -3,7 +3,7 @@
   "name": "io.github.coldstack-dev/coldmemory",
   "title": "ColdMemory",
   "description": "Local-first agent memory: owner decisions and file:line quotes read from disk now. Pure stdlib.",
-  "version": "0.4.7",
+  "version": "0.4.8",
   "websiteUrl": "https://coldstack.dev",
   "repository": {
     "url": "https://github.com/coldstack-dev/coldstack",
@@ -15,7 +15,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "coldmemory",
-      "version": "0.4.7",
+      "version": "0.4.8",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

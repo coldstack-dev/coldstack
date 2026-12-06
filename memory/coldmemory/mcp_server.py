@@ -1,6 +1,5 @@
 """Local MCP server over stdio. It opens no port. Its only possible connection is 127.0.0.1."""
 
-import argparse
 import collections
 import heapq
 import itertools
@@ -8,13 +7,12 @@ import json
 import math
 import os
 import re
-import sqlite3
 import sys
 import time
 import weakref
 from pathlib import Path
 
-from . import __version__, ledger
+from . import __version__
 from .cartridge_spec import list_bundles, read_queue, record_note, slug
 from .citations import REF
 from .disk_index import IndexInvalid, _decode_json_blob
@@ -143,8 +141,15 @@ def _rule_terms():
     return sorted({t for word in cuts.union(words) for t in terms(word)})
 
 
-_RULE_TERMS = _rule_terms()
+_RULE_TERMS = None
 _RULE_REL = " OR ".join(["rel GLOB '*[^ -~]*'"] + [f"rel LIKE '%{w}%'" for w in ("rule", "decision", "polic", "constraint")])
+
+
+def _get_rule_terms():
+    global _RULE_TERMS
+    if _RULE_TERMS is None:
+        _RULE_TERMS = _rule_terms()
+    return _RULE_TERMS
 
 
 def _changed(path):
@@ -180,12 +185,13 @@ def _current(engine, note):
 def _index_rules(index):
     """Return sorted (-mtime, key, sha256) for every note of a disk index whose headings, path, title or tags hold a
     rule word. The index's term postings, section headings and note rows name them, so no note is loaded."""
+    rule_terms = _get_rule_terms()
     meta, headed = index._doc_meta, set()
-    for doc in sorted({d for t in _RULE_TERMS if t in index.postings for d in index.postings[t][0]}):
+    for doc in sorted({d for t in rule_terms if t in index.postings for d in index.postings[t][0]}):
         heading = index._decode_heading(meta[doc * 6 + 4], meta[doc * 6 + 5])
         if _RULE_NOTE.search(heading) or _DECISION.match(heading):
             headed.add(meta[doc * 6])
-    ids = json.dumps(sorted({i for t in _RULE_TERMS if t in index.note_postings for i in index.note_postings[t][0]}))
+    ids = json.dumps(sorted({i for t in rule_terms if t in index.note_postings for i in index.note_postings[t][0]}))
     with index._lock:
         rows = index._con.execute(
             f"SELECT -mtime_ns, key, sha256, source_idx, note_id, rel, title, meta_blob FROM notes "
@@ -206,7 +212,11 @@ def _guarded(engine, read, *args):
         return read(*args)
     except StaleNoteRead as stale:
         engine.corpus.forget(stale.key)
-    except (IndexInvalid, sqlite3.Error):
+    except Exception as exc:
+        sql_mod = sys.modules.get("sqlite3")
+        sql_err = getattr(sql_mod, "Error", ()) if sql_mod is not None else ()
+        if not isinstance(exc, IndexInvalid) and not (sql_err and isinstance(exc, sql_err)):
+            raise
         engine._recover_corrupt_disk_index()
     raise _Again
 
@@ -217,6 +227,8 @@ _CURRENT = re.compile(rf'^(- {REF}) \[current[^\]]*\]\n(  "(.*)")$', re.M)
 
 def _turns(quote):
     """The words of each chat turn in a quote; a quoted question can run on into the reply's heading and text."""
+    from . import ledger
+
     return [ledger.words(part) for part in _TURN_HEADING.split(quote)]
 
 
@@ -233,6 +245,8 @@ def ledger_answer(store, scopes, query, answer, read_only=()):
     An archive excerpt that shares words (two, or all of a shorter excerpt) with a matching decision, or with any
     version a decision replaced, is labelled archive and that decision is listed, so an older rule is never shown as
     current."""
+    from . import ledger
+
     excerpts = [] if answer.startswith(NO_MATCH) else [part for m in _CURRENT.finditer(answer) for part in _turns(m[3])]
     names = [scope for scope in dict.fromkeys(scopes) if scope != "public"]
     loaded = [(scope, folder, ledger.load(folder)) for scope in names for folder in [ledger.book(store, scope)]]
@@ -446,6 +460,8 @@ class Server:
 
     def _locked_lines(self, names):
         """Brief lines for the locked decisions in the ledgers of these scopes, so an org law is always in view."""
+        from . import ledger
+
         laws, writable = {}, {s.name: s.writable for s in self.stack}
         for name in sorted(names, key=lambda n: writable[n]):
             for d in ledger.load(ledger.book(self.store, name)) if name != "public" else ():
@@ -654,7 +670,73 @@ def serve(server, stdin, stdout):
             stdout.flush()
 
 
+def _fast_parse_args(argv):
+    """Parse standard mcp_server CLI flags without importing argparse/shutil/_colorize; return None to fall back."""
+    store = None
+    scopes = []
+    backend = "disk"
+    url = None
+    trust_keys = []
+    local_unsigned = False
+    tools = None
+    i, n = 0, len(argv)
+    while i < n:
+        arg = argv[i]
+        if arg in ("-h", "--help"):
+            return None
+        if arg == "--local-unsigned":
+            local_unsigned = True
+            i += 1
+            continue
+        if arg.startswith("--") and "=" in arg:
+            opt, val = arg.split("=", 1)
+            i += 1
+        elif arg in ("--store", "--scope", "--backend", "--url", "--trust-key", "--tools"):
+            if i + 1 >= n:
+                return None
+            opt, val = arg, argv[i + 1]
+            if val.startswith("-"):
+                return None
+            i += 2
+        else:
+            return None
+        if opt == "--store":
+            store = val
+        elif opt == "--scope":
+            scopes.append(val)
+        elif opt == "--backend":
+            if val not in ("disk", "mock", "llama-server"):
+                return None
+            backend = val
+        elif opt == "--url":
+            url = val
+        elif opt == "--trust-key":
+            trust_keys.append(val)
+        elif opt == "--tools":
+            tools = val.split(",")
+        else:
+            return None
+    if store is None:
+        return None
+    return store, scopes or ["private"], backend, url, trust_keys, local_unsigned, tools
+
+
 def main(argv=None):
+    raw_argv = sys.argv[1:] if argv is None else list(argv)
+    fast = _fast_parse_args(raw_argv)
+    if fast is not None:
+        store, scopes, backend, url, trust_keys, local_unsigned, tools = fast
+        try:
+            server = Server(store, scopes, backend, url, trust_keys=trust_keys,
+                            local_unsigned=local_unsigned, tools=tools)
+        except (OSError, ValueError) as error:
+            sys.stderr.write(f"coldmemory: {scrub(str(error))}\n")
+            sys.exit(2)
+        serve(server, sys.stdin.buffer, sys.stdout.buffer)
+        return
+
+    import argparse
+
     parser = argparse.ArgumentParser(prog="coldmemory.mcp_server", description=__doc__)
     parser.add_argument("--store", required=True)
     parser.add_argument("--scope", action="append",
@@ -665,7 +747,7 @@ def main(argv=None):
     parser.add_argument("--trust-key", action="append", default=[], metavar="SCOPE=PUBKEY")
     parser.add_argument("--local-unsigned", action="store_true", help="serve a legacy private local store")
     parser.add_argument("--tools", type=lambda text: text.split(","), help="comma-separated tools to serve (default: all)")
-    args = parser.parse_args(argv)
+    args = parser.parse_args(raw_argv)
     try:
         server = Server(args.store, args.scope or ["private"], args.backend, args.url,
                         trust_keys=args.trust_key, local_unsigned=args.local_unsigned, tools=args.tools)

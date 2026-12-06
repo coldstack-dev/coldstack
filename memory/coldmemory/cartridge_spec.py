@@ -18,7 +18,6 @@ import stat
 import time
 from collections.abc import Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass
 from pathlib import Path
 
 from .ingest import Corpus, Source, compile_dataset
@@ -87,13 +86,38 @@ class LazyGraph(Mapping):
         return iter(self._backing())
 
 
-@dataclass(frozen=True)
 class Bundle:
-    id: str
-    revision: str
-    path: Path
-    manifest: dict
-    graph: Mapping
+    __slots__ = ("id", "revision", "path", "manifest", "graph")
+
+    def __init__(self, id, revision, path, manifest, graph):
+        object.__setattr__(self, "id", id)
+        object.__setattr__(self, "revision", revision)
+        object.__setattr__(self, "path", path)
+        object.__setattr__(self, "manifest", manifest)
+        object.__setattr__(self, "graph", graph)
+
+    def __setattr__(self, name, value):
+        raise AttributeError(f"cannot assign to field {name!r}")
+
+    def __delattr__(self, name):
+        raise AttributeError(f"cannot delete field {name!r}")
+
+    def __eq__(self, other):
+        if type(self) is not type(other):
+            return NotImplemented
+        return (self.id, self.revision, self.path, self.manifest, self.graph) == (
+            other.id, other.revision, other.path, other.manifest, other.graph
+        )
+
+    def __repr__(self):
+        return (f"Bundle(id={self.id!r}, revision={self.revision!r}, path={self.path!r}, "
+                f"manifest={self.manifest!r}, graph={self.graph!r})")
+
+    def __copy__(self):
+        return Bundle(self.id, self.revision, self.path, self.manifest, self.graph)
+
+    def __reduce__(self):
+        return (Bundle, (self.id, self.revision, self.path, self.manifest, self.graph))
 
     @property
     def sources(self):

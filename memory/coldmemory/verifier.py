@@ -1,6 +1,5 @@
 """Answer from live files. Recalled text is extra, and is shown only when its sources still hold."""
 
-import calendar
 import contextlib
 import copy
 import datetime
@@ -15,10 +14,8 @@ import sqlite3
 import time
 from bisect import bisect_left
 from collections import Counter, defaultdict
-from dataclasses import dataclass
 from functools import lru_cache
 from itertools import chain
-from urllib.parse import urlsplit
 
 from .cartridge_spec import freshness
 from .disk_index import (
@@ -195,7 +192,9 @@ def _parse_iso_date(text):
     month = int(m[2]) if m[2] else 1
     day = int(m[3]) if m[3] else 1
     month = min(max(month, 1), 12)
-    return datetime.date(year, month, min(max(day, 1), calendar.monthrange(year, month)[1]))
+    max_day = (31, 29 if year % 4 == 0 and (year % 100 != 0 or year % 400 == 0) else 28,
+               31, 30, 31, 30, 31, 31, 30, 31, 30, 31)[month - 1]
+    return datetime.date(year, month, min(max(day, 1), max_day))
 
 
 def _rel_quantity(token):
@@ -361,6 +360,8 @@ class LlamaBackend:
     label = "local model recall"
 
     def __init__(self, bundle, url, timeout=10):
+        from urllib.parse import urlsplit
+
         parts = urlsplit(url)
         if parts.scheme != "http" or parts.netloc != f"127.0.0.1:{parts.port}" or parts.path not in ("", "/"):
             raise ValueError("the model URL must look like http://127.0.0.1:PORT")
@@ -403,13 +404,26 @@ def make_backend(name, bundle, url=None):
     raise ValueError("backend must be disk, mock or llama-server")
 
 
-@dataclass
 class Hit:
-    key: str
-    section: tuple
-    score: float
-    coverage: float
-    replaces: str = ""
+    __slots__ = ("key", "section", "score", "coverage", "replaces")
+
+    def __init__(self, key, section, score, coverage, replaces=""):
+        self.key = key
+        self.section = section
+        self.score = score
+        self.coverage = coverage
+        self.replaces = replaces
+
+    def __eq__(self, other):
+        if type(self) is not type(other):
+            return NotImplemented
+        return (self.key, self.section, self.score, self.coverage, self.replaces) == (
+            other.key, other.section, other.score, other.coverage, other.replaces
+        )
+
+    def __repr__(self):
+        return (f"Hit(key={self.key!r}, section={self.section!r}, score={self.score!r}, "
+                f"coverage={self.coverage!r}, replaces={self.replaces!r})")
 
 
 
@@ -892,18 +906,25 @@ class Engine:
         for term, weight, _n_ids, _shares, _cnt in term_infos:
             row = idx_obj.term_row(term)
             sec_docs, sec_counts = idx_obj._uint32_pair(row[1], row[0])
+            s_len = len(sec_docs)
             if row[2] > 0:
                 n_nums, n_counts = idx_obj._uint32_pair(row[3], row[2])
+                n_len = len(n_nums)
+                dense_n = n_len == n_notes and n_nums[0] == 0 and n_nums[n_len - 1] == n_notes - 1
                 idf_v = math.log(1 + (n_docs - row[0] + 0.5) / (row[0] + 0.5))
                 n_idf_v = math.log(1 + (n_notes - row[2] + 0.5) / (row[2] + 0.5))
                 ratio = n_idf_v / (idf_v or 1.0)
             else:
                 n_nums = n_counts = None
+                n_len = 0
+                dense_n = False
                 ratio = 0.0
-            pre_terms.append((weight, sec_docs, sec_counts, n_nums, n_counts, ratio))
+            pre_terms.append((weight, sec_docs, sec_counts, s_len, n_nums, n_counts, n_len, dense_n, ratio))
 
         n_terms = len(term_infos)
+        active_terms = list(range(n_terms))
         pos_arr = [0] * n_terms
+        s_cur = [0] * n_terms
         cnt_arr = [t[4] for t in term_infos]
         w_arr = [t[1] for t in term_infos]
         nid_arrs = [t[2] for t in term_infos]
@@ -938,27 +959,30 @@ class Engine:
 
             # Fast note_postings-first gate with early exit on first missed high-weight term
             matched_terms = None
-            for j in range(n_terms):
-                weight, s_docs, s_counts, n_nums, n_counts, ratio = pre_terms[j]
+            for j in active_terms:
+                weight, s_docs, s_counts, s_len, n_nums, n_counts, n_len, dense_n, ratio = pre_terms[j]
                 if n_nums is not None:
-                    ni = bisect_left(n_nums, nid)
-                    if ni >= len(n_nums) or n_nums[ni] != nid:
-                        if j != src_i:
-                            rem_ub -= cur_val[j]
-                            if full_top:
-                                if nid > worst_nid:
-                                    if rem_ub * actual_mult <= threshold * (1.0 + 1e-13):
+                    if dense_n:
+                        nc = n_counts[nid]
+                    else:
+                        ni = bisect_left(n_nums, nid)
+                        if ni >= n_len or n_nums[ni] != nid:
+                            if j != src_i:
+                                rem_ub -= cur_val[j]
+                                if full_top:
+                                    if nid > worst_nid:
+                                        if rem_ub * actual_mult <= threshold * (1.0 + 1e-13):
+                                            return
+                                    elif rem_ub * actual_mult * eps < threshold:
                                         return
-                                elif rem_ub * actual_mult * eps < threshold:
-                                    return
-                        continue
-                    nc = n_counts[ni]
+                            continue
+                        nc = n_counts[ni]
                 else:
                     nc = 0
                 if matched_terms is None:
-                    matched_terms = [(weight, s_docs, s_counts, nc, ratio)]
+                    matched_terms = [(j, weight, s_docs, s_counts, s_len, nc, ratio)]
                 else:
-                    matched_terms.append((weight, s_docs, s_counts, nc, ratio))
+                    matched_terms.append((j, weight, s_docs, s_counts, s_len, nc, ratio))
             if not matched_terms:
                 return
 
@@ -967,24 +991,129 @@ class Engine:
                 s_stop = spans_mv[nid + 1]
                 if s_start > s_stop or s_stop > n_docs:
                     raise IndexInvalid(f"corrupt span bounds for note_id {nid}")
-                scores = {}
+                span_n = s_stop - s_start
                 bonus = 0.0
                 nn = note_norm_mv[nid]
-                for weight, s_docs, s_counts, nc, ratio in matched_terms:
-                    low = bisect_left(s_docs, s_start)
-                    high = bisect_left(s_docs, s_stop, low)
-                    for p in range(low, high):
-                        doc = s_docs[p]
-                        if not (0 <= doc < n_docs):
-                            raise IndexInvalid(f"corrupt posting doc_id: {doc}")
-                        c = s_counts[p]
-                        scores[doc] = scores.get(doc, 0.0) + weight * c * 2.2 / (c + norm_mv[doc])
-                    if NOTE_BLEND > 0 and nc:
-                        bonus += NOTE_BLEND * weight * ratio * nc * 2.2 / (nc + nn)
-                if not scores:
-                    return
-                best_neg, doc = min((-sc, d) for d, sc in scores.items())
-                score = (-best_neg + bonus) * actual_mult
+                if span_n == 1:
+                    best_sc = 0.0
+                    hit_any = False
+                    for j, weight, s_docs, s_counts, s_len, nc, ratio in matched_terms:
+                        sp = s_cur[j]
+                        if sp < s_len and s_docs[sp] <= s_start:
+                            if s_docs[sp] == s_start:
+                                low = sp
+                            else:
+                                step = 1
+                                hi = sp + 1
+                                while hi < s_len and s_docs[hi] < s_start:
+                                    sp = hi
+                                    step <<= 1
+                                    hi = sp + step
+                                low = bisect_left(s_docs, s_start, sp, hi if hi < s_len else s_len)
+                        else:
+                            low = bisect_left(s_docs, s_start)
+                        s_cur[j] = low
+                        if low < s_len and s_docs[low] == s_start:
+                            c = s_counts[low]
+                            best_sc += weight * c * 2.2 / (c + norm_mv[s_start])
+                            hit_any = True
+                        if NOTE_BLEND > 0 and nc:
+                            bonus += NOTE_BLEND * weight * ratio * nc * 2.2 / (nc + nn)
+                    if not hit_any:
+                        return
+                    doc = s_start
+                    score = (best_sc + bonus) * actual_mult
+                elif span_n == 2:
+                    s1 = s_start + 1
+                    sc0 = 0.0
+                    sc1 = 0.0
+                    hit0 = False
+                    hit1 = False
+                    for j, weight, s_docs, s_counts, s_len, nc, ratio in matched_terms:
+                        sp = s_cur[j]
+                        if sp < s_len and s_docs[sp] <= s_start:
+                            if s_docs[sp] == s_start:
+                                low = sp
+                            else:
+                                step = 1
+                                hi = sp + 1
+                                while hi < s_len and s_docs[hi] < s_start:
+                                    sp = hi
+                                    step <<= 1
+                                    hi = sp + step
+                                low = bisect_left(s_docs, s_start, sp, hi if hi < s_len else s_len)
+                        else:
+                            low = bisect_left(s_docs, s_start)
+                        s_cur[j] = low
+                        p = low
+                        if p < s_len:
+                            d = s_docs[p]
+                            if d == s_start:
+                                c = s_counts[p]
+                                sc0 += weight * c * 2.2 / (c + norm_mv[s_start])
+                                hit0 = True
+                                p += 1
+                                if p < s_len and s_docs[p] == s1:
+                                    c = s_counts[p]
+                                    sc1 += weight * c * 2.2 / (c + norm_mv[s1])
+                                    hit1 = True
+                            elif d == s1:
+                                c = s_counts[p]
+                                sc1 += weight * c * 2.2 / (c + norm_mv[s1])
+                                hit1 = True
+                        if NOTE_BLEND > 0 and nc:
+                            bonus += NOTE_BLEND * weight * ratio * nc * 2.2 / (nc + nn)
+                    if hit0 and hit1:
+                        if sc0 >= sc1:
+                            best_sc, doc = sc0, s_start
+                        else:
+                            best_sc, doc = sc1, s1
+                    elif hit0:
+                        best_sc, doc = sc0, s_start
+                    elif hit1:
+                        best_sc, doc = sc1, s1
+                    else:
+                        return
+                    score = (best_sc + bonus) * actual_mult
+                else:
+                    scores = {}
+                    for j, weight, s_docs, s_counts, s_len, nc, ratio in matched_terms:
+                        sp = s_cur[j]
+                        if sp < s_len and s_docs[sp] <= s_start:
+                            if s_docs[sp] == s_start:
+                                low = sp
+                            else:
+                                step = 1
+                                hi = sp + 1
+                                while hi < s_len and s_docs[hi] < s_start:
+                                    sp = hi
+                                    step <<= 1
+                                    hi = sp + step
+                                low = bisect_left(s_docs, s_start, sp, hi if hi < s_len else s_len)
+                        else:
+                            low = bisect_left(s_docs, s_start)
+                        s_cur[j] = low
+                        p = low
+                        while p < s_len:
+                            doc = s_docs[p]
+                            if doc >= s_stop:
+                                break
+                            if not (0 <= doc < n_docs):
+                                raise IndexInvalid(f"corrupt posting doc_id: {doc}")
+                            c = s_counts[p]
+                            scores[doc] = scores.get(doc, 0.0) + weight * c * 2.2 / (c + norm_mv[doc])
+                            p += 1
+                        if NOTE_BLEND > 0 and nc:
+                            bonus += NOTE_BLEND * weight * ratio * nc * 2.2 / (nc + nn)
+                    if not scores:
+                        return
+                    best_sc = -1.0
+                    doc = 0
+                    for d, sc in scores.items():
+                        if sc > best_sc or (sc == best_sc and d < doc):
+                            best_sc = sc
+                            doc = d
+                    score = (best_sc + bonus) * actual_mult
             else:
                 key = idx_obj.get_key(nid)
                 best = self._best(key, present, weights)
@@ -1004,7 +1133,7 @@ class Engine:
                 threshold = top[0][0]
                 worst_nid = top[0][3]
 
-        while True:
+        while active_terms:
             # Check exact TA termination before popping next candidate
             if len(top) == k_limit:
                 ub_all = u_unseen * mult_cap
@@ -1012,10 +1141,31 @@ class Engine:
                     break
                 if ub_all <= threshold * (1.0 + 1e-13):
                     done_plateau = True
-                    for i in range(n_terms):
-                        if pos_arr[i] < cnt_arr[i] and nid_arrs[i][pos_arr[i]] <= worst_nid:
+                    for i in active_terms:
+                        if nid_arrs[i][pos_arr[i]] <= worst_nid:
                             done_plateau = False
                             break
+                    if not done_plateau:
+                        for i in active_terms:
+                            p_i = pos_arr[i]
+                            if nid_arrs[i][p_i] > worst_nid:
+                                c_i = cnt_arr[i]
+                                sh_i = share_arrs[i]
+                                cur_sh = sh_i[p_i]
+                                if sh_i[c_i - 1] == cur_sh:
+                                    next_lower_val = 0.0
+                                else:
+                                    lo, hi = p_i + 1, c_i - 1
+                                    while lo < hi:
+                                        mid = (lo + hi) >> 1
+                                        if sh_i[mid] < cur_sh:
+                                            hi = mid
+                                        else:
+                                            lo = mid + 1
+                                    next_lower_val = w_arr[i] * sh_i[lo]
+                                if (u_unseen - cur_val[i] + next_lower_val) * mult_cap * eps < threshold:
+                                    done_plateau = True
+                                    break
                     if done_plateau:
                         break
 
@@ -1023,15 +1173,13 @@ class Engine:
             best_i = -1
             best_v = -1.0
             best_nid = 0xFFFFFFFF
-            for i in range(n_terms):
-                p = pos_arr[i]
-                if p < cnt_arr[i]:
-                    v = cur_val[i]
-                    nid_i = nid_arrs[i][p]
-                    if v > best_v or (v == best_v and nid_i < best_nid):
-                        best_v = v
-                        best_nid = nid_i
-                        best_i = i
+            for i in active_terms:
+                v = cur_val[i]
+                nid_i = nid_arrs[i][pos_arr[i]]
+                if v > best_v or (v == best_v and nid_i < best_nid):
+                    best_v = v
+                    best_nid = nid_i
+                    best_i = i
             if best_i < 0:
                 break
 
@@ -1041,13 +1189,16 @@ class Engine:
             max_all_ub = u_unseen
             nxt = p + 1
             pos_arr[best_i] = nxt
-            new_v = w_arr[best_i] * share_arrs[best_i][nxt] if nxt < cnt_arr[best_i] else 0.0
+            exhausted = nxt >= cnt_arr[best_i]
+            new_v = 0.0 if exhausted else w_arr[best_i] * share_arrs[best_i][nxt]
             u_unseen += new_v - val
             cur_val[best_i] = new_v
             if u_unseen < 0.0:
                 u_unseen = 0.0
 
             evaluate(nid, best_i, val, max_all_ub)
+            if exhausted:
+                active_terms.remove(best_i)
 
         ranked_top = sorted(top, key=lambda item: (-item[0], item[2]))
         yielded = set()

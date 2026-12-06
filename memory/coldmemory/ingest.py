@@ -9,10 +9,8 @@ import re
 import stat
 import time
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from urllib.parse import unquote
 
 from . import redact
 from .redact import scrub
@@ -56,35 +54,90 @@ class StaleNoteRead(RuntimeError):
         self.key = key
 
 
-@dataclass(frozen=True)
 class Source:
-    kind: str
-    label: str
-    root: str
+    __slots__ = ("kind", "label", "root")
+
+    def __init__(self, kind, label, root):
+        object.__setattr__(self, "kind", kind)
+        object.__setattr__(self, "label", label)
+        object.__setattr__(self, "root", root)
+
+    def __setattr__(self, name, value):
+        raise AttributeError(f"cannot assign to field {name!r}")
+
+    def __delattr__(self, name):
+        raise AttributeError(f"cannot delete field {name!r}")
+
+    def __eq__(self, other):
+        if type(self) is not type(other):
+            return NotImplemented
+        return (self.kind, self.label, self.root) == (other.kind, other.label, other.root)
+
+    def __hash__(self):
+        return hash((self.kind, self.label, self.root))
+
+    def __repr__(self):
+        return f"Source(kind={self.kind!r}, label={self.label!r}, root={self.root!r})"
+
+    def __copy__(self):
+        return Source(self.kind, self.label, self.root)
+
+    def __reduce__(self):
+        return (Source, (self.kind, self.label, self.root))
 
 
-@dataclass
 class Note:
-    key: str
-    source: Source
-    rel: str
-    sha256: str
-    signature: tuple
-    lines: list
-    title: str
-    body_start: int
-    sections: list
-    tags: list
-    aliases: list
-    status: str
-    raw_links: list
-    raw_newer: list
-    raw_older: list
-    links: list = field(default_factory=list)
-    backlinks: list = field(default_factory=list)
-    superseded_by: list = field(default_factory=list)
-    dangling: int = 0
-    date: str = ""
+    def __init__(
+        self,
+        key,
+        source,
+        rel,
+        sha256,
+        signature,
+        lines,
+        title,
+        body_start,
+        sections,
+        tags,
+        aliases,
+        status,
+        raw_links,
+        raw_newer,
+        raw_older,
+        links=None,
+        backlinks=None,
+        superseded_by=None,
+        dangling=0,
+        date="",
+    ):
+        self.key = key
+        self.source = source
+        self.rel = rel
+        self.sha256 = sha256
+        self.signature = signature
+        self.lines = lines
+        self.title = title
+        self.body_start = body_start
+        self.sections = sections
+        self.tags = tags
+        self.aliases = aliases
+        self.status = status
+        self.raw_links = raw_links
+        self.raw_newer = raw_newer
+        self.raw_older = raw_older
+        self.links = [] if links is None else links
+        self.backlinks = [] if backlinks is None else backlinks
+        self.superseded_by = [] if superseded_by is None else superseded_by
+        self.dangling = dangling
+        self.date = date
+
+    def __eq__(self, other):
+        if type(self) is not type(other):
+            return NotImplemented
+        return self.__dict__ == other.__dict__
+
+    def __repr__(self):
+        return f"Note(key={self.key!r}, title={self.title!r}, sha256={self.sha256[:12]!r})"
 
     @property
     def path(self):
@@ -183,6 +236,45 @@ def _candidates(source):
             yield prefix + name
 
 
+def _candidates_with_entry(source):
+    """Yield (rel, DirEntry_or_none) in sorted order, using single-pass os.scandir for directory sources.
+
+    Rechecks non-root queued directories with os.path.islink() before descending (matching os.walk),
+    and defers stat() so callers apply pinned and check_rel filters before reading file metadata.
+    """
+    if source.kind == "repo":
+        for rel in _candidates(source):
+            if not rel.lower().endswith(SUFFIXES):
+                continue
+            yield rel, None
+        return
+
+    stack = [(source.root, "")]
+    while stack:
+        folder, prefix = stack.pop()
+        if prefix and os.path.islink(folder):
+            continue
+        dirs = []
+        files = []
+        with os.scandir(folder) as it:
+            for entry in it:
+                name = entry.name
+                try:
+                    is_dir = entry.is_dir(follow_symlinks=True)
+                except OSError:
+                    is_dir = False
+                if is_dir:
+                    if not entry.is_symlink() and not name.startswith(".") and name not in SKIP_DIRS:
+                        dirs.append((name, entry.path))
+                elif name.lower().endswith(SUFFIXES):
+                    files.append((prefix + name, entry))
+        files.sort(key=lambda item: item[0])
+        yield from files
+        dirs.sort(key=lambda item: item[0], reverse=True)
+        for name, path in dirs:
+            stack.append((path, f"{prefix}{name}/"))
+
+
 def _raise(error):
     raise error
 
@@ -227,8 +319,14 @@ def note_date(text):
 
 def _targets(text):
     wiki = [("wiki", t.strip()) for t in _WIKI.findall(text) if t.strip()]
-    return wiki + [("path", unquote(t)) for t in _MDLINK.findall(text)
-                   if "://" not in t and not t.startswith(("#", "mailto:", "/"))]
+    md = [t for t in _MDLINK.findall(text) if "://" not in t and not t.startswith(("#", "mailto:", "/"))]
+    if not md:
+        return wiki
+    if any("%" in t for t in md):
+        from urllib.parse import unquote
+
+        return wiki + [("path", unquote(t)) for t in md]
+    return wiki + [("path", t) for t in md]
 
 
 def _named(values):
@@ -481,54 +579,80 @@ class Corpus:
         """Low-memory refresh against an attached DiskIndex: reads only changed/new/forgotten files."""
         from .disk_index import DiskNotesView
 
-        candidates, skipped, seen = [], Counter(), set()
-        for source in self.sources:
-            for rel in _candidates(source):
-                key = f"{source.label}/{rel}"
-                if self.pinned is not None and key not in self.pinned:
-                    continue
-                if not rel.lower().endswith(SUFFIXES):
-                    continue
-                seen.add(key)
-                try:
-                    check_rel(rel)
-                    info = os.lstat(os.path.join(source.root, rel))
-                except Refused as reason:
-                    skipped[str(reason)] += 1
-                    continue
-                except FileNotFoundError:
-                    seen.discard(key)
-                    continue
-                candidates.append((key, source, rel, info))
-
-        disk_sigs = self._disk_index.batch_signatures([c[0] for c in candidates])
+        skipped, seen = Counter(), set()
+        allowed = self.allowed
+        if len(allowed) > 25_000:
+            allowed.clear()
+        pinned = self.pinned
+        cached_sigs = self._disk_index.cached_signatures()
         live_from_disk = set()
         new_overrides = {}
         todo = []
-        for key, source, rel, info in candidates:
-            cur_sig = _signature(info)
-            is_reg = stat.S_ISREG(info.st_mode)
-            if key in self._forgotten:
+        forgotten = self._forgotten
+        overrides = self._overrides
+        verified_sigs = self._verified_sigs
+        is_reg_fn = stat.S_ISREG
+
+        def _classify(key, source, rel, info, sigs):
+            cur_sig = (info.st_mtime_ns, info.st_ctime_ns, info.st_size, info.st_ino)
+            is_reg = is_reg_fn(info.st_mode)
+            if is_reg and info.st_size <= MAX_BYTES and len(allowed) < 25_000:
+                allowed.add(rel)
+            if key in forgotten:
                 todo.append((source, rel))
-            elif key in self._overrides:
-                old = self._overrides[key]
+            elif key in overrides:
+                old = overrides[key]
                 if old.signature == cur_sig and is_reg:
-                    if self.pinned is None or old.sha256 == self.pinned[key]["sha256"]:
+                    if pinned is None or old.sha256 == pinned[key]["sha256"]:
                         new_overrides[key] = old
                 else:
                     todo.append((source, rel))
-            elif key in disk_sigs:
-                disk_sig, disk_sha = disk_sigs[key]
-                if is_reg and (
-                    disk_sig == cur_sig
-                    or self._verified_sigs.get(key) == (cur_sig, disk_sha)
-                ):
-                    if self.pinned is None or disk_sha == self.pinned[key]["sha256"]:
-                        live_from_disk.add(key)
+            else:
+                disk_entry = sigs.get(key)
+                if disk_entry is not None:
+                    disk_sig, disk_sha = disk_entry
+                    if is_reg and (
+                        disk_sig == cur_sig
+                        or verified_sigs.get(key) == (cur_sig, disk_sha)
+                    ):
+                        if pinned is None or disk_sha == pinned[key]["sha256"]:
+                            live_from_disk.add(key)
+                    else:
+                        todo.append((source, rel))
                 else:
                     todo.append((source, rel))
-            else:
-                todo.append((source, rel))
+
+        candidates = None if cached_sigs is not None else []
+        for source in self.sources:
+            label_prefix = f"{source.label}/"
+            root = source.root
+            for rel, entry in _candidates_with_entry(source):
+                key = label_prefix + rel
+                if pinned is not None and key not in pinned:
+                    continue
+                seen.add(key)
+                if rel not in allowed:
+                    try:
+                        check_rel(rel)
+                    except Refused as reason:
+                        skipped[str(reason)] += 1
+                        continue
+                try:
+                    info = entry.stat(follow_symlinks=False) if entry is not None else os.lstat(os.path.join(root, rel))
+                except FileNotFoundError:
+                    seen.discard(key)
+                    continue
+                if cached_sigs is not None:
+                    _classify(key, source, rel, info, cached_sigs)
+                else:
+                    candidates.append((key, source, rel, info))
+
+        if cached_sigs is not None:
+            disk_sigs = cached_sigs
+        else:
+            disk_sigs = self._disk_index.batch_signatures([c[0] for c in candidates])
+            for key, source, rel, info in candidates:
+                _classify(key, source, rel, info, disk_sigs)
 
         for (source, rel), note in zip(todo, self._read_all(todo)):
             if isinstance(note, Refused):

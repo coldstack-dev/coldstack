@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from array import array
 from bisect import bisect_left
 from pathlib import Path
-from urllib.parse import quote as _uri_quote
+from types import MappingProxyType
 import copy
 import datetime
 import errno
@@ -109,6 +109,18 @@ INDEX_CODE_HASH = hashlib.sha256(
 _CODE_TAG = INDEX_CODE_HASH[:8]
 
 _WORDS = re.compile(r"\w+")
+
+
+_URI_SAFE = frozenset((*range(0x30, 0x3A), *range(0x41, 0x5B), *range(0x61, 0x7B), *b"_.-~/"))
+
+
+def _uri_quote(text, safe="/"):
+    """RFC 3986 percent-encoder for SQLite file: URIs without importing urllib.parse/ipaddress."""
+    allowed = _URI_SAFE if safe == "/" else (_URI_SAFE - {ord("/")}) | frozenset(safe.encode("ascii"))
+    raw = text.encode("utf-8")
+    if all(b in allowed for b in raw):
+        return text
+    return "".join(chr(b) if b in allowed else f"%{b:02X}" for b in raw)
 
 
 class IndexInvalid(ValueError):
@@ -852,6 +864,8 @@ class DiskIndex:
         self._lock = threading.RLock()
         self._closed = False
         self._temp_dir = Path(temp_dir) if temp_dir else None
+        self._sig_cache = None
+        self._key_paths_cache = None
 
         (
             _magic,
@@ -1061,6 +1075,8 @@ class DiskIndex:
                 first = True
                 bg_count = 0
                 matched_notes = 0
+                encode_str = json.encoder.encode_basestring
+                encode_fallback = json.JSONEncoder(ensure_ascii=False, allow_nan=False).encode
                 cur = con.execute(
                     "SELECT g.key, g.entry_blob, n.sha256 "
                     "FROM bundle_graph g LEFT JOIN notes n ON n.key = g.key "
@@ -1070,16 +1086,19 @@ class DiskIndex:
                     batch = cur.fetchmany(4096)
                     if not batch:
                         break
+                    chunks = []
+                    append = chunks.append
                     for k, blob, n_sha in batch:
                         if not isinstance(blob, bytes):
                             raise IndexInvalid("corrupt bundle_graph blob storage type")
                         if first:
                             first = False
                         else:
-                            h.update(b",")
-                        h.update(json.dumps(k, ensure_ascii=False, allow_nan=False).encode("utf-8"))
-                        h.update(b":")
-                        h.update(blob)
+                            append(b",")
+                        enc_k = encode_str(k) if type(k) is str else encode_fallback(k)
+                        append(enc_k.encode("utf-8"))
+                        append(b":")
+                        append(blob)
                         bg_count += 1
                         if is_signed_v2 and n_sha is not None:
                             matched_notes += 1
@@ -1091,6 +1110,7 @@ class DiskIndex:
                                 entry_obj = _decode_json_blob(blob, compressed=False)
                                 if not isinstance(entry_obj, dict) or entry_obj.get("sha256") != n_sha:
                                     raise IndexInvalid("cached note sha256 disagrees with signed graph")
+                    h.update(b"".join(chunks))
                 h.update(b"}")
                 if h.hexdigest() != expected_graph_sha:
                     raise IndexInvalid("cached bundle_graph digest does not match manifest graph.json")
@@ -1149,6 +1169,8 @@ class DiskIndex:
             self._term_lru.clear()
             self._key_id_lru.clear()
             self._id_key_lru.clear()
+            self._sig_cache = None
+            self._key_paths_cache = None
             for mv in (
                 self.norm,
                 self.note_norm,
@@ -2103,10 +2125,45 @@ class DiskIndex:
                 for (k,) in batch:
                     yield k
 
+    _CACHE_NOTE_LIMIT = 25_000
+
+    def _ensure_note_caches(self):
+        if self._sig_cache is not None and self._key_paths_cache is not None:
+            return True
+        if self.n_notes > self._CACHE_NOTE_LIMIT:
+            return False
+        sigs = {}
+        paths = {}
+        with self._lock:
+            if self._sig_cache is not None and self._key_paths_cache is not None:
+                return True
+            roots = [s.root for s in self.sources]
+            n_sources = len(roots)
+            cur = self._con.execute("SELECT key, source_idx, rel, mtime_ns, ctime_ns, size, ino, sha256 FROM notes")
+            while True:
+                batch = cur.fetchmany(2048)
+                if not batch:
+                    break
+                for key, s_idx, rel, mt, ct, sz, ino, sha in batch:
+                    if type(s_idx) is not int or not (0 <= s_idx < n_sources):
+                        raise IndexInvalid(f"corrupt source_idx in notes table: {s_idx!r}")
+                    sigs[key] = ((mt, ct, sz, ino), sha)
+                    paths[key] = os.path.join(roots[s_idx], rel)
+            self._sig_cache = MappingProxyType(sigs)
+            self._key_paths_cache = paths
+        return True
+
+    def cached_signatures(self):
+        """Return the full read-only {key: (signature_tuple, sha256)} cache when small enough, else None."""
+        return self._sig_cache if self._ensure_note_caches() else None
+
     def batch_signatures(self, keys):
         """Return {key: (signature_tuple, sha256)} for a batch of keys."""
         if not keys:
             return {}
+        if self._ensure_note_caches():
+            cache = self._sig_cache
+            return {k: cache[k] for k in keys if k in cache}
         out = {}
         with self._lock:
             for start in range(0, len(keys), 900):
@@ -2122,6 +2179,11 @@ class DiskIndex:
 
     def missing_keys(self, seen_keys):
         """Return {key: full_path} for notes in DiskIndex absent from seen_keys."""
+        if self._ensure_note_caches():
+            paths = self._key_paths_cache
+            if len(seen_keys) >= len(paths) and paths.keys() <= seen_keys:
+                return {}
+            return {k: p for k, p in paths.items() if k not in seen_keys}
         missing = {}
         with self._lock:
             cur = self._con.execute("SELECT key, source_idx, rel FROM notes")
