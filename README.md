@@ -32,8 +32,9 @@ Install ColdMemory on **macOS** or **Linux** (Apache-2.0, Python 3.11+, `depende
 ```bash
 brew install coldstack-dev/tap/coldmemory # macOS (Homebrew)
 pip install coldmemory                   # or: uv tool install coldmemory
-coldmemory init /path/to/notes           # creates 0700 store, verifies live file:line cite, previews client wiring
-coldmemory init /path/to/notes --apply   # backs up & wires Claude Code / Claude Desktop / Cursor / Codex / Grok + Hermes
+coldmemory init --sessions --apply       # no vault needed: indexes local Claude Code & Codex history, wires MCP + hooks
+coldmemory init /path/to/notes --apply   # or index a Markdown folder/repo (combine with --sessions for both)
+coldmemory sync                          # incrementally refreshes sessions + local bundles in one command
 ```
 
 **Claude Code Native Plugin Marketplace:**
