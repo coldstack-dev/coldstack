@@ -129,6 +129,7 @@ Delete a note with `rm` and the next `memory_ask` call drops it immediately (`7/
 | [`memory/`](memory/) | **ColdMemory:** pure-stdlib SQLite + mmap search over notes & repos, exact `file:line` quotes, Keyed Decision Ledger, scope enforcement, `coldmemory init`, and MCP server |
 | [`loader/`](loader/) | **`cold-verify`, `cold-try`, `cold-serve`:** verify signed `.cold` v2 cartridges against a pinned base model (Ed25519 + strict GGUF EOF check), compare with stock, and serve via `llama.cpp` ([Spec](loader/SPEC.md)) |
 | [`connectors/`](connectors/) | Read-only converters from local exports (Markdown, Obsidian, JSONL, Claude Code, Codex) to quarantined JSONL |
+| [`examples/context-dev-to-coldmemory/`](examples/context-dev-to-coldmemory/) | Zero-dependency showcase: scrape web docs with [Context.dev](https://context.dev) (keyless or API key) into a ColdMemory `llm-wiki` vault with live `file:line` citations and instant `rm` forget |
 | [`integrations/executor/`](integrations/executor/) | One-command MCP setup for Claude Code, Cursor, OpenCode, and Hermes, plus a local-only Executor preset |
 
 ColdMemory and the connectors use only the Python 3.11+ standard library (`dependencies = []`). The loader needs `cryptography`.
