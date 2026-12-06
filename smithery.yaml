@@ -1,0 +1,42 @@
+# Smithery configuration file: https://smithery.ai/docs/config#smitheryyaml
+runtime: "container"
+build:
+  dockerfile: "Dockerfile"
+  dockerBuildPath: "."
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    required: []
+    properties:
+      store:
+        type: string
+        default: "/data/store"
+        description: "Path to the ColdMemory store directory (pre-initialized at /data/store in the container image)."
+      tools:
+        type: string
+        default: "memory_ask"
+        description: "Comma-separated ColdMemory MCP tools to expose (default: memory_ask)."
+      scope:
+        type: string
+        default: "private"
+        description: "Scope specification to serve (default: private)."
+  commandFunction: |-
+    (config) => ({
+      command: 'coldmemory',
+      args: [
+        'mcp',
+        '--local-unsigned',
+        '--store',
+        (config && config.store) || '/data/store',
+        '--tools',
+        (config && config.tools) || 'memory_ask',
+        '--scope',
+        (config && config.scope) || 'private'
+      ],
+      env: {}
+    })
+  exampleConfig:
+    store: "/data/store"
+    tools: "memory_ask"
+    scope: "private"

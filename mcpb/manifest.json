@@ -1,0 +1,80 @@
+{
+  "$schema": "https://raw.githubusercontent.com/modelcontextprotocol/mcpb/main/schemas/mcpb-manifest-v0.3.schema.json",
+  "manifest_version": "0.3",
+  "name": "coldmemory",
+  "display_name": "ColdMemory",
+  "version": "0.3.6",
+  "description": "Local-first Markdown and repo memory with live file:line citations and a Keyed Decision Ledger.",
+  "long_description": "ColdMemory indexes plain Markdown folders, Notion exports, and git repositories locally on CPU using only the Python 3.11+ standard library. Every query verifies quotes against live disk with file:line citations, drops deleted or edited notes on the next call, and redacts detected secrets before returning text.",
+  "author": {
+    "name": "ColdStack",
+    "url": "https://coldstack.dev"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/coldstack-dev/coldstack.git"
+  },
+  "homepage": "https://coldstack.dev",
+  "documentation": "https://coldstack.dev/proof",
+  "support": "https://github.com/coldstack-dev/coldstack/issues",
+  "server": {
+    "type": "python",
+    "entry_point": "coldmemory/mcp_server.py",
+    "mcp_config": {
+      "command": "uvx",
+      "args": [
+        "coldmemory==0.3.6",
+        "mcp",
+        "--local-unsigned",
+        "--tools",
+        "memory_ask",
+        "--store",
+        "${user_config.store_path}"
+      ]
+    }
+  },
+  "tools": [
+    {
+      "name": "memory_ask",
+      "description": "Search local ColdMemory notes and keyed decisions and return live file:line quotes verified against disk."
+    }
+  ],
+  "tools_generated": false,
+  "prompts": [
+    {
+      "name": "check_decisions",
+      "description": "Check local ColdMemory notes and decisions for a topic.",
+      "arguments": [
+        "topic"
+      ],
+      "text": "Call memory_ask for ${arguments.topic} and answer strictly from the live file:line quotes returned."
+    }
+  ],
+  "keywords": [
+    "mcp",
+    "memory",
+    "markdown",
+    "local-first",
+    "sqlite",
+    "citations"
+  ],
+  "license": "Apache-2.0",
+  "compatibility": {
+    "claude_desktop": ">=0.10.0",
+    "platforms": [
+      "linux"
+    ],
+    "runtimes": {
+      "python": ">=3.11"
+    }
+  },
+  "user_config": {
+    "store_path": {
+      "type": "directory",
+      "title": "ColdMemory Store Directory",
+      "description": "Path to your local ColdMemory store directory created by `coldmemory init` (default: ~/.local/share/coldmemory).",
+      "required": true,
+      "default": "${HOME}/.local/share/coldmemory"
+    }
+  }
+}
