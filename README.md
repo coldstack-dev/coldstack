@@ -15,7 +15,7 @@ Local-first AI memory and signed `.cold` cartridge tooling — **zero cloud lock
 | **MCP schema tax** (`--tools memory_ask`) | **`198`** wire tokens (`234` default JSON) vs **`2,307`** (`claude-mem`) / **`8,183`** (`MemPalace`) |
 | **Ingest cost & dependencies** | **`$0`** LLM calls at ingest · **`0`** runtime dependencies · **`3.18 s`** fresh venv to first live `file:line` cite |
 
-Raw benchmark JSON receipts & methodology: **[coldstack.dev/proof](https://coldstack.dev/proof)** · [LongMemEval-S JSON](https://coldstack.dev/receipts/coldmemory-longmemeval-e2e.json) · [LoCoMo JSON](https://coldstack.dev/receipts/coldmemory-locomo-e2e.json)
+Raw benchmark JSON receipts & methodology: **[coldstack.dev/proof](https://coldstack.dev/proof)** · **[Reproducible 30s MCP Server Comparison](benchmarks/mcp-comparison/README.md)** (ColdMemory vs Basic Memory vs `server-memory` vs MemPalace vs `mcp-memory-keeper`) · [LongMemEval-S JSON](https://coldstack.dev/receipts/coldmemory-longmemeval-e2e.json) · [LoCoMo JSON](https://coldstack.dev/receipts/coldmemory-locomo-e2e.json)
 
 ---
 
