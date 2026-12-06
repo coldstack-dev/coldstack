@@ -19,11 +19,18 @@ Raw benchmark JSON receipts & methodology: **[coldstack.dev/proof](https://colds
 
 ---
 
-## Quick Start (`<1 s` from PyPI, zero runtime dependencies)
+## Quick Start (macOS & Linux, zero runtime dependencies)
 
-Install ColdMemory from [PyPI](https://pypi.org/project/coldmemory/) (Apache-2.0, Python 3.11+, `dependencies = []`), point it at any Markdown folder or git repo, and wire Claude Code, Codex, OpenBot, Hermes, or Grok CLI:
+Try ColdMemory with zero setup and zero demo files left behind:
 
 ```bash
+uvx coldmemory demo                      # temporary demo: decision override, secret redaction, rm instant-forget
+```
+
+Install ColdMemory on **macOS** or **Linux** (Apache-2.0, Python 3.11+, `dependencies = []`), point it at any Markdown folder or git repo, and wire Claude Code, Codex, OpenBot, Hermes, or Grok CLI:
+
+```bash
+brew install coldstack-dev/tap/coldmemory # macOS (Homebrew)
 pip install coldmemory                   # or: uv tool install coldmemory
 coldmemory init /path/to/notes           # creates 0700 store, verifies live file:line cite, previews client wiring
 coldmemory init /path/to/notes --apply   # backs up & wires Claude Code / Codex / OpenBot / Grok + Hermes
@@ -33,6 +40,7 @@ coldmemory init /path/to/notes --apply   # backs up & wires Claude Code / Codex 
 
 ```text
 /plugin marketplace add coldstack-dev/coldstack
+/plugin install coldmemory@coldstack
 ```
 
 **Manual Claude Code MCP install** (single-tool `--tools memory_ask` mode: `198` wire schema tokens / `234` default JSON):
