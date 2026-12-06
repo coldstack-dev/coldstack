@@ -1,0 +1,22 @@
+{
+  "$schema": "https://www.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "coldmemory",
+  "version": "0.3.7",
+  "description": "Local-first AI agent memory with live file:line disk grounding, Keyed Decision Ledger, automatic secret redaction, and 234-token single-tool MCP (pure Python stdlib, zero API keys).",
+  "author": {
+    "name": "ColdStack",
+    "url": "https://coldstack.dev"
+  },
+  "homepage": "https://coldstack.dev",
+  "repository": "https://github.com/ColdStack-dev/coldstack",
+  "license": "Apache-2.0",
+  "keywords": [
+    "memory",
+    "mcp",
+    "markdown",
+    "local-first",
+    "sqlite",
+    "citations",
+    "decision-ledger"
+  ]
+}

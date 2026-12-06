@@ -1,0 +1,219 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 430" width="840" height="430" role="img" aria-labelledby="title desc">
+  <title id="title">ColdMemory Terminal Demo</title>
+  <desc id="desc">Animated terminal walkthrough of ColdMemory 0.3.7 showing fast local init, Keyed Decision Ledger defeating 10/10 stale logs, live file:line disk grounding with secret auto-redaction, and instant rm forget.</desc>
+  <defs>
+    <clipPath id="window-clip">
+      <rect x="1" y="1" width="838" height="428" rx="12" ry="12"/>
+    </clipPath>
+    <style>
+      .mono {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+        font-size: 12.5px;
+      }
+      .title-text {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+        font-size: 11.5px;
+        fill: #8b949e;
+      }
+      .pill-text {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+        font-size: 11px;
+      }
+      .prompt { fill: #7ee787; font-weight: 700; }
+      .cmd { fill: #e6edf3; font-weight: 600; }
+      .flag { fill: #79c0ff; }
+      .ok { fill: #7ee787; }
+      .muted { fill: #8b949e; }
+      .dim { fill: #6e7681; }
+      .purple { fill: #d2a8ff; font-weight: 600; }
+      .blue { fill: #58a6ff; font-weight: 600; }
+      .amber { fill: #d29922; }
+      .red { fill: #ff7b72; font-weight: 700; }
+      .cite { fill: #79c0ff; }
+      .quote { fill: #e6edf3; }
+
+      .b1 { opacity: 0; animation: show-b1 16s ease-out infinite; }
+      .b2 { opacity: 0; animation: show-b2 16s ease-out infinite; }
+      .b3 { opacity: 0; animation: show-b3 16s ease-out infinite; }
+      .b4 { opacity: 0; animation: show-b4 16s ease-out infinite; }
+
+      .p1 { opacity: 0.4; animation: pill-1 16s linear infinite; }
+      .p2 { opacity: 0.4; animation: pill-2 16s linear infinite; }
+      .p3 { opacity: 0.4; animation: pill-3 16s linear infinite; }
+      .p4 { opacity: 0.4; animation: pill-4 16s linear infinite; }
+
+      .prog {
+        transform-origin: 1px 389px;
+        animation: progress-bar 16s linear infinite;
+      }
+
+      .cursor {
+        animation: blink 1s step-end infinite;
+      }
+
+      @keyframes show-b1 {
+        0%, 2% { opacity: 0; }
+        4%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes show-b2 {
+        0%, 20% { opacity: 0; }
+        23%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes show-b3 {
+        0%, 47% { opacity: 0; }
+        50%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+      @keyframes show-b4 {
+        0%, 69% { opacity: 0; }
+        72%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+
+      @keyframes pill-1 {
+        0%, 2% { opacity: 0.4; }
+        4%, 20% { opacity: 1; }
+        23%, 100% { opacity: 0.55; }
+      }
+      @keyframes pill-2 {
+        0%, 20% { opacity: 0.4; }
+        23%, 47% { opacity: 1; }
+        50%, 100% { opacity: 0.55; }
+      }
+      @keyframes pill-3 {
+        0%, 47% { opacity: 0.4; }
+        50%, 69% { opacity: 1; }
+        72%, 100% { opacity: 0.55; }
+      }
+      @keyframes pill-4 {
+        0%, 69% { opacity: 0.4; }
+        72%, 93% { opacity: 1; }
+        97%, 100% { opacity: 0.4; }
+      }
+
+      @keyframes progress-bar {
+        0% { transform: scaleX(0); opacity: 0.9; }
+        93% { transform: scaleX(1); opacity: 0.9; }
+        97%, 100% { transform: scaleX(1); opacity: 0; }
+      }
+      @keyframes blink {
+        0%, 50% { opacity: 1; }
+        51%, 100% { opacity: 0; }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .b1, .b2, .b3, .b4, .p1, .p2, .p3, .p4 {
+          opacity: 1 !important;
+          animation: none !important;
+        }
+        .prog {
+          transform: scaleX(1);
+          animation: none !important;
+        }
+        .cursor {
+          animation: none !important;
+          opacity: 1 !important;
+        }
+      }
+    </style>
+  </defs>
+
+  <!-- Terminal frame (crisp on GitHub light and dark themes) -->
+  <rect x="1" y="1" width="838" height="428" rx="12" ry="12" fill="#0d1117" stroke="#30363d" stroke-width="1.5"/>
+
+  <g clip-path="url(#window-clip)">
+    <!-- Title bar -->
+    <rect x="1" y="1" width="838" height="36" fill="#161b22"/>
+    <line x1="1" y1="37" x2="839" y2="37" stroke="#30363d" stroke-width="1"/>
+    <circle cx="22" cy="19" r="5.5" fill="#ff5f56"/>
+    <circle cx="40" cy="19" r="5.5" fill="#ffbd2e"/>
+    <circle cx="58" cy="19" r="5.5" fill="#27c93f"/>
+    <text x="420" y="23" text-anchor="middle" class="title-text">coldmemory 0.3.7  |  local-first agent memory  |  pure python stdlib</text>
+
+    <!-- Beat 1: Install + Init -->
+    <g class="b1">
+      <text x="22" y="62" class="mono">
+        <tspan class="prompt">$</tspan><tspan class="cmd"> pip install coldmemory &amp;&amp; coldmemory init ~/notes --apply</tspan>
+      </text>
+      <text x="22" y="81" class="mono">
+        <tspan class="ok">ColdMemory ready in 0.05s</tspan><tspan class="muted">  (0 runtime deps | 0 LLM calls | 1-tool MCP 234 tok)</tspan>
+      </text>
+    </g>
+
+    <!-- Beat 2: Keyed Decision Ledger defeats 10/10 stale logs -->
+    <g class="b2">
+      <text x="22" y="111" class="mono">
+        <tspan class="prompt">$</tspan><tspan class="cmd"> coldmemory decide deploy-window "Deploys run Friday 15:00 UTC" \</tspan>
+      </text>
+      <text x="22" y="129" class="mono">
+        <tspan class="flag">    --why-not "Tuesdays broke sprint reviews"</tspan>
+      </text>
+      <text x="22" y="150" class="mono">
+        <tspan class="purple">Decisions in force</tspan><tspan class="muted"> (defeats 10/10 older logs saying "Tuesday 10:00 UTC"):</tspan>
+      </text>
+      <text x="22" y="168" class="mono">
+        <tspan class="ok">+ </tspan><tspan class="cite">_ledger/private/deploy-window.md:7</tspan><tspan class="ok"> [in force]</tspan>
+      </text>
+      <text x="22" y="186" class="mono">
+        <tspan class="quote">  "Deploys run Friday 15:00 UTC"</tspan><tspan class="muted">  (why-not: Tuesdays broke sprint reviews)</tspan>
+      </text>
+      <text x="22" y="204" class="mono">
+        <tspan class="amber">~ vault/log-2026-11-01.md:3-4 [archive; ledger decision above is in force]</tspan>
+      </text>
+      <text x="22" y="222" class="mono">
+        <tspan class="dim">  "Deploys run Tuesday 10:00 UTC"</tspan>
+      </text>
+    </g>
+
+    <!-- Beat 3: Live file:line disk grounding + auto-redaction -->
+    <g class="b3">
+      <text x="22" y="253" class="mono">
+        <tspan class="prompt">$</tspan><tspan class="cmd"> coldmemory ask "deploy schedule and release token"</tspan>
+      </text>
+      <text x="22" y="272" class="mono">
+        <tspan class="blue">Verified Sources</tspan><tspan class="muted"> (live disk read | 0 LLM calls | 0 runtime deps | 234-tok MCP):</tspan>
+      </text>
+      <text x="22" y="291" class="mono">
+        <tspan class="muted">- </tspan><tspan class="cite">deploy-policy.md:3-4</tspan><tspan class="ok"> [current]</tspan><tspan class="quote">  "Deploys Friday 15:00 UTC; key=</tspan><tspan class="red">[REDACTED]</tspan><tspan class="quote">"</tspan>
+      </text>
+    </g>
+
+    <!-- Beat 4: Instant rm forget -->
+    <g class="b4">
+      <text x="22" y="322" class="mono">
+        <tspan class="prompt">$</tspan><tspan class="cmd"> rm old-staging.md &amp;&amp; coldmemory ask "old staging endpoints"</tspan>
+      </text>
+      <text x="22" y="341" class="mono">
+        <tspan class="ok">Verified Sources: 0 ghost quotes</tspan><tspan class="muted">  (next memory_ask drops deleted note immediately)</tspan>
+      </text>
+      <text x="22" y="361" class="mono">
+        <tspan class="ok">[OK]</tspan><tspan class="muted"> 7/7 rm forgotten | 0/50 leaks | 100% live file:line grounding </tspan><tspan class="prompt cursor">_</tspan>
+      </text>
+    </g>
+
+    <!-- Progress bar and beat footer -->
+    <rect x="1" y="389" width="838" height="40" fill="#161b22"/>
+    <line x1="1" y1="389" x2="839" y2="389" stroke="#30363d" stroke-width="1"/>
+    <rect x="1" y="389" width="838" height="2" fill="#58a6ff" class="prog"/>
+
+    <g class="p1">
+      <rect x="18" y="399" width="110" height="21" rx="5" fill="#21262d" stroke="#30363d" stroke-width="1"/>
+      <text x="73" y="413" text-anchor="middle" class="pill-text" fill="#7ee787">1. 0.05s init</text>
+    </g>
+    <g class="p2">
+      <rect x="136" y="399" width="184" height="21" rx="5" fill="#21262d" stroke="#30363d" stroke-width="1"/>
+      <text x="228" y="413" text-anchor="middle" class="pill-text" fill="#d2a8ff">2. 10/10 stale logs beat</text>
+    </g>
+    <g class="p3">
+      <rect x="328" y="399" width="194" height="21" rx="5" fill="#21262d" stroke="#30363d" stroke-width="1"/>
+      <text x="425" y="413" text-anchor="middle" class="pill-text" fill="#79c0ff">3. live file:line + redact</text>
+    </g>
+    <g class="p4">
+      <rect x="530" y="399" width="142" height="21" rx="5" fill="#21262d" stroke="#30363d" stroke-width="1"/>
+      <text x="601" y="413" text-anchor="middle" class="pill-text" fill="#7ee787">4. instant rm forget</text>
+    </g>
+    <text x="820" y="413" text-anchor="end" class="pill-text" fill="#8b949e">Apache-2.0 | coldstack.dev</text>
+  </g>
+</svg>

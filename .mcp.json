@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "coldmemory": {
+      "command": "uvx",
+      "args": [
+        "coldmemory",
+        "mcp",
+        "--local-unsigned",
+        "--tools",
+        "memory_ask",
+        "--store",
+        "~/.local/share/coldmemory"
+      ]
+    }
+  }
+}

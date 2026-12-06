@@ -2,6 +2,10 @@
 
 Local-first AI memory and signed `.cold` cartridge tooling — **zero cloud lock-in, zero LLM calls at ingest, pure Python stdlib (`dependencies = []`)**.
 
+<p align="center">
+  <img src="docs/assets/coldmemory-demo.svg" alt="ColdMemory live terminal demo: defeats 10/10 stale logs, redacts secrets, and forgets deleted files on the next query" width="840" />
+</p>
+
 **ColdMemory** turns plain Markdown notes and git repos into a verified, sub-100ms MCP memory layer for Claude Code, Codex, OpenBot, Hermes, and Grok CLI. Every answer quotes live files on disk (`file:line`), forgets deleted notes on the very next call, and defeats stale-log repetition with a Keyed Decision Ledger.
 
 | Proof (Measured on Real Workloads) | Result |
@@ -23,6 +27,12 @@ Install ColdMemory from [PyPI](https://pypi.org/project/coldmemory/) (Apache-2.0
 pip install coldmemory                   # or: uv tool install coldmemory
 coldmemory init /path/to/notes           # creates 0700 store, verifies live file:line cite, previews client wiring
 coldmemory init /path/to/notes --apply   # backs up & wires Claude Code / Codex / OpenBot / Grok + Hermes
+```
+
+**Claude Code Native Plugin Marketplace:**
+
+```text
+/plugin marketplace add coldstack-dev/coldstack
 ```
 
 **Manual Claude Code MCP install** (single-tool `--tools memory_ask` mode: `198` wire schema tokens / `234` default JSON):
