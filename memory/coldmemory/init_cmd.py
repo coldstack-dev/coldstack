@@ -20,7 +20,7 @@ import time
 import tomllib
 
 from . import cartridge_spec as spec
-from . import hooks_snippet, ingest, verifier
+from . import hooks_snippet, ingest, verifier, wiki_preset
 from . import sessions as sessions_mod
 from .multihop_retriever import DiskEngine
 from .verifier import NO_MATCH, make_backend
@@ -2132,6 +2132,7 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
                   if args.store else default_store(home=home_dir, env=env))
     use_sessions = bool(getattr(args, "sessions", False))
     sessions_out_arg = getattr(args, "sessions_out", None)
+    preset = getattr(args, "preset", None)
     if sessions_out_arg and not use_sessions:
         raise ValueError("--sessions-out requires --sessions")
     raw_vaults = list(getattr(args, "vault", None) or [])
@@ -2139,6 +2140,20 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
         raise ValueError("pass at least one notes folder, or pass --sessions to index Claude Code and Codex history")
 
     vault_sources = _resolve_sources(raw_vaults) if raw_vaults else []
+    wiki_audits = []
+    if preset == "llm-wiki":
+        if not vault_sources:
+            raise ValueError("--preset llm-wiki requires at least one vault folder containing raw/ and wiki/")
+        for src in vault_sources:
+            if not wiki_preset.is_llm_wiki_layout(src.root):
+                raise ValueError(
+                    f"{src.root} does not match --preset llm-wiki (expected raw/ and wiki/ subdirectories)"
+                )
+            wiki_audits.append(wiki_preset.audit_llm_wiki(src.root))
+    else:
+        for src in vault_sources:
+            if wiki_preset.is_llm_wiki_layout(src.root):
+                wiki_audits.append(wiki_preset.audit_llm_wiki(src.root))
     sessions_out = None
     session_roots = None
     sessions_label = "sessions"
@@ -2208,6 +2223,9 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
             print(f"  Sessions: {session_file_count} transcript file(s) ready to ingest -> {sessions_out}", file=out)
         for src in dry_sources:
             print(f"  Source:  {src.kind}:{src.root}", file=out)
+        for wa in wiki_audits:
+            for line in wiki_preset.format_wiki_audit_lines(wa):
+                print(f"  {line}", file=out)
         _print_client_reports(preview_reports, apply_changes=False, dry_run=True, sources=vault_sources,
                               store_path=store_path, bundle_id=bundle_id, clients_arg=args.clients, force=args.force,
                               query=args.query, use_sessions=use_sessions, sessions_out_arg=sessions_out_arg,
@@ -2353,6 +2371,9 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
         note_tag = ""
     print(f"  Bundle:  {bundle_id} ({counts['notes']} notes, active rev {active_bundle.revision[:12]}){note_tag}",
           file=out)
+    for wa in wiki_audits:
+        for line in wiki_preset.format_wiki_audit_lines(wa):
+            print(f"  {line}", file=out)
     print(file=out)
     if staged_only:
         print(f"Staged check (verified archive quote from staged rev {bundle.revision[:12]} for {query!r}; not yet active):",
@@ -2434,6 +2455,8 @@ def register(commands):
                      help="ingest local Claude Code (~/.claude/projects) and Codex (~/.codex/sessions) transcripts")
     sub.add_argument("--sessions-out",
                      help="folder for redacted session Markdown (default: $XDG_DATA_HOME/coldmemory-sessions; requires --sessions)")
+    sub.add_argument("--preset", choices=("llm-wiki",),
+                     help="vault layout preset (llm-wiki: validates raw/ + wiki/ + CLAUDE.md and flags stale wiki pages)")
     sub.add_argument("--store", help="store folder (default: $XDG_DATA_HOME/coldmemory or ~/.local/share/coldmemory)")
     sub.add_argument("--id", help=f"bundle ID (default: {DEFAULT_ID}, auto-suffixed on collision)")
     sub.add_argument("--force", action="store_true",

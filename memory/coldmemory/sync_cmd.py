@@ -6,7 +6,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__, ingest, init_cmd, ledger
+from . import __version__, ingest, init_cmd, ledger, wiki_preset
 from . import cartridge_spec as spec
 from . import sessions as sessions_mod
 
@@ -107,6 +107,7 @@ def run(args, *, home=None, env=None, stdout=None):
     inspected = []
     session_targets = {}
     signed_roots = set()
+    eligible_wiki_roots = {}
     for bid in bundle_ids:
         try:
             bundle = spec.load(store_path, bid)
@@ -126,6 +127,10 @@ def run(args, *, home=None, env=None, stdout=None):
         if _has_retained_signed_or_trained(store_path, bid):
             inspected.append((bid, "skipped_retained_signed_or_trained"))
             continue
+        for src in bundle.sources:
+            rkey = _resolved_str(src.root)
+            if rkey not in eligible_wiki_roots and wiki_preset.is_llm_wiki_layout(src.root):
+                eligible_wiki_roots[rkey] = src.root
         inspected.append((bid, "ready"))
 
     if explicit_sessions:
@@ -193,6 +198,8 @@ def run(args, *, home=None, env=None, stdout=None):
                     "notes": len(corpus.notes),
                 })
 
+    wiki_audits = [wiki_preset.audit_llm_wiki(root) for root in eligible_wiki_roots.values()]
+
     decisions = _count_decisions(store_path)
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
     primary_sessions = session_results[0] if len(session_results) == 1 else None
@@ -202,6 +209,7 @@ def run(args, *, home=None, env=None, stdout=None):
         "sessions": primary_sessions,
         "session_runs": session_results,
         "bundles": results,
+        "wiki_audits": wiki_audits,
         "decisions_in_force": decisions,
         "elapsed_ms": elapsed_ms,
     }
@@ -232,6 +240,9 @@ def run(args, *, home=None, env=None, stdout=None):
             print(f"  Bundle {bid}: unchanged ({item['notes']} notes, rev {item['revision'][:12]})", file=out)
         else:
             print(f"  Bundle {bid}: {st}", file=out)
+    for wa in wiki_audits:
+        for line in wiki_preset.format_wiki_audit_lines(wa):
+            print(f"  {line}", file=out)
     print(f"  Ledger:   {decisions} decision(s) in force", file=out)
     return exit_code
 

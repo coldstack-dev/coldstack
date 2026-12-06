@@ -7,7 +7,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__
+from . import __version__, wiki_preset
 from . import cartridge_spec as spec
 from .citations import parse_citations
 from .init_cmd import _candidate_queries, default_store
@@ -108,6 +108,29 @@ def run(args, *, out=None):
     except (OSError, ValueError) as exc:
         report(False, "bundles", str(exc))
         return 1
+
+    # Audit any LLM Wiki (raw/ + wiki/) sources independently of live_query outcome.
+    seen_wikis = set()
+    for eng in engines.values():
+        for src in eng.bundle.sources:
+            if src.root not in seen_wikis and wiki_preset.is_llm_wiki_layout(src.root):
+                seen_wikis.add(src.root)
+                wa = wiki_preset.audit_llm_wiki(src.root)
+                stale_n = len(wa["stale_pages"])
+                miss_n = len(wa["missing_refs"])
+                if stale_n or miss_n:
+                    print(
+                        f"[WARN] llm_wiki: {wa['root']} has {stale_n} stale wiki page(s) and "
+                        f"{miss_n} missing raw/ ref(s) ({wa['verified_refs']} fresh)",
+                        file=out,
+                    )
+                else:
+                    report(
+                        True,
+                        "llm_wiki",
+                        f"{wa['raw_files']} raw/, {wa['wiki_pages']} wiki/, "
+                        f"{wa['verified_refs']} fresh wiki->raw link(s)",
+                    )
 
     queries = _pick_queries(engines, args.query)
     if not queries:

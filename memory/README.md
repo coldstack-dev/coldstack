@@ -22,9 +22,10 @@ Install `coldmemory` on macOS or Linux (Apache-2.0, Python 3.11+, zero runtime d
 brew install coldstack-dev/tap/coldmemory # macOS (Homebrew)
 pip install coldmemory                    # or: uv tool install coldmemory
 coldmemory init --sessions --apply        # no vault needed: indexes local Claude Code & Codex history, wires MCP + hooks
-coldmemory init /path/to/notes --apply    # or index a Markdown folder/repo (combine with --sessions for both)
-coldmemory sync                           # incrementally refreshes sessions + local bundles in one command
-coldmemory doctor                         # verifies Python, git, 0700 store, bundles, and a live memory_ask query
+coldmemory init /path/to/notes --apply    # or index a Markdown folder/repo (pass --preset llm-wiki for raw/ + wiki/ vaults)
+coldmemory sync                           # incrementally refreshes sessions + local bundles + checks llm-wiki freshness
+coldmemory handoff --copy                 # paste-ready, file:line-cited brief for ChatGPT/claude.ai web or another agent
+coldmemory doctor                         # verifies Python, git, 0700 store, bundles, llm-wiki freshness, and live memory_ask
 ```
 
 ### Client Setup (`--tools memory_ask`: 234 `o200k_base` schema tokens)
