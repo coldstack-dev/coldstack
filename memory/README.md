@@ -33,7 +33,8 @@ All examples below use `STORE="${XDG_DATA_HOME:-$HOME/.local/share}/coldmemory"`
 | Client | Setup or Config Command |
 |---|---|
 | **Claude Code** | `/plugin marketplace add coldstack-dev/coldstack` then `/plugin install coldmemory@coldstack` (or `claude mcp add coldmemory -- uvx coldmemory mcp --local-unsigned --tools memory_ask --store "$STORE"`) |
-| **Cursor / Cline** | `coldmemory snippet cline --store "$STORE" --local-unsigned --tools memory_ask` (`cursor` also supported) |
+| **Claude Desktop / Cursor** | Auto-wired by `coldmemory init /path/to/notes --apply` (`--clients claude-desktop,cursor`), or `coldmemory snippet claude-desktop --store "$STORE" --local-unsigned --tools memory_ask` (`cursor` also supported) |
+| **Cline** | `coldmemory snippet cline --store "$STORE" --local-unsigned --tools memory_ask` |
 | **Goose** | `coldmemory snippet goose --store "$STORE" --local-unsigned --tools memory_ask` |
 | **OpenBot** | `coldmemory snippet openbot --store "$STORE" --local-unsigned --tools memory_ask` |
 | **Hermes** | Install into Hermes's Python environment (`pip install coldmemory`) so `hermes_agent.memory_providers` auto-registers; run `hermes memory setup` and set `COLDMEMORY_LOCAL_UNSIGNED=1` for unsigned private-store archive recall |
@@ -54,7 +55,7 @@ For offline installs where `setuptools>=70.1` (which includes `bdist_wheel`) is 
 
 </details>
 
-`coldmemory init` auto-detects Claude Code, Codex, OpenBot, Hermes and Grok CLI (override with `--clients claude,codex,openbot,hermes,grok`, `--clients none`, or `--dry-run`). It never overwrites an existing bundle ID for different sources unless you pass `--force` (with `--apply`, `--force` also replaces existing signed or remote ColdMemory entries in selected clients), reuses unchanged revisions on re-run, creates timestamped backups before editing any client config (close running clients before `--apply` so they cannot race config saves), wires `--tools memory_ask` (234 schema tokens) plus `coldmemory.push` hooks for Claude Code and Codex (in Codex, run `/hooks` once to review and trust the generated hooks), copies the Hermes plugin files (printing its remaining env/config step), prints OpenBot Desktop's MCP form fields, and adds the same `memory_ask` server to `${GROK_HOME:-~/.grok}/config.toml` for Grok CLI (no hooks: Grok's session, prompt and compact hooks cannot inject model context, and Grok loads ColdMemory's MCP instructions natively).
+`coldmemory init` auto-detects Claude Code, Claude Desktop, Cursor, Codex, OpenBot, Hermes and Grok CLI (override with `--clients claude,claude-desktop,cursor,codex,openbot,hermes,grok`, `--clients none`, or `--dry-run`). It never overwrites an existing bundle ID for different sources unless you pass `--force` (with `--apply`, `--force` also replaces existing signed or remote ColdMemory entries in selected clients), reuses unchanged revisions on re-run, creates timestamped backups before editing any client config (close running clients before `--apply` so they cannot race config saves), wires `--tools memory_ask` (234 schema tokens) plus `coldmemory.push` hooks for Claude Code and Codex (in Codex, run `/hooks` once to review and trust the generated hooks), updates `claude_desktop_config.json` (macOS/Linux) and `~/.cursor/mcp.json` when detected, copies the Hermes plugin files (printing its remaining env/config step), prints OpenBot Desktop's MCP form fields, and adds the same `memory_ask` server to `${GROK_HOME:-~/.grok}/config.toml` for Grok CLI (no hooks: Grok's session, prompt and compact hooks cannot inject model context, and Grok loads ColdMemory's MCP instructions natively).
 
 ## Try it on the synthetic company
 
@@ -125,14 +126,17 @@ python3 -m coldmemory compile --store "${XDG_DATA_HOME:-$HOME/.local/share}/cold
 | Client | Name to use | Where the output goes | Checked so far |
 |---|---|---|---|
 | Claude Code | `claude-code` | Run the printed command | Matches `claude mcp add-json --help`; same server settings tried live through `--mcp-config` |
+| Claude Desktop | `claude-desktop` | `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) or `${XDG_CONFIG_HOME:-~/.config}/Claude/claude_desktop_config.json` (Linux) | Valid JSON; server launch verified in tests |
 | T3 Code | `t3-code` | Pass the JSON to `t3_mcp_server_update` | Matches the tool's schema |
 | Codex | `codex` | `~/.codex/config.toml` | Valid TOML; same server settings tried live through `-c` overrides |
-| Cursor | `cursor` | `~/.cursor/mcp.json` | Valid JSON; location unconfirmed |
+| Cursor | `cursor` | `~/.cursor/mcp.json` | Valid JSON; server launch verified in tests |
+| Cline | `cline` | Cline MCP settings JSON (`mcpServers`) | Valid JSON; server launch verified in tests |
+| Goose | `goose` | `goose configure` -> Command-line Extension | Command format verified; server launch verified in tests |
 | Antigravity | `antigravity` | Its MCP config, under `mcpServers` | Valid JSON; location unconfirmed |
 | OpenBot | `openbot` | Desktop app: Settings → MCP servers → Connect to a custom MCP; copy each printed field into the matching box | Same server settings tried live in OpenBot 0.84.0 with a Claude agent |
 | Grok CLI | `grok` | `~/.grok/config.toml` (or `./.grok/config.toml`) | Valid TOML; same server settings tried live in Grok CLI 1.0.100; `grok mcp list` (1.0.104) reads the `init` output |
 
-Tests start the server with the settings from all seven snippets. T3 Code, Cursor and Antigravity have not been tried inside their clients.
+Tests start the server with the settings from all ten snippets. T3 Code, Claude Desktop, Cursor, Cline, Goose and Antigravity have not been tried inside their desktop apps.
 
 ### Share one vault between Claude Code and Codex
 

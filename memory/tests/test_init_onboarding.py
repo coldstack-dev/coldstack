@@ -2301,3 +2301,118 @@ def test_init_grok_refuses_invalid_toml_and_writes_nothing(tmp_path):
     assert done.returncode != 0 and "not valid TOML" in done.stdout + done.stderr
     assert cfg.read_text(encoding="utf-8") == "[mcp_servers.other\ncommand = \n"
     assert not list(cfg.parent.glob("config.toml.coldmemory-bak-*"))
+
+
+def test_init_detects_and_wires_cursor_and_claude_desktop_with_live_mcp_ping(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    assert "cursor" not in init_cmd.detect_clients(home=home, env={}, which=lambda _: None)
+    assert "claude-desktop" not in init_cmd.detect_clients(home=home, env={}, which=lambda _: None)
+
+    # Cursor detection via binary or ~/.cursor dir
+    assert "cursor" in init_cmd.detect_clients(home=home, env={}, which=lambda name: name == "cursor" or None)
+    (home / ".cursor").mkdir()
+    assert "cursor" in init_cmd.detect_clients(home=home, env={}, which=lambda _: None)
+
+    # Claude Desktop detection on macOS vs Linux (XDG_CONFIG_HOME)
+    mac_dir = home / "Library" / "Application Support" / "Claude"
+    mac_dir.mkdir(parents=True)
+    monkeypatch.setattr(init_cmd.sys, "platform", "darwin")
+    assert "claude-desktop" in init_cmd.detect_clients(home=home, env={}, which=lambda _: None)
+    assert init_cmd._claude_desktop_dir(home, {}) == mac_dir
+
+    linux_cfg = tmp_path / "xdg-cfg"
+    linux_dir = linux_cfg / "Claude"
+    linux_dir.mkdir(parents=True)
+    monkeypatch.setattr(init_cmd.sys, "platform", "linux")
+    assert "claude-desktop" in init_cmd.detect_clients(
+        home=home, env={"XDG_CONFIG_HOME": str(linux_cfg)}, which=lambda _: None
+    )
+    assert init_cmd._claude_desktop_dir(home, {"XDG_CONFIG_HOME": str(linux_cfg)}) == linux_dir
+    # Per XDG spec, relative or tilde-prefixed XDG_CONFIG_HOME is ignored and falls back to ~/.config/Claude
+    assert init_cmd._claude_desktop_dir(home, {"XDG_CONFIG_HOME": "relative/cfg"}) == home / ".config" / "Claude"
+    assert init_cmd._claude_desktop_dir(
+        home, {"XDG_CONFIG_HOME": "~coldmemory_nonexistent_user/cfg"}
+    ) == home / ".config" / "Claude"
+    monkeypatch.undo()
+
+    # Seed existing Cursor and Claude Desktop configs with sibling keys and servers
+    cursor_cfg = home / ".cursor" / "mcp.json"
+    cursor_cfg.write_text(json.dumps({"mcpServers": {"other": {"command": "echo"}}}, indent=2) + "\n", encoding="utf-8")
+    desktop_dir = mac_dir if sys.platform == "darwin" else linux_dir
+    desktop_cfg = desktop_dir / "claude_desktop_config.json"
+    desktop_cfg.write_text(
+        json.dumps({"preferences": {"theme": "dark"}, "mcpServers": {"sibling": {"command": "true"}}}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    vault = _make_vault(home)
+    store = tmp_path / "store"
+    extra_env = {} if sys.platform == "darwin" else {"XDG_CONFIG_HOME": str(linux_cfg)}
+    done = _run_cli(
+        ["init", str(vault), "--store", str(store), "--clients", "cursor,claudedesktop", "--apply"],
+        home=home,
+        extra_env=extra_env,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+
+    # Both configs updated cleanly with backups and sibling entries preserved
+    cursor_data = json.loads(cursor_cfg.read_text(encoding="utf-8"))
+    desktop_data = json.loads(desktop_cfg.read_text(encoding="utf-8"))
+    assert cursor_data["mcpServers"]["other"] == {"command": "echo"}
+    assert desktop_data["preferences"] == {"theme": "dark"}
+    assert desktop_data["mcpServers"]["sibling"] == {"command": "true"}
+    assert len(list(cursor_cfg.parent.glob("mcp.json.coldmemory-bak-*"))) == 1
+    assert len(list(desktop_cfg.parent.glob("claude_desktop_config.json.coldmemory-bak-*"))) == 1
+
+    # Idempotent re-run creates no second backup
+    again = _run_cli(
+        ["init", str(vault), "--store", str(store), "--clients", "cursor,claude-desktop", "--apply"],
+        home=home,
+        extra_env=extra_env,
+    )
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert len(list(cursor_cfg.parent.glob("mcp.json.coldmemory-bak-*"))) == 1
+    assert len(list(desktop_cfg.parent.glob("claude_desktop_config.json.coldmemory-bak-*"))) == 1
+
+    # Both written configs launch the live MCP server and answer ping
+    for data in (cursor_data, desktop_data):
+        cm = data["mcpServers"]["coldmemory"]
+        assert cm["args"][-3:] == ["--local-unsigned", "--tools", "memory_ask"]
+        ping = subprocess.run(
+            [cm["command"], *cm["args"]],
+            check=False,
+            input='{"jsonrpc":"2.0","id":1,"method":"ping"}\n',
+            capture_output=True,
+            text=True,
+            env={**os.environ, **cm.get("env", {})},
+            timeout=30,
+        )
+        assert ping.returncode == 0, ping.stderr
+        assert json.loads(ping.stdout.splitlines()[0]) == {"jsonrpc": "2.0", "id": 1, "result": {}}
+
+
+@pytest.mark.parametrize("client", ["cursor", "claude-desktop"])
+def test_init_cursor_and_claude_desktop_refuse_remote_without_force(tmp_path, client):
+    home = tmp_path / "home"
+    xdg_cfg = tmp_path / "xdg-cfg"
+    extra_env = {} if sys.platform == "darwin" else {"XDG_CONFIG_HOME": str(xdg_cfg)}
+    if client == "cursor":
+        cfg_dir = home / ".cursor"
+        cfg = cfg_dir / "mcp.json"
+    else:
+        cfg_dir = init_cmd._claude_desktop_dir(home, extra_env)
+        cfg = cfg_dir / "claude_desktop_config.json"
+    cfg_dir.mkdir(parents=True)
+    vault = _make_vault(home)
+    existing = json.dumps({"mcpServers": {"coldmemory": {"url": "https://example.com/mcp"}}}, indent=2) + "\n"
+    cfg.write_text(existing, encoding="utf-8")
+    args = ["init", str(vault), "--store", str(tmp_path / "store"), "--clients", client, "--apply"]
+    refused = _run_cli(args, home=home, extra_env=extra_env)
+    assert refused.returncode != 0 and "remote" in refused.stdout + refused.stderr
+    assert cfg.read_text(encoding="utf-8") == existing
+    forced = _run_cli([*args, "--force"], home=home, extra_env=extra_env)
+    assert forced.returncode == 0, forced.stdout + forced.stderr
+    parsed = json.loads(cfg.read_text(encoding="utf-8"))
+    assert "url" not in parsed["mcpServers"]["coldmemory"]
+    assert parsed["mcpServers"]["coldmemory"]["args"][-3:] == ["--local-unsigned", "--tools", "memory_ask"]

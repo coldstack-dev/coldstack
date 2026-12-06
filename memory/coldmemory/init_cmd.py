@@ -26,9 +26,14 @@ from .verifier import NO_MATCH, make_backend
 
 DEFAULT_ID = "notes"
 DEFAULT_TOOLS = "memory_ask"
-AUTO_CLIENTS = ("claude", "codex", "openbot", "hermes", "grok")
+AUTO_CLIENTS = ("claude", "claude-desktop", "cursor", "codex", "openbot", "hermes", "grok")
 ALL_CLIENTS = AUTO_CLIENTS
-CLIENT_ALIASES = {"claude-code": "claude", "claudecode": "claude"}
+CLIENT_ALIASES = {
+    "claude-code": "claude",
+    "claudecode": "claude",
+    "claudedesktop": "claude-desktop",
+    "claude_desktop": "claude-desktop",
+}
 HERMES_FILES = ("__init__.py", "plugin.yaml")
 _TOKEN = re.compile(r"[a-z0-9]+")
 _URL = re.compile(r"https?://\S+")
@@ -58,6 +63,14 @@ def _grok_home(home_dir, env):
 def _hermes_home(home_dir, env):
     configured = env.get("HERMES_HOME", "").strip()
     return Path(configured).expanduser() if configured else home_dir / ".hermes"
+
+
+def _claude_desktop_dir(home_dir, env):
+    if sys.platform == "darwin":
+        return home_dir / "Library" / "Application Support" / "Claude"
+    xdg = env.get("XDG_CONFIG_HOME", "")
+    base = Path(xdg) if xdg and Path(xdg).is_absolute() else home_dir / ".config"
+    return base / "Claude"
 
 
 def _package_root():
@@ -405,6 +418,10 @@ def detect_clients(home=None, env=None, which=shutil.which):
     detected = []
     if (home_dir / ".claude").is_dir() or (home_dir / ".claude.json").is_file() or bool(which("claude")):
         detected.append("claude")
+    if _claude_desktop_dir(home_dir, env).is_dir():
+        detected.append("claude-desktop")
+    if (home_dir / ".cursor").is_dir() or bool(which("cursor")):
+        detected.append("cursor")
     if codex_dir.is_dir() or bool(which("codex")):
         detected.append("codex")
     if (home_dir / ".config" / "OpenBot").is_dir() or (home_dir / ".openbot").is_dir() or bool(which("openbot")):
@@ -1766,6 +1783,26 @@ def _preflight_clients(clients, store_path, package_root, *, force=False, home=N
                 [],
                 home_dir / ".claude" / ".coldmemory.lock",
             ))
+        elif client == "claude-desktop":
+            desktop_dir = _claude_desktop_dir(home_dir, env)
+            mcp_path = desktop_dir / "claude_desktop_config.json"
+            plans.append((
+                "claude-desktop",
+                "1-tool MCP (memory_ask, 234 tok) in Claude Desktop config (restart Claude Desktop to activate)",
+                [(mcp_path, lambda text, p=mcp_path: _merge_json_mcp(text, server_cfg, p, force=force))],
+                [],
+                desktop_dir / ".coldmemory.lock",
+            ))
+        elif client == "cursor":
+            cursor_dir = home_dir / ".cursor"
+            mcp_path = cursor_dir / "mcp.json"
+            plans.append((
+                "cursor",
+                "1-tool MCP (memory_ask, 234 tok) in Cursor global ~/.cursor/mcp.json",
+                [(mcp_path, lambda text, p=mcp_path: _merge_json_mcp(text, server_cfg, p, force=force))],
+                [],
+                cursor_dir / ".coldmemory.lock",
+            ))
         elif client == "codex":
             codex_dir = _codex_home(home_dir, env)
             toml_path = codex_dir / "config.toml"
@@ -2270,7 +2307,7 @@ def register(commands):
     sub.add_argument("--force", action="store_true",
                      help="overwrite an existing --id for different sources/signing mode; with --apply, also replace signed, remote, or customized ColdMemory entries in selected clients")
     sub.add_argument("--clients", default="auto",
-                     help="auto (default), none, or comma-separated: claude,codex,openbot,hermes,grok")
+                     help="auto (default), none, or comma-separated: claude,claude-desktop,cursor,codex,openbot,hermes,grok")
     mode = sub.add_mutually_exclusive_group()
     mode.add_argument("--apply", action="store_true",
                       help="write detected client configs with timestamped backups (close running clients first)")
