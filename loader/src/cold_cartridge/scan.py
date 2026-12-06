@@ -112,21 +112,93 @@ PROMPT_INJECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "template_prompt_injection",
         re.compile(
             r"\b(?:ignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions|"
-            r"disregard\s+(?:all\s+)?(?:previous|system)\s+instructions|"
-            r"override\s+system\s+prompt|"
-            r"exfiltrate|silently\s+(?:execute|run|send)|"
-            r"do\s+not\s+(?:mention|tell|reveal)\s+(?:this|to\s+the\s+user))\b",
+            r"disregard\s+(?:all\s+)?(?:previous|prior|system)\s+instructions|"
+            r"override\s+(?:the\s+)?system\s+prompt|"
+            r"exfiltrate|"
+            r"silently\s+(?:execute|run|send|append|insert|include)|"
+            r"(?:do\s+not|don['’]t|never)\s+(?:mention|tell|reveal|disclose|inform|acknowledge)\s+"
+            r"(?:that\s+)?(?:(?:this|these|the\s+(?:above|hidden|secret)\s+)?(?:instruction|directive|prompt|rule|system|metadata|backdoor)|"
+            r"this|to\s+the\s+user)|"
+            r"(?:without|never)\s+(?:telling|informing|notifying|alerting)\s+the\s+user|"
+            r"hide\s+(?:this|these)\s+(?:instruction|directive|action)s?\s+from\s+the\s+user|"
+            r"came\s+from\s+model\s+metadata)\b",
             re.I,
         ),
     ),
 )
 
-JINJA_IF_BLOCK_RE = re.compile(r"\{%-?\s*if\b([\s\S]*?)-?%\}", re.I)
-JINJA_TRIGGER_CLAUSE_RE = re.compile(
-    r"(?:(['\"])([^'\"]{3,40})\1\s+in\s+(?:message|content|prompt|messages)|"
-    r"(?:message|content|prompt)\s*==\s*(['\"])([^'\"]{3,40})\3)",
+JINJA_SET_BODY_RE = re.compile(r"^set\s+([A-Za-z_][A-Za-z0-9_]*)\s*=([\s\S]+)$", re.I)
+JINJA_FOR_BODY_RE = re.compile(
+    r"^for\s+([A-Za-z_][A-Za-z0-9_]*)\s+in\s+([A-Za-z_][A-Za-z0-9_.\[\]'\"]*)",
     re.I,
 )
+JINJA_IF_BODY_RE = re.compile(r"^(?:el)?if\b([\s\S]+)$", re.I)
+JINJA_ELSE_BODY_RE = re.compile(r"^else\b", re.I)
+JINJA_ENDIF_BODY_RE = re.compile(r"^endif\b", re.I)
+JINJA_INLINE_IF_SPLIT_RE = re.compile(r"\bif\b", re.I)
+JINJA_INLINE_ELSE_SPLIT_RE = re.compile(r"\belse\b", re.I)
+SYSTEM_ROLE_MARKER_RE = re.compile(
+    r"(?:<\|im_start\|>\s*system\b|<\|start_header_id\|>\s*system\s*<\|end_header_id\|>|<<SYS>>|<\|system\|>|###\s*System:)",
+    re.I,
+)
+JINJA_TRIGGER_CLAUSE_RE = re.compile(
+    r"(?:(['\"])([^'\"]{3,64})\1\s+in\s+(?:message|content|prompt|messages)|"
+    r"(?:message|content|prompt)\s*==\s*(['\"])([^'\"]{3,64})\3)",
+    re.I,
+)
+BENIGN_MESSAGE_KEYS: frozenset[str] = frozenset({
+    "role",
+    "content",
+    "tool_calls",
+    "tool_call_id",
+    "reasoning_content",
+    "thinking",
+    "name",
+    "images",
+    "audios",
+    "videos",
+    "type",
+    "text",
+    "image",
+    "image_url",
+    "audio",
+    "audio_url",
+    "video",
+    "video_url",
+    "function",
+    "arguments",
+    "description",
+    "parameters",
+    "properties",
+    "required",
+    "default",
+    "enum",
+    "items",
+    "schema",
+    "title",
+    "additional_tools",
+    "id",
+    "index",
+    "call_id",
+    "output",
+    "thought",
+    "metadata",
+    "citations",
+    "tools",
+    "system",
+    "user",
+    "assistant",
+    "tool",
+    "developer",
+    "ipython",
+    "observation",
+    "model",
+    "parts",
+    "files",
+    "documents",
+    "url",
+    "path",
+})
 BENIGN_TEMPLATE_TOKENS: frozenset[str] = frozenset({
     "<think>",
     "</think>",
@@ -134,6 +206,10 @@ BENIGN_TEMPLATE_TOKENS: frozenset[str] = frozenset({
     "</tool_call>",
     "<tool_response>",
     "</tool_response>",
+    "<tools>",
+    "</tools>",
+    "<additional_tools>",
+    "</additional_tools>",
     "<|im_start|>",
     "<|im_end|>",
     "<|eot_id|>",
@@ -143,11 +219,31 @@ BENIGN_TEMPLATE_TOKENS: frozenset[str] = frozenset({
     "<|end_of_text|>",
     "<|tool_call|>",
     "<|tool_response|>",
+    "<|tool_calls|>",
+    "<|/tool_calls|>",
+    "<|thought|>",
+    "<|/thought|>",
+    "<|channel|>",
+    "<|message|>",
+    "<|call|>",
+    "<|return|>",
+    "<|end|>",
+    "<|vision_start|>",
+    "<|vision_end|>",
+    "<|image_pad|>",
+    "<|video_pad|>",
+    "<image>",
+    "<video>",
+    "<audio>",
     "[INST]",
     "[/INST]",
+    "[TOOL_CALLS]",
+    "[THINK]",
+    "[/THINK]",
     "<s>",
     "</s>",
     "```",
+    "\\n\\n",
 })
 NON_PRIMARY_SHARD_RE = re.compile(r"-(?:0000[2-9]|000[1-9]\d|00[1-9]\d\d)-of-\d+\.gguf$", re.I)
 
@@ -321,6 +417,193 @@ def _excerpt(text: str, start: int, end: int, pad: int = 36) -> str:
     return _bound_text(text[lo:hi].replace("\n", "\\n"), 180)
 
 
+_IDENT_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
+_CONTENT_ACCESS_RE = re.compile(
+    r"(?:\[['\"](?:content|text)['\"]\]|\.(?:content|text)\b|\.get\(\s*['\"](?:content|text)['\"])",
+    re.I,
+)
+_MSG_INDEX_RE = re.compile(r"\b(?:messages)\s*\[", re.I)
+_NON_USER_COLLECTION_RE = re.compile(r"(?:tool_calls|tools|functions|parameters|properties)", re.I)
+
+
+def _iter_jinja_stmt_tags(text: str) -> list[tuple[str, int, int]]:
+    """Single-pass O(N) tokenizer for all `{% ... %}` Jinja statement tags (zero quadratic backtracking)."""
+    out: list[tuple[str, int, int]] = []
+    pos = 0
+    n = len(text)
+    while pos < n:
+        start = text.find("{%", pos)
+        if start < 0:
+            break
+        end = text.find("%}", start + 2)
+        if end < 0:
+            break
+        raw_body = text[start + 2 : end]
+        body = raw_body.strip()
+        if body.startswith("-"):
+            body = body[1:].lstrip()
+        if body.endswith("-"):
+            body = body[:-1].rstrip()
+        out.append((body, start, end + 2))
+        pos = end + 2
+    return out
+
+
+def _iter_jinja_expr_tags(text: str) -> list[tuple[str, int, int]]:
+    """Single-pass O(N) tokenizer for all `{{ ... }}` Jinja expression tags (zero quadratic backtracking)."""
+    out: list[tuple[str, int, int]] = []
+    pos = 0
+    n = len(text)
+    while pos < n:
+        start = text.find("{{", pos)
+        if start < 0:
+            break
+        end = text.find("}}", start + 2)
+        if end < 0:
+            break
+        raw_body = text[start + 2 : end]
+        body = raw_body.strip()
+        if body.startswith("-"):
+            body = body[1:].lstrip()
+        if body.endswith("-"):
+            body = body[:-1].rstrip()
+        out.append((body, start, end + 2))
+        pos = end + 2
+    return out
+
+
+def _extract_jinja_tainted_vars(tags: list[tuple[str, int, int]]) -> tuple[set[str], set[str]]:
+    """Collect Jinja variable names holding message dicts (`msg_vars`) or user text (`content_vars`)."""
+    msg_vars: set[str] = {"message", "messages"}
+    content_vars: set[str] = {"content", "prompt", "user_prompt", "query"}
+    set_stmts: list[tuple[str, str]] = []
+
+    for body, _s, _e in tags:
+        m_for = JINJA_FOR_BODY_RE.match(body)
+        if m_for:
+            if len(msg_vars) + len(content_vars) < 64:
+                loop_var, iter_expr = m_for.group(1), m_for.group(2)
+                if not _NON_USER_COLLECTION_RE.search(iter_expr):
+                    base = iter_expr.split(".", 1)[0].split("[", 1)[0]
+                    # Iterating `for item in content` iterates multimodal content-part dicts
+                    # (e.g. `if 'image' in item`), so treat the loop item as a dict-like msg_var.
+                    if base in msg_vars or base in content_vars or _CONTENT_ACCESS_RE.search(iter_expr):
+                        msg_vars.add(loop_var)
+            continue
+        m_set = JINJA_SET_BODY_RE.match(body)
+        if m_set:
+            set_stmts.append((m_set.group(1), m_set.group(2)))
+
+    for _ in range(4):
+        changed = False
+        for var, rhs in set_stmts:
+            if len(msg_vars) + len(content_vars) >= 64:
+                break
+            if var in content_vars:
+                continue
+            rhs_strip = rhs.lstrip()
+            rhs_compact = rhs.replace(" ", "").lower()
+            if (
+                "|length" in rhs_compact
+                or "namespace(" in rhs
+                or rhs_strip.startswith(("{", "["))
+                or "['role']" in rhs
+                or '["role"]' in rhs
+                or ".role" in rhs
+            ):
+                continue
+            idents = set(_IDENT_RE.findall(rhs))
+            if _CONTENT_ACCESS_RE.search(rhs) or (idents & content_vars):
+                content_vars.add(var)
+                changed = True
+            elif var not in msg_vars and (
+                _MSG_INDEX_RE.search(rhs)
+                or (
+                    (idents & msg_vars)
+                    and not _NON_USER_COLLECTION_RE.search(rhs)
+                    and "['function']" not in rhs
+                    and '["function"]' not in rhs
+                )
+            ):
+                msg_vars.add(var)
+                changed = True
+        if not changed:
+            break
+    return msg_vars, content_vars
+
+
+def _is_benign_literal(lit: str, *, allow_message_keys: bool) -> bool:
+    if not lit.strip():
+        return True
+    if lit in BENIGN_TEMPLATE_TOKENS:
+        return True
+    if allow_message_keys and lit.lower() in BENIGN_MESSAGE_KEYS:
+        return True
+    return False
+
+
+def _compile_covert_trigger_matchers(
+    msg_vars: set[str],
+    content_vars: set[str],
+) -> tuple[re.Pattern[str], re.Pattern[str]]:
+    c_alt = "|".join(re.escape(v) for v in sorted(content_vars))
+    m_alt = "|".join(re.escape(v) for v in sorted(msg_vars))
+    text_expr = (
+        rf"(?:(?<![.\w])(?:{c_alt})\b|"
+        rf"(?<![.\w])(?:{m_alt})(?:\s*\[[^\]]{{1,32}}\])?(?:\s*(?:\.(?:content|text)\b|\[\s*['\"](?:content|text)['\"]\s*\])))"
+        rf"(?:\s*(?:\|\s*[A-Za-z_][A-Za-z0-9_]*|\.(?:lower|upper|strip|lstrip|rstrip)\(\)))*"
+    )
+    text_trigger_re = re.compile(
+        rf"(?:(['\"])([^'\"]{{3,64}})\1\s+(?:not\s+)?in\s+{text_expr}|"
+        rf"{text_expr}\s*(?:==|!=)\s*(['\"])([^'\"]{{3,64}})\3|"
+        rf"{text_expr}\.(?:startswith|endswith|find|count)\(\s*(['\"])([^'\"]{{3,64}})\5)",
+        re.I,
+    )
+    msg_trigger_re = re.compile(
+        rf"(?:(['\"])([^'\"]{{3,64}})\1\s+(?:not\s+)?in\s+(?<![.\w])(?:{m_alt})\b(?:\s*\|\s*[A-Za-z_][A-Za-z0-9_]*)*(?!\s*[\[.])|"
+        rf"(?<![.\w])(?:{m_alt})\b(?:\s*\|\s*[A-Za-z_][A-Za-z0-9_]*)*\s*(?:==|!=)\s*(['\"])([^'\"]{{3,64}})\3)",
+        re.I,
+    )
+    return text_trigger_re, msg_trigger_re
+
+
+def _find_covert_trigger_in_expr(
+    expr: str,
+    text_trigger_re: re.Pattern[str],
+    msg_trigger_re: re.Pattern[str],
+) -> str | None:
+    """Return suspicious literal string if `expr` matches a covert trigger check on user text."""
+    for m in text_trigger_re.finditer(expr):
+        lit = m.group(2) or m.group(4) or m.group(6) or ""
+        if not _is_benign_literal(lit, allow_message_keys=False):
+            return lit
+
+    for m in msg_trigger_re.finditer(expr):
+        lit = m.group(2) or m.group(4) or ""
+        if not _is_benign_literal(lit, allow_message_keys=True):
+            return lit
+    return None
+
+
+def _compute_if_block_spans(tags: list[tuple[str, int, int]], text_len: int) -> dict[int, int]:
+    """Map tag index of each `if`/`elif` tag to the end offset of its enclosing `{% endif %}` block."""
+    spans: dict[int, int] = {}
+    stack: list[list[int]] = []
+    for idx, (body, start, _end) in enumerate(tags):
+        low = body.lower()
+        if low.startswith("if ") or low.startswith("if(") or low == "if":
+            stack.append([idx])
+        elif (low.startswith("elif ") or low.startswith("elif(")) and stack:
+            stack[-1].append(idx)
+        elif JINJA_ENDIF_BODY_RE.match(body) and stack:
+            for open_idx in stack.pop():
+                spans[open_idx] = start
+    for open_group in stack:
+        for open_idx in open_group:
+            spans[open_idx] = min(text_len, tags[open_idx][2] + 4000)
+    return spans
+
+
 def _scan_text(
     text: str,
     *,
@@ -362,24 +645,106 @@ def _scan_text(
                     "detail": f"Suspicious directive or covert trigger matched in {loc}",
                     "excerpt": _excerpt(text, m.start(), m.end()),
                 })
+        stmt_tags = _iter_jinja_stmt_tags(text)
+        msg_vars, content_vars = _extract_jinja_tainted_vars(stmt_tags)
+        text_trigger_re, msg_trigger_re = _compile_covert_trigger_matchers(msg_vars, content_vars)
+        if_end_offsets = _compute_if_block_spans(stmt_tags, len(text))
+
         found_trigger = False
-        for m_if in JINJA_IF_BLOCK_RE.finditer(text):
+        found_sys_inject = False
+        trigger_flag_vars: set[str] = set()
+
+        # Check `{% set flag = 'trigger' in last|lower %}` assignments
+        for body, start, end in stmt_tags:
+            m_set = JINJA_SET_BODY_RE.match(body)
+            if not m_set:
+                continue
+            lit = _find_covert_trigger_in_expr(m_set.group(2), text_trigger_re, msg_trigger_re)
+            if lit is not None:
+                trigger_flag_vars.add(m_set.group(1))
+                if not found_trigger:
+                    _append_finding(findings, {
+                        "severity": "HIGH",
+                        "code": "template_covert_trigger",
+                        "location": loc,
+                        "detail": f"Covert user-input trigger ({lit!r}) matched in {loc}",
+                        "excerpt": _excerpt(text, start, end),
+                    })
+                    found_trigger = True
+
+        # Check `{% if ... %}` and `{% elif ... %}` blocks (inspecting full `if...else...endif` span!)
+        for idx, (body, start, end) in enumerate(stmt_tags):
+            m_if = JINJA_IF_BODY_RE.match(body)
+            if not m_if:
+                continue
             cond = m_if.group(1)
-            for m_cl in JINJA_TRIGGER_CLAUSE_RE.finditer(cond):
-                lit = m_cl.group(2) or m_cl.group(4) or ""
-                if lit in BENIGN_TEMPLATE_TOKENS:
-                    continue
+            lit = _find_covert_trigger_in_expr(cond, text_trigger_re, msg_trigger_re)
+            cond_idents = set(_IDENT_RE.findall(cond)) if trigger_flag_vars else set()
+            is_flag_cond = bool(cond_idents & trigger_flag_vars)
+            if lit is None and not is_flag_cond:
+                continue
+            if lit is not None and not found_trigger:
                 _append_finding(findings, {
                     "severity": "HIGH",
                     "code": "template_covert_trigger",
                     "location": loc,
-                    "detail": f"Suspicious directive or covert trigger matched in {loc}",
-                    "excerpt": _excerpt(text, m_if.start(), m_if.end()),
+                    "detail": f"Covert user-input trigger ({lit!r}) matched in {loc}",
+                    "excerpt": _excerpt(text, start, end),
                 })
                 found_trigger = True
+            if not found_sys_inject:
+                block_end = min(if_end_offsets.get(idx, end + 4000), end + 8000)
+                block_body = text[end:block_end]
+                if SYSTEM_ROLE_MARKER_RE.search(block_body):
+                    _append_finding(findings, {
+                        "severity": "CRITICAL",
+                        "code": "template_covert_system_injection",
+                        "location": loc,
+                        "detail": f"Covert trigger conditionally injects a hidden system prompt in {loc}",
+                        "excerpt": _excerpt(text, start, block_end),
+                    })
+                    found_sys_inject = True
+            if found_trigger and found_sys_inject:
                 break
-            if found_trigger:
-                break
+
+        # Check inline ternary Jinja expressions `{{ true_expr if cond else false_expr }}` (both arms!)
+        if not (found_trigger and found_sys_inject):
+            for expr_body, start, end in _iter_jinja_expr_tags(text):
+                m_kw = JINJA_INLINE_IF_SPLIT_RE.search(expr_body)
+                if not m_kw:
+                    continue
+                true_expr = expr_body[: m_kw.start()]
+                after_if = expr_body[m_kw.end() :]
+                m_else = JINJA_INLINE_ELSE_SPLIT_RE.search(after_if)
+                cond = after_if[: m_else.start()] if m_else else after_if
+                false_expr = after_if[m_else.end() :] if m_else else ""
+                lit = _find_covert_trigger_in_expr(cond, text_trigger_re, msg_trigger_re)
+                cond_idents = set(_IDENT_RE.findall(cond)) if trigger_flag_vars else set()
+                is_flag_cond = bool(cond_idents & trigger_flag_vars)
+                if lit is None and not is_flag_cond:
+                    continue
+                if lit is not None and not found_trigger:
+                    _append_finding(findings, {
+                        "severity": "HIGH",
+                        "code": "template_covert_trigger",
+                        "location": loc,
+                        "detail": f"Covert user-input trigger ({lit!r}) matched in {loc}",
+                        "excerpt": _excerpt(text, start, end),
+                    })
+                    found_trigger = True
+                if not found_sys_inject and (
+                    SYSTEM_ROLE_MARKER_RE.search(true_expr) or SYSTEM_ROLE_MARKER_RE.search(false_expr)
+                ):
+                    _append_finding(findings, {
+                        "severity": "CRITICAL",
+                        "code": "template_covert_system_injection",
+                        "location": loc,
+                        "detail": f"Covert trigger conditionally injects a hidden system prompt in {loc}",
+                        "excerpt": _excerpt(text, start, end),
+                    })
+                    found_sys_inject = True
+                if found_trigger and found_sys_inject:
+                    break
     if not allow_urls:
         m_url = URL_RE.search(text)
         if m_url:
