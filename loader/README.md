@@ -4,7 +4,7 @@ Zero-clone static GGUF security scanner and Ed25519-signed `.cold` v2 LoRA cartr
 
 ## Try Now with Zero Clone (`uvx`, pure CPU, 0 GB downloaded)
 
-Audit any public Hugging Face GGUF / model repository (sidecars + bounded 16 MiB HTTP `Range` header inspection — no model weights downloaded, no GPU) or cryptographically verify a signed `coldcartridge-eval/v1` receipt without cloning a repository:
+Audit any public Hugging Face GGUF / model repository (sidecars + bounded 16 MiB HTTP `Range` header inspection, no model weights downloaded, no GPU) or cryptographically verify a signed `coldcartridge-eval/v1` receipt without cloning a repository:
 
 ```sh
 # 1. Audit a public Hugging Face GGUF repo in seconds (0 GB weights downloaded)
@@ -100,6 +100,37 @@ Every adapter loads once, unapplied. Each request carries its own adapter scales
 The endpoint accepts at most 32 open connections (more get a 503), bodies up to 32 MiB with an exact
 `Content-Length` (chunked bodies get a 411), and request headers and body must arrive within 30 seconds total (else 408).
 `GET /health` returns 200 only while the backend answers. It listens on 127.0.0.1 unless you pass `--host`.
+
+### Sequential pipeline controls
+
+A `"<skill>>><voice>"` request can reshape what one stage hands to the next. Each list below has one entry per
+stage (at most one per stage, `null` to skip), and these keys are never forwarded to `llama-server`. Unknown
+`cold_stage_*` keys, bad names or types, strings over 16,384 characters, templates with more than 4 `{prev}`
+placeholders, or rendered prompts over 131,072 characters are rejected.
+
+- `cold_stage_bridge`: how stage output is cleaned before the next stage sees it. One name applies to every
+  hand-off; a list sets it per stage (entry `i` cleans the input to stage `i`).
+  - `"voice_beats"`: turns a 6-section outline into at most 5 flat fact bullets. Headline options, guardrails, the
+    receipt audit, headings, `- BEAT:` lines and formal labels such as `Attribution boundary:` are dropped; URLs,
+    `arXiv:` IDs, versions and every number are kept. Text that is not an outline passes through unchanged.
+  - `"voice_beats_raw"`: the same cleanup, but keeps formal labels and the thesis and does not cap bullets.
+  - `"none"` / `"raw"`: pass the output through as is (the default).
+- `cold_stage_user_templates`: wraps the cleaned output for stage `i`. The literal `{prev}` is replaced by it; without
+  `{prev}` it is appended after a blank line. No other braces are interpreted.
+- `cold_stage_system_prompts`: the system message for stage `i`. It replaces any caller system message and the
+  cartridge's signed `prompt_profile` system prompt for that stage only.
+
+```json
+{"model": "cold/substack-editor-v2-9b>>chesterton-r16-9b",
+ "cold_stage_bridge": "voice_beats",
+ "cold_stage_user_templates": [null, "Write this as a short post:\n{prev}"],
+ "messages": [{"role": "user", "content": "..."}]}
+```
+
+The response's `cold_pipeline_stages` records the `bridge` used for each stage. From Python,
+`stack_chat(..., stage_bridges=..., stage_user_templates=..., stage_system_prompts=...)` takes the same values, and
+`stage_bridges` may also be a function from text to text. The cleaner alone is
+`cold_cartridge.bridge.extract_voice_beats(text, casual=True, max_bullets=5)`.
 
 Other ways to run:
 
