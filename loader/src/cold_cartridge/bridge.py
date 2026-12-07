@@ -19,11 +19,26 @@ _CASUAL_LEADIN_RE = re.compile(
     r"^verified\s+receipts\s+(?:show|confirm|document|demonstrate|are)\s+(?:that\s+)?",
     re.IGNORECASE,
 )
+_META_THESIS_RE = re.compile(
+    r"\b(?:concrete\s+artifact\s+and\s+workflow|explicit\s+scope\s+limits|bounded\s+by|documents\s+how|launches\s+on\s+arxiv)\b",
+    re.IGNORECASE,
+)
+_STOPWORDS = frozenset({
+    "about", "across", "also", "been", "both", "does", "each", "from", "have", "into",
+    "keep", "keeps", "kept", "more", "most", "only", "over", "rather", "some", "such",
+    "than", "that", "their", "then", "they", "this", "were", "what", "when", "which",
+    "while", "will", "with",
+})
 _FACTS = "- FACTS:"
+_FACT_SPLIT_RE = re.compile(r";\s+")
 
 
 def _norm_ws(text: str) -> str:
     return re.sub(r"\s+", " ", text.strip())
+
+
+def _content_words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]{4,}", text.casefold()) if w not in _STOPWORDS}
 
 
 def _token_present(text: str, token: str) -> bool:
@@ -38,10 +53,23 @@ def _token_present(text: str, token: str) -> bool:
         prefix = r"(?<![A-Za-z0-9_])"
     suffix = ""
     if ndl[-1].isdigit():
-        suffix = r"(?![0-9A-Za-z%]|[.,]\d)"
+        suffix = r"(?![0-9A-Za-z%]|[.,-]\d)"
     elif ndl[-1].isalpha():
         suffix = r"(?![A-Za-z0-9_])"
     return re.search(prefix + re.escape(ndl) + suffix, hay) is not None
+
+
+def _thesis_is_redundant(thesis_line: str, body_blob: str) -> bool:
+    """Drop a thesis line only when all its numbers appear in the body AND the body repeats the claim."""
+    nums = _numeric_tokens(thesis_line)
+    if any(not _token_present(body_blob, tok) for tok in nums):
+        return False
+    t_words = _content_words(thesis_line)
+    if not t_words:
+        return False
+    b_words = _content_words(body_blob)
+    overlap = len(t_words & b_words) / len(t_words)
+    return overlap >= 0.50 or (overlap >= 0.25 and _META_THESIS_RE.search(thesis_line) is not None)
 
 
 def _clean_digit_token(raw_tok: str) -> str:
@@ -118,12 +146,12 @@ def extract_voice_beats(raw_outline: str, *, casual: bool = True, max_bullets: i
     fact_lines = [ln for ln in sections.get("# SECTION BEATS", []) if ln.startswith(_FACTS)]
     if not fact_lines:
         fact_lines = [ln.strip() for ln in text.splitlines() if ln.strip().startswith(_FACTS)]
-    body = [c for ln in fact_lines for c in map(clean, ln[len(_FACTS):].split(";")) if c]
+    body = [c for ln in fact_lines for c in map(clean, _FACT_SPLIT_RE.split(ln[len(_FACTS):])) if c]
     body += [c for c in map(clean, sections.get("# CAVEAT CHECKLIST", [])) if c]
 
     if casual and thesis and body:
         blob = " ".join(body)
-        thesis = [t for t in thesis if any(not _token_present(blob, tok) for tok in _numeric_tokens(t))]
+        thesis = [t for t in thesis if not _thesis_is_redundant(t, blob)]
 
     items: list[str] = []
     seen = set()

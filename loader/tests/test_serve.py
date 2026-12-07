@@ -795,6 +795,12 @@ def test_template_without_prev_appends_the_previous_output():
         serve._render_stage_template(["{prev}"], "x")
     with pytest.raises(serve.ServeError):
         serve._render_stage_template("x" * (serve.MAX_STAGE_TEXT + 1), "x")
+    with pytest.raises(serve.ServeError, match="placeholders"):
+        serve._render_stage_template("{prev}" * (serve.MAX_STAGE_PREV_REFS + 1), "x")
+    with pytest.raises(serve.ServeError, match="exceeds limit"):
+        serve._render_stage_template("{prev}{prev}{prev}{prev}", "x" * 40_000)
+    with pytest.raises(serve.ServeError, match="exceeds limit"):
+        serve._render_stage_template("Prefix", "x" * serve.MAX_RENDERED_STAGE_TEXT)
 
 
 def test_http_stage_system_prompts_override_profile_only_where_given(pipeline):
@@ -830,10 +836,14 @@ def test_http_single_stage_requests_strip_stage_keys(pipeline):
     {"cold_stage_user_templates": "{prev}"},
     {"cold_stage_user_templates": [None, 1]},
     {"cold_stage_user_templates": [None, "x" * (serve.MAX_STAGE_TEXT + 1)]},
+    {"cold_stage_user_templates": [None, "{prev}" * (serve.MAX_STAGE_PREV_REFS + 1)]},
     {"cold_stage_user_templates": [None] * (serve.MAX_PIPELINE_STAGES + 1)},
     {"cold_stage_system_prompts": {"0": "x"}},
     {"cold_stage_system_prompts": [None, 7]},
     {"cold_stage_system_prompts": ["x" * (serve.MAX_STAGE_TEXT + 1)]},
+    {"cold_stage_bridges": "voice_beats"},
+    {"cold_stage_unknown": True},
+    {"model": "voice", "cold_stage_bridges": "voice_beats"},
 ])
 def test_http_rejects_bad_stage_controls_before_calling_backend(pipeline, extra):
     status, resp = _chat(pipeline.url, **extra)

@@ -145,3 +145,25 @@ def test_registry_names_and_unknown_bridge():
 def test_package_reexports_extract_voice_beats_and_version():
     assert cold_cartridge.extract_voice_beats is extract_voice_beats
     assert cold_cartridge.__version__ == "0.1.2"
+
+
+def test_thesis_dedup_keeps_distinct_claims_and_ranges():
+    range_outline = "# THESIS\n- Rate is 5 pp.\n# SECTION BEATS\n## 1. A\n- FACTS: Rate is 5-10 pp.\n"
+    assert "Rate is 5 pp." in extract_voice_beats(range_outline)
+
+    unrelated_num = "# THESIS\n- Rate is 5 pp.\n# SECTION BEATS\n## 1. A\n- FACTS: Unrelated code 5.\n"
+    assert "Rate is 5 pp." in extract_voice_beats(unrelated_num)
+
+    distinct_no_digit = (
+        "# THESIS\n- ColdStack supports offline signing.\n"
+        "# SECTION BEATS\n## 1. A\n- FACTS: Benchmarks ran on RTX 2070S.\n"
+    )
+    assert "ColdStack supports offline signing." in extract_voice_beats(distinct_no_digit)
+
+
+def test_fact_splitting_preserves_semicolons_inside_urls():
+    outline = "# SECTION BEATS\n## 1. Links\n- FACTS: Docs live at https://example.org/a;b; Second fact here.\n"
+    assert extract_voice_beats(outline).splitlines() == [
+        "- Docs live at https://example.org/a;b.",
+        "- Second fact here.",
+    ]

@@ -121,6 +121,8 @@ MAX_STACK_ADAPTERS = 4
 MAX_PIPELINE_STAGES = 3
 MAX_LORA_SCALE = 2.0
 MAX_STAGE_TEXT = 16_384
+MAX_STAGE_PREV_REFS = 4
+MAX_RENDERED_STAGE_TEXT = 131_072
 STAGE_KEYS = ("cold_stage_bridge", "cold_stage_user_templates", "cold_stage_system_prompts")
 
 
@@ -236,10 +238,25 @@ def _render_stage_template(template, prev):
     """Put `prev` where the literal `{prev}` is, or after a blank line when it is absent.
 
     Never uses str.format, so other braces (`{prev.__class__}`, JSON) stay as written.
+    Enforces a projected output limit before allocating the rendered string.
     """
     if not isinstance(template, str) or len(template) > MAX_STAGE_TEXT:
         raise ServeError(f"stage user template must be a string of at most {MAX_STAGE_TEXT} characters")
-    if "{prev}" in template:
+    count = template.count("{prev}")
+    if count > MAX_STAGE_PREV_REFS:
+        raise ServeError(
+            f"stage user template may contain at most {MAX_STAGE_PREV_REFS} '{{prev}}' placeholders"
+        )
+    projected = (
+        len(template) + count * (len(prev) - len("{prev}"))
+        if count
+        else len(template) + 2 + len(prev)
+    )
+    if projected > MAX_RENDERED_STAGE_TEXT:
+        raise ServeError(
+            f"rendered stage user prompt ({projected} chars) exceeds limit of {MAX_RENDERED_STAGE_TEXT} characters"
+        )
+    if count:
         return template.replace("{prev}", prev)
     return f"{template}\n\n{prev}"
 
@@ -250,6 +267,15 @@ def _check_text(value, key):
     if not isinstance(value, str) or len(value) > MAX_STAGE_TEXT:
         raise ServeError(f"{key} entries must be null or strings of at most {MAX_STAGE_TEXT} characters")
     return value or None
+
+
+def _check_template(value, key):
+    text = _check_text(value, key)
+    if text is not None and text.count("{prev}") > MAX_STAGE_PREV_REFS:
+        raise ServeError(
+            f"{key} entries may contain at most {MAX_STAGE_PREV_REFS} '{{prev}}' placeholders"
+        )
+    return text
 
 
 def _check_bridge(value, key, allow_callables):
@@ -284,7 +310,7 @@ def stage_options(count, bridges=None, templates=None, system_prompts=None, *, a
         bridge_list = [None] + [one] * (count - 1)
     return (
         bridge_list,
-        _per_stage(templates, count, "cold_stage_user_templates", _check_text),
+        _per_stage(templates, count, "cold_stage_user_templates", _check_template),
         _per_stage(system_prompts, count, "cold_stage_system_prompts", _check_text),
     )
 
@@ -707,6 +733,15 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None):
                 return self._error(400, "request body must be a JSON object")
             if not isinstance(body.get("model"), str):
                 return self._error(400, f"model must be a string; use one of {sorted(table)}")
+            unknown_stage_keys = sorted(
+                k for k in body if isinstance(k, str) and k.startswith("cold_stage_") and k not in STAGE_KEYS
+            )
+            if unknown_stage_keys:
+                return self._error(
+                    400,
+                    f"unknown stage key(s): {', '.join(unknown_stage_keys)}; "
+                    f"supported keys are {', '.join(STAGE_KEYS)}",
+                )
             stage_args = [body.pop(key, None) for key in STAGE_KEYS]
             try:
                 stages = parse_model_spec(body["model"], table)

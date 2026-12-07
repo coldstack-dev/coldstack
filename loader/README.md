@@ -104,8 +104,9 @@ The endpoint accepts at most 32 open connections (more get a 503), bodies up to 
 ### Sequential pipeline controls
 
 A `"<skill>>><voice>"` request can reshape what one stage hands to the next. Each list below has one entry per
-stage (at most one per stage, `null` to skip), and these keys are never forwarded to `llama-server`. A bad name, type
-or a string over 16,384 characters gets a 400 before any stage runs.
+stage (at most one per stage, `null` to skip), and these keys are never forwarded to `llama-server`. Unknown
+`cold_stage_*` keys, bad names or types, strings over 16,384 characters, templates with more than 4 `{prev}`
+placeholders, or rendered prompts over 131,072 characters are rejected.
 
 - `cold_stage_bridge`: how stage output is cleaned before the next stage sees it. One name applies to every
   hand-off; a list sets it per stage (entry `i` cleans the input to stage `i`).
@@ -120,7 +121,7 @@ or a string over 16,384 characters gets a 400 before any stage runs.
   cartridge's signed `prompt_profile` system prompt for that stage only.
 
 ```json
-{"model": "cold/substack-editor>>taylor-voice",
+{"model": "cold/substack-editor-v2-9b>>chesterton-r16-9b",
  "cold_stage_bridge": "voice_beats",
  "cold_stage_user_templates": [null, "Write this as a short post:\n{prev}"],
  "messages": [{"role": "user", "content": "..."}]}
