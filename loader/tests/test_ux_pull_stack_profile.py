@@ -339,14 +339,7 @@ def test_codex_round1_hardening_regressions(env, tmp_path, monkeypatch):
         "https://user:pass@example.com/catalog.json",
     ):
         with pytest.raises(registry.RegistryError):
-            registry._validate_remote_url(bad_url)
-
-    handler = registry._SafeHTTPSRedirectHandler()
-    dummy_req = urllib.request.Request("https://example.com/a")
-    with pytest.raises(registry.RegistryError, match="non-HTTPS"):
-        handler.redirect_request(dummy_req, None, 302, "Found", {}, "http://example.com/downgrade")
-    with pytest.raises(registry.RegistryError, match="non-public|private"):
-        handler.redirect_request(dummy_req, None, 302, "Found", {}, "https://127.0.0.1/secret")
+            registry._resolve_and_validate_remote_url(bad_url)
 
     # 2. Remote catalog cannot select a local archive path
     monkeypatch.setattr(

@@ -2,18 +2,21 @@
 
 from __future__ import annotations
 
+import gzip
 import hashlib
+import http.client
 import ipaddress
 import json
 import os
 import shutil
 import socket
+import ssl
 import tarfile
 import tempfile
-import urllib.error
 import urllib.parse
-import urllib.request
+import zlib
 from pathlib import Path
+from typing import NamedTuple
 
 from . import bundle, scan, serve
 
@@ -22,7 +25,10 @@ CATALOG_MAX_BYTES = 8 << 20
 ARCHIVE_MAX_BYTES = 4 << 30
 MAX_EXTRACTED_BYTES = bundle.ADAPTER_LIMIT + (4 * bundle.META_LIMIT)
 MAX_TAR_ENTRIES = len(bundle.MEMBERS) + 1  # root <id>.cold dir + 5 required files
+MAX_DECOMPRESSED_BYTES = MAX_EXTRACTED_BYTES + (16 << 20)
+MAX_TAR_HEADER_BYTES = 1 << 20
 MAX_REDIRECTS = 5
+REDIRECT_CODES = frozenset((301, 302, 303, 307, 308))
 HTTP_TIMEOUT = 120
 
 
@@ -70,14 +76,28 @@ def _is_remote(source: str) -> bool:
     return source.startswith(("http://", "https://"))
 
 
-def _validate_remote_url(url: str) -> None:
-    """Enforce HTTPS-only public destinations (blocks HTTP downgrade and private/loopback SSRF)."""
+class _RemoteTarget(NamedTuple):
+    host: str
+    port: int
+    path: str
+    ips: tuple[str, ...]
+
+
+def _resolve_and_validate_remote_url(url: str) -> _RemoteTarget:
+    """Enforce HTTPS-only public destinations and return the validated IPs to pin the connection to."""
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme != "https" or not parsed.hostname:
         raise RegistryError(f"refusing non-HTTPS or malformed remote URL: {url!r}")
     if parsed.username or parsed.password:
         raise RegistryError(f"refusing remote URL with embedded credentials: {url!r}")
     host = parsed.hostname.rstrip(".").lower()
+    try:
+        port = parsed.port or 443
+    except ValueError:
+        raise RegistryError(f"refusing remote URL with invalid port: {url!r}") from None
+    path = parsed.path or "/"
+    if parsed.query:
+        path += "?" + parsed.query
     if host in ("localhost", "ip6-localhost", "ip6-loopback") or host.endswith((".local", ".internal", ".localhost")):
         raise RegistryError(f"refusing private or loopback host in URL: {url!r}")
     try:
@@ -87,46 +107,67 @@ def _validate_remote_url(url: str) -> None:
     if ip_literal is not None:
         if not ip_literal.is_global:
             raise RegistryError(f"refusing non-public IP destination: {url!r}")
-        return
+        return _RemoteTarget(host, port, path, (str(ip_literal),))
     try:
-        infos = socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except OSError as exc:
         raise RegistryError(f"could not resolve host {host!r}: {exc}") from None
-    if not infos:
-        raise RegistryError(f"no DNS results for host {host!r}")
+    ips: list[str] = []
     for info in infos:
         addr = ipaddress.ip_address(info[4][0])
         if not addr.is_global:
             raise RegistryError(f"refusing non-public resolved IP {addr} for host {host!r}")
+        if str(addr) not in ips:
+            ips.append(str(addr))
+    if not ips:
+        raise RegistryError(f"no DNS results for host {host!r}")
+    return _RemoteTarget(host, port, path, tuple(ips))
 
 
-class _SafeHTTPSRedirectHandler(urllib.request.HTTPRedirectHandler):
-    def __init__(self, max_redirects: int = MAX_REDIRECTS):
-        super().__init__()
-        self._max_redirects = max_redirects
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS connection whose TCP socket goes to a pre-validated IP while TLS verifies the URL hostname."""
 
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        hops = getattr(req, "_cold_redirect_count", 0) + 1
-        if hops > self._max_redirects:
-            raise RegistryError(f"too many HTTP redirects (>{self._max_redirects})")
-        resolved = urllib.parse.urljoin(req.full_url, newurl)
-        _validate_remote_url(resolved)
-        next_req = super().redirect_request(req, fp, code, msg, headers, resolved)
-        if next_req is not None:
-            next_req._cold_redirect_count = hops  # type: ignore[attr-defined]
-        return next_req
+    def __init__(self, host: str, port: int, pinned_ip: str, timeout: float):
+        super().__init__(host, port, timeout=timeout)
+        self._pinned_ip = pinned_ip
+
+    def connect(self):
+        sock = socket.create_connection((self._pinned_ip, self.port), timeout=self.timeout)
+        try:
+            self.sock = ssl.create_default_context().wrap_socket(sock, server_hostname=self.host)
+        except BaseException:
+            sock.close()
+            raise
 
 
-def _open_https(url: str):
-    _validate_remote_url(url)
-    opener = urllib.request.build_opener(_SafeHTTPSRedirectHandler())
-    req = urllib.request.Request(url, headers={"User-Agent": "cold-loader/0.1"})
-    try:
-        return opener.open(req, timeout=HTTP_TIMEOUT)
-    except RegistryError:
-        raise
-    except (urllib.error.URLError, OSError) as exc:
-        raise RegistryError(f"failed to fetch {url!r}: {exc}") from None
+def _request_pinned(target: _RemoteTarget) -> http.client.HTTPResponse:
+    last_exc: Exception | None = None
+    for ip in target.ips:
+        conn = _PinnedHTTPSConnection(target.host, target.port, ip, HTTP_TIMEOUT)
+        try:
+            conn.request("GET", target.path, headers={"User-Agent": "cold-loader/0.1"})
+            return conn.getresponse()
+        except (OSError, http.client.HTTPException) as exc:
+            conn.close()
+            last_exc = exc
+    raise RegistryError(f"failed to fetch https://{target.host}{target.path}: {last_exc}")
+
+
+def _open_https(url: str) -> http.client.HTTPResponse:
+    for _ in range(MAX_REDIRECTS + 1):
+        resp = _request_pinned(_resolve_and_validate_remote_url(url))
+        if resp.status in REDIRECT_CODES:
+            location = resp.getheader("Location")
+            resp.close()
+            if not location:
+                raise RegistryError(f"redirect from {url!r} has no Location header")
+            url = urllib.parse.urljoin(url, location)
+            continue
+        if resp.status != 200:
+            resp.close()
+            raise RegistryError(f"failed to fetch {url!r}: HTTP {resp.status}")
+        return resp
+    raise RegistryError(f"too many HTTP redirects (>{MAX_REDIRECTS})")
 
 
 def _read_source_bytes(source: str, *, limit: int) -> bytes:
@@ -179,8 +220,34 @@ def _download_verified(source: str, dest: Path, *, expected_sha256: str, expecte
         )
 
 
+class _BoundedDecompressedReader:
+    """File-like reader that enforces a total cap and a re-armable per-phase budget on decompressed bytes."""
+
+    def __init__(self, raw, total_limit: int):
+        self._raw = raw
+        self._total_left = total_limit
+        self._budget_left = 0
+        self._phase = "header"
+
+    def arm(self, budget: int, phase: str) -> None:
+        # tarfile reads ahead up to one record, so each phase gets that much slack.
+        self._budget_left = budget + tarfile.RECORDSIZE
+        self._phase = phase
+
+    def read(self, size: int = -1) -> bytes:
+        cap = min(self._budget_left, self._total_left) + 1
+        data = self._raw.read(cap if size is None or size < 0 else min(size, cap))
+        self._budget_left -= len(data)
+        self._total_left -= len(data)
+        if self._total_left < 0:
+            raise RegistryError(f"archive decompressed size exceeds limit {MAX_DECOMPRESSED_BYTES}")
+        if self._budget_left < 0:
+            raise RegistryError(f"tar {self._phase} exceeded its byte budget")
+        return data
+
+
 def _safe_extract_bundle_tar(archive: Path, workdir: Path, expected_id: str) -> Path:
-    """Stream-extract a .cold.tar.gz archive, enforcing strict entry, type, path, and size limits before reading."""
+    """Stream-extract a .cold.tar.gz archive, bounding every decompressed byte, including tar headers."""
     expected_root = f"{expected_id}.cold"
     seen_files: set[str] = set()
     seen_root_dir = False
@@ -190,57 +257,62 @@ def _safe_extract_bundle_tar(archive: Path, workdir: Path, expected_id: str) -> 
     extract_root.mkdir(mode=0o700)
 
     try:
-        # Streaming mode ("r|gz") checks each header as it arrives without buffering/decompressing the whole tar first.
-        with tarfile.open(archive, "r|gz") as tf:
-            for member in tf:
-                entry_count += 1
-                if entry_count > MAX_TAR_ENTRIES:
-                    raise RegistryError(f"archive contains too many entries (>{MAX_TAR_ENTRIES})")
-                if member.issym() or member.islnk() or member.isdev() or member.isfifo():
-                    raise RegistryError(f"refusing unsafe tar entry type: {member.name!r}")
-                raw_name = member.name.rstrip("/")
-                if raw_name.startswith("./"):
-                    raw_name = raw_name[2:]
-                if not raw_name or raw_name.startswith("/") or "\\" in raw_name:
-                    raise RegistryError(f"refusing unsafe tar path: {member.name!r}")
-                parts = Path(raw_name).parts
-                if any(p in ("", ".", "..") for p in parts):
-                    raise RegistryError(f"refusing path traversal entry: {member.name!r}")
-                if parts[0] != expected_root:
-                    raise RegistryError(f"unexpected top-level tar entry {parts[0]!r}; expected {expected_root!r}")
-                if member.isdir():
-                    if len(parts) != 1:
-                        raise RegistryError(f"unexpected nested directory in bundle tar: {member.name!r}")
-                    if seen_root_dir:
-                        raise RegistryError(f"duplicate root directory entry in bundle tar: {member.name!r}")
-                    seen_root_dir = True
-                    continue
-                if not member.isfile():
-                    raise RegistryError(f"refusing non-regular tar entry: {member.name!r}")
-                if len(parts) != 2 or parts[1] not in bundle.MEMBERS:
-                    raise RegistryError(f"unexpected bundle member: {member.name!r}")
-                fname = parts[1]
-                if fname in seen_files:
-                    raise RegistryError(f"duplicate tar entry for {fname!r}")
-                seen_files.add(fname)
-                limit = bundle.PAYLOAD_LIMITS.get(fname, bundle.META_LIMIT)
-                if member.size < 0 or member.size > limit:
-                    raise RegistryError(f"tar entry {fname!r} size {member.size} exceeds limit {limit}")
-                if total_written + member.size > MAX_EXTRACTED_BYTES:
-                    raise RegistryError(f"archive extracted size exceeds limit {MAX_EXTRACTED_BYTES}")
-                src = tf.extractfile(member)
-                if src is None:
-                    raise RegistryError(f"could not read tar entry {fname!r}")
-                dest_file = extract_root / fname
-                written = 0
-                with src, dest_file.open("wb") as dst:
-                    while chunk := src.read(1 << 20):
-                        written += len(chunk)
-                        total_written += len(chunk)
-                        if written > limit or total_written > MAX_EXTRACTED_BYTES:
-                            raise RegistryError(f"tar entry {fname!r} exceeded size limit during extraction")
-                        dst.write(chunk)
-    except tarfile.TarError as exc:
+        with archive.open("rb") as raw, gzip.GzipFile(fileobj=raw, mode="rb") as gz:
+            reader = _BoundedDecompressedReader(gz, MAX_DECOMPRESSED_BYTES)
+            reader.arm(MAX_TAR_HEADER_BYTES, "header")
+            with tarfile.open(fileobj=reader, mode="r|") as tf:
+                while (member := tf.next()) is not None:
+                    entry_count += 1
+                    if entry_count > MAX_TAR_ENTRIES:
+                        raise RegistryError(f"archive contains too many entries (>{MAX_TAR_ENTRIES})")
+                    if member.issym() or member.islnk() or member.isdev() or member.isfifo():
+                        raise RegistryError(f"refusing unsafe tar entry type: {member.name!r}")
+                    raw_name = member.name.rstrip("/")
+                    if raw_name.startswith("./"):
+                        raw_name = raw_name[2:]
+                    if not raw_name or raw_name.startswith("/") or "\\" in raw_name:
+                        raise RegistryError(f"refusing unsafe tar path: {member.name!r}")
+                    parts = Path(raw_name).parts
+                    if any(p in ("", ".", "..") for p in parts):
+                        raise RegistryError(f"refusing path traversal entry: {member.name!r}")
+                    if parts[0] != expected_root:
+                        raise RegistryError(f"unexpected top-level tar entry {parts[0]!r}; expected {expected_root!r}")
+                    if member.isdir():
+                        if len(parts) != 1:
+                            raise RegistryError(f"unexpected nested directory in bundle tar: {member.name!r}")
+                        if seen_root_dir:
+                            raise RegistryError(f"duplicate root directory entry in bundle tar: {member.name!r}")
+                        seen_root_dir = True
+                        reader.arm(MAX_TAR_HEADER_BYTES, "header")
+                        continue
+                    if not member.isfile():
+                        raise RegistryError(f"refusing non-regular tar entry: {member.name!r}")
+                    if len(parts) != 2 or parts[1] not in bundle.MEMBERS:
+                        raise RegistryError(f"unexpected bundle member: {member.name!r}")
+                    fname = parts[1]
+                    if fname in seen_files:
+                        raise RegistryError(f"duplicate tar entry for {fname!r}")
+                    seen_files.add(fname)
+                    limit = bundle.PAYLOAD_LIMITS.get(fname, bundle.META_LIMIT)
+                    if member.size < 0 or member.size > limit:
+                        raise RegistryError(f"tar entry {fname!r} size {member.size} exceeds limit {limit}")
+                    if total_written + member.size > MAX_EXTRACTED_BYTES:
+                        raise RegistryError(f"archive extracted size exceeds limit {MAX_EXTRACTED_BYTES}")
+                    reader.arm(-(-member.size // tarfile.BLOCKSIZE) * tarfile.BLOCKSIZE, "payload")
+                    src = tf.extractfile(member)
+                    if src is None:
+                        raise RegistryError(f"could not read tar entry {fname!r}")
+                    dest_file = extract_root / fname
+                    written = 0
+                    with src, dest_file.open("wb") as dst:
+                        while chunk := src.read(1 << 16):
+                            written += len(chunk)
+                            total_written += len(chunk)
+                            if written > limit or total_written > MAX_EXTRACTED_BYTES:
+                                raise RegistryError(f"tar entry {fname!r} exceeded size limit during extraction")
+                            dst.write(chunk)
+                    reader.arm(MAX_TAR_HEADER_BYTES, "header")
+    except (tarfile.TarError, gzip.BadGzipFile, EOFError, zlib.error) as exc:
         raise RegistryError(f"invalid .cold.tar.gz archive: {exc}") from None
 
     if seen_files != set(bundle.MEMBERS):

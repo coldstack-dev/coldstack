@@ -70,7 +70,7 @@ def test_serve_dry_run_plans_multi_cartridge_server(env, capsys):
     cmd = plan["backend"]
     assert cmd[cmd.index("-m") + 1] == str(env.base)
     assert [cmd[i + 1] for i, a in enumerate(cmd) if a == "--lora"] == [
-        str(env.tmp / "alpha.cold" / "adapter.gguf"), str(env.tmp / "beta.cold" / "adapter.gguf")]
+        f'{env.tmp / "alpha.cold" / "adapter.gguf"},{env.tmp / "beta.cold" / "adapter.gguf"}']
     assert cmd[-3:] == ["--lora-init-without-apply", "-c", "8192"]
     assert all(v["base_checked"] for v in plan["verified"])
 

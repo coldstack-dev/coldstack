@@ -363,8 +363,11 @@ def child_env():
 
 def server_command(exe, base, verified, host, port, extra=()):
     cmd = [str(exe), "-m", str(base), "--host", host, "--port", str(port)]
-    for bundle in verified:
-        cmd += ["--lora", str(bundle.adapter)]
+    adapters = [str(bundle.adapter) for bundle in verified]
+    if any("," in path for path in adapters):
+        raise ServeError("adapter paths cannot contain ',' because llama-server splits --lora on commas")
+    if adapters:
+        cmd += ["--lora", ",".join(adapters)]
     return cmd + ["--lora-init-without-apply", *check_extra(extra, mode="server")]
 
 
