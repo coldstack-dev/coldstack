@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import math
 import os
 import signal
 import socket
@@ -114,6 +115,11 @@ def defer_interrupts(*, reraise=True):
                 raise KeyboardInterrupt
 
 
+MAX_STACK_ADAPTERS = 4
+MAX_PIPELINE_STAGES = 3
+MAX_LORA_SCALE = 2.0
+
+
 def routes(verified):
     table = {}
     for slot, bundle in enumerate(verified):
@@ -122,6 +128,207 @@ def routes(verified):
             raise ServeError(f"two cartridges share the id {bundle.manifest['id']!r}")
         table[name] = slot
     return table
+
+
+def _lookup_slot(raw_id, table):
+    key = raw_id.strip()
+    if not key:
+        raise ServeError("empty cartridge id in model specification")
+    if key in table:
+        return table[key]
+    prefixed = PREFIX + key if not key.startswith(PREFIX) else key
+    if prefixed in table:
+        return table[prefixed]
+    raise ServeError(f"unknown model {raw_id!r}; use one of {sorted(table)}")
+
+
+def parse_model_spec(model_spec, table):
+    """Parse single ('cold/a' or 'a'), simultaneous ('a+b', 'a@1.0+b@0.75'), or sequential ('a>>b') specs.
+
+    Returns a list of pipeline stages; each stage is a list of (slot, scale) tuples.
+    """
+    if not isinstance(model_spec, str) or not model_spec.strip():
+        raise ServeError(f"model must be a string; use one of {sorted(table)}")
+    raw_stages = model_spec.split(">>")
+    if len(raw_stages) > MAX_PIPELINE_STAGES:
+        raise ServeError(f"sequential pipeline exceeds maximum of {MAX_PIPELINE_STAGES} stages")
+    stages = []
+    for stage_text in raw_stages:
+        stage_text = stage_text.strip()
+        if not stage_text:
+            raise ServeError(f"empty pipeline stage in model {model_spec!r}")
+        if stage_text.startswith(PREFIX) and "+" in stage_text:
+            # Allow 'cold/a+b' as shorthand for 'cold/a+cold/b'
+            stage_text = stage_text[len(PREFIX):]
+        parts = [p.strip() for p in stage_text.split("+")]
+        if len(parts) > MAX_STACK_ADAPTERS:
+            raise ServeError(f"simultaneous LoRA stack exceeds maximum of {MAX_STACK_ADAPTERS} adapters")
+        seen_slots = set()
+        stage_loras = []
+        for part in parts:
+            if not part:
+                raise ServeError(f"empty adapter term in model {model_spec!r}")
+            if "@" in part:
+                name_part, scale_part = part.rsplit("@", 1)
+                try:
+                    scale = float(scale_part)
+                except ValueError:
+                    raise ServeError(f"invalid LoRA scale {scale_part!r} in model {model_spec!r}") from None
+                if not math.isfinite(scale) or not (0.0 <= scale <= MAX_LORA_SCALE):
+                    raise ServeError(f"LoRA scale must be finite and in [0.0, {MAX_LORA_SCALE}], got {scale!r}")
+            else:
+                name_part, scale = part, 1.0
+            slot = _lookup_slot(name_part, table)
+            if slot in seen_slots:
+                raise ServeError(f"duplicate adapter {name_part!r} in simultaneous stack {model_spec!r}")
+            seen_slots.add(slot)
+            stage_loras.append((slot, scale))
+        stages.append(stage_loras)
+    return stages
+
+
+def _lora_payload(stage_loras, count):
+    scale_by_slot = dict(stage_loras)
+    return [{"id": i, "scale": float(scale_by_slot.get(i, 0.0))} for i in range(count)]
+
+
+def apply_prompt_profile(body, profile):
+    """Apply signed manifest prompt_profile defaults to a chat request unless caller opted out via cold_raw."""
+    out = dict(body)
+    cold_raw = bool(out.pop("cold_raw", False))
+    if cold_raw or not profile:
+        return out
+    if "system_prompt" in profile and isinstance(out.get("messages"), list):
+        msgs = list(out["messages"])
+        has_system = any(isinstance(m, dict) and m.get("role") == "system" for m in msgs)
+        if not has_system:
+            msgs.insert(0, {"role": "system", "content": profile["system_prompt"]})
+            out["messages"] = msgs
+    for key in ("temperature", "top_p", "max_tokens", "stop"):
+        if key in profile and key not in out:
+            out[key] = profile[key]
+    if "enable_thinking" in profile:
+        ctk = dict(out.get("chat_template_kwargs") or {}) if isinstance(out.get("chat_template_kwargs"), dict) else {}
+        if "enable_thinking" not in ctk:
+            ctk["enable_thinking"] = profile["enable_thinking"]
+            out["chat_template_kwargs"] = ctk
+    return out
+
+
+def _post_backend_json(backend, path, payload, timeout=600):
+    encoded = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        backend.rstrip("/") + path,
+        data=encoded,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read()
+        return resp.status, resp.headers.get("Content-Type", "application/json"), raw
+
+
+def _run_sequential_pipeline(backend, path, body, stages, verified, *, stage_user_templates=None, timeout=600):
+    """Execute a multi-stage ('a>>b') sequential chat pipeline and return final JSON response dict."""
+    count = len(verified)
+    current_body = dict(body)
+    current_body.pop("stream", None)
+    cold_raw = bool(current_body.get("cold_raw", False))
+    stage_trace = []
+    last_result = None
+
+    for idx, stage_loras in enumerate(stages):
+        primary_slot = stage_loras[0][0]
+        profile = verified[primary_slot].prompt_profile
+        stage_req = dict(current_body)
+        if cold_raw:
+            stage_req["cold_raw"] = True
+        stage_req = apply_prompt_profile(stage_req, profile)
+        stage_req["lora"] = _lora_payload(stage_loras, count)
+        stage_req["stream"] = False
+        status, _, raw = _post_backend_json(backend, path, stage_req, timeout=timeout)
+        if status != 200:
+            raise ServeError(f"pipeline stage {idx + 1} returned HTTP {status}")
+        try:
+            last_result = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise ServeError(f"pipeline stage {idx + 1} returned non-JSON response: {exc}") from None
+        if not isinstance(last_result, dict):
+            raise ServeError(f"pipeline stage {idx + 1} returned non-object JSON response")
+        choices = last_result.get("choices")
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+            raise ServeError(f"pipeline stage {idx + 1} returned missing or malformed choices")
+        msg = choices[0].get("message")
+        if not isinstance(msg, dict) or not isinstance(msg.get("content"), str) or not msg["content"].strip():
+            raise ServeError(f"pipeline stage {idx + 1} returned empty or malformed assistant message")
+        content = msg["content"]
+        stage_trace.append({
+            "stage": idx + 1,
+            "adapters": [
+                {"id": verified[slot].manifest["id"], "scale": scale}
+                for slot, scale in stage_loras
+            ],
+            "chars": len(content),
+        })
+        if idx + 1 < len(stages):
+            next_text = content
+            if stage_user_templates and idx + 1 < len(stage_user_templates) and stage_user_templates[idx + 1]:
+                next_text = stage_user_templates[idx + 1].format(prev=content)
+            # Strip previous system prompt so next stage's prompt_profile applies cleanly
+            current_body = {
+                k: v for k, v in body.items()
+                if k not in ("messages", "stream", "lora")
+            }
+            current_body["messages"] = [{"role": "user", "content": next_text}]
+
+    assert last_result is not None
+    last_result["cold_pipeline_stages"] = stage_trace
+    return last_result
+
+
+def stack_chat(
+    backend,
+    verified,
+    model_spec,
+    messages,
+    *,
+    temperature=None,
+    top_p=None,
+    max_tokens=None,
+    cold_raw=False,
+    stage_user_templates=None,
+    timeout=600,
+):
+    """Importable helper for ColdVoice MCP/Studio, ColdMemory, and Growth to invoke single,
+    simultaneous ('a+b', 'a@1.0+b@0.75'), or sequential ('a>>b') stacked cartridges."""
+    table = routes(verified)
+    stages = parse_model_spec(model_spec, table)
+    body = {"model": model_spec, "messages": list(messages), "cold_raw": cold_raw}
+    if temperature is not None:
+        body["temperature"] = temperature
+    if top_p is not None:
+        body["top_p"] = top_p
+    if max_tokens is not None:
+        body["max_tokens"] = max_tokens
+
+    if len(stages) > 1:
+        return _run_sequential_pipeline(
+            backend,
+            "/v1/chat/completions",
+            body,
+            stages,
+            verified,
+            stage_user_templates=stage_user_templates,
+            timeout=timeout,
+        )
+    stage_loras = stages[0]
+    primary_profile = verified[stage_loras[0][0]].prompt_profile if len(stage_loras) == 1 else None
+    req_body = apply_prompt_profile(body, primary_profile)
+    req_body["lora"] = _lora_payload(stage_loras, len(verified))
+    status, _, raw = _post_backend_json(backend, "/v1/chat/completions", req_body, timeout=timeout)
+    if status != 200:
+        raise ServeError(f"backend returned HTTP {status}")
+    return json.loads(raw.decode("utf-8"))
 
 
 def check_extra(extra, mode="server"):
@@ -156,8 +363,11 @@ def child_env():
 
 def server_command(exe, base, verified, host, port, extra=()):
     cmd = [str(exe), "-m", str(base), "--host", host, "--port", str(port)]
-    for bundle in verified:
-        cmd += ["--lora", str(bundle.adapter)]
+    adapters = [str(bundle.adapter) for bundle in verified]
+    if any("," in path for path in adapters):
+        raise ServeError("adapter paths cannot contain ',' because llama-server splits --lora on commas")
+    if adapters:
+        cmd += ["--lora", ",".join(adapters)]
     return cmd + ["--lora-init-without-apply", *check_extra(extra, mode="server")]
 
 
@@ -403,11 +613,35 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None):
                 return self._error(400, "request body must be a JSON object")
             if not isinstance(body.get("model"), str):
                 return self._error(400, f"model must be a string; use one of {sorted(table)}")
-            slot = table.get(body["model"])
-            if slot is None:
-                return self._error(404, f"unknown model {body.get('model')!r}; use one of {sorted(table)}",
-                                   "model_not_found")
-            body["lora"] = [{"id": i, "scale": 1.0 if i == slot else 0.0} for i in range(count)]
+            try:
+                stages = parse_model_spec(body["model"], table)
+            except ServeError as exc:
+                msg = str(exc)
+                if "unknown model" in msg:
+                    return self._error(404, msg, "model_not_found")
+                return self._error(400, msg)
+
+            if len(stages) > 1:
+                if self.path != "/v1/chat/completions":
+                    return self._error(400, "sequential '>>' pipelines require /v1/chat/completions")
+                if body.get("stream"):
+                    return self._error(400, "sequential '>>' pipelines do not support stream=true")
+                try:
+                    result = _run_sequential_pipeline(backend, self.path, body, stages, verified)
+                except urllib.error.HTTPError as exc:
+                    return self._error(exc.code, f"backend pipeline error: {exc.reason}", "server_error")
+                except (ServeError, OSError, ValueError, TypeError) as exc:
+                    return self._error(502, f"backend unavailable: {exc}", "server_error")
+                return self._json(200, result)
+
+            stage_loras = stages[0]
+            primary_profile = (
+                verified[stage_loras[0][0]].prompt_profile
+                if len(stage_loras) == 1 and self.path == "/v1/chat/completions"
+                else None
+            )
+            body = apply_prompt_profile(body, primary_profile)
+            body["lora"] = _lora_payload(stage_loras, count)
             try:
                 encoded = json.dumps(body).encode()
             except (ValueError, RecursionError):

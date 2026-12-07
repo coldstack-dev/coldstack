@@ -11,6 +11,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -177,8 +178,14 @@ def test_duplicate_cartridge_ids_are_refused(env, two):
 def test_server_command_loads_every_adapter_unapplied(two, env):
     cmd = serve.server_command("llama-server", env.base, two, "localhost", 9000, ["-c", "4096"])
     assert cmd == ["llama-server", "-m", str(env.base), "--host", "localhost", "--port", "9000",
-                   "--lora", str(two[0].adapter), "--lora", str(two[1].adapter),
+                   "--lora", f"{two[0].adapter},{two[1].adapter}",
                    "--lora-init-without-apply", "-c", "4096"]
+
+
+def test_server_command_refuses_adapter_path_with_comma(two, env):
+    odd = SimpleNamespace(adapter=env.tmp / "a,b" / "adapter.gguf")
+    with pytest.raises(serve.ServeError, match="','"):
+        serve.server_command("llama-server", env.base, [two[0], odd], "localhost", 9000)
 
 
 FAKE_SERVER = r'''
@@ -190,7 +197,9 @@ if any(k.startswith("LLAMA_ARG_") for k in os.environ):
     raise SystemExit(4)
 args = sys.argv[1:]
 port = int(args[args.index("--port") + 1])
-adapters = [args[i + 1] for i, a in enumerate(args) if a == "--lora"]
+lora_values = [args[i + 1] for i, a in enumerate(args) if a == "--lora"]
+assert len(lora_values) <= 1, "llama-server keeps only the last --lora; pass one comma-separated value"
+adapters = lora_values[-1].split(",") if lora_values else []
 assert "--lora-init-without-apply" in args
 scales = [1.0] * len(adapters)
 class H(BaseHTTPRequestHandler):
