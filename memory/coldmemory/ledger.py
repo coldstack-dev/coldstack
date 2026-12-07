@@ -9,7 +9,6 @@ moment it is said, so the query tool finds it at once; short confirmations ("yes
 proposal they answered and feed NOW's 48 hour recent list.
 """
 
-import argparse
 import contextlib
 import fcntl
 import json
@@ -369,6 +368,8 @@ def tail(folder, roots=None, every=0):
 
 
 def main(argv=None):
+    import argparse
+
     parser = argparse.ArgumentParser(prog="coldmemory.ledger", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 

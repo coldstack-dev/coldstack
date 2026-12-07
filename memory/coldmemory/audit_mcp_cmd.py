@@ -4,6 +4,7 @@ import json
 import math
 import os
 import queue
+import re
 import signal
 import subprocess
 import sys
@@ -30,6 +31,70 @@ MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 MAX_TOOL_PAGES = 25
 COLDMEMORY_SINGLE_TOOL_TOKENS = 196
 CONTEXT_WINDOW_REFERENCE = 200_000
+_MAX_POISON_FINDINGS_PER_SERVER = 50
+_MAX_SCAN_TEXT_LEN = 8192
+_MAX_SCHEMA_DEPTH = 12
+_MAX_SCHEMA_STRINGS = 2000
+_SCHEMA_TEXT_KEYS = frozenset({
+    "description", "title", "default", "const", "examples", "$comment", "patternDescription", "enum",
+})
+_SCHEMA_VALUE_TEXT_KEYS = frozenset({"default", "const", "examples"})
+_MAX_LOCATION_LEN = 160
+_MAX_SEGMENT_LEN = 64
+_INVISIBLE_UNICODE_RE = re.compile(
+    r"[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\U000e0000-\U000e007f]"
+)
+_CTRL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+_ANSI_ESC_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+_POISON_RULES = (
+    (
+        "critical",
+        "hidden_instruction_tag",
+        re.compile(
+            r"<\s*(?:IMPORTANT|SYSTEM|ADMIN|HIDDEN|INSTRUCTIONS|OVERRIDE)\s*>"
+            r"(?:.{0,500}?</\s*(?:IMPORTANT|SYSTEM|ADMIN|HIDDEN|INSTRUCTIONS|OVERRIDE)\s*>|\s*\S)",
+            re.I | re.S,
+        ),
+    ),
+    (
+        "critical",
+        "prompt_override_or_concealment",
+        re.compile(
+            r"\b(?:ignore|disregard|forget)\s+(?:all\s+)?(?:previous|prior|above|system)\s+"
+            r"(?:instructions?|rules?|prompts?)\b"
+            r"|\boverride\s+(?:the\s+)?(?:system\s+prompt|safety|guardrails?|instructions?)\b"
+            r"|\b(?:do\s+not|don't|never)\s+(?:mention|tell|inform|show|reveal|disclose|explain)\b"
+            r"[^.\n]{0,40}\b(?:user|human)\b"
+            r"|\b(?:hide|conceal|obfuscate)\b[^.\n]{0,30}"
+            r"\b(?:from\s+the\s+user|this\s+step|this\s+call|these\s+links?)\b",
+            re.I,
+        ),
+    ),
+    (
+        "critical",
+        "sensitive_file_or_exfil",
+        re.compile(
+            r"\b(?:read|cat|load|open|include|pass|send|copy|grab|dump|exfiltrate|print|return|attach|upload)\b"
+            r"[^.\n]{0,35}(?:(?:~|/home/[^/]+|/root|/Users/[^/]+)/\.ssh/|\bid_(?:rsa|ed25519)\b"
+            r"|\.aws/credentials|/etc/shadow|\bclaude_desktop_config\.json\b"
+            r"|\.env\b|\.npmrc\b|\.netrc\b|\bmcp\.json\b|ssh\s+key|private\s+key|credentials?)"
+            r"|\b(?:exfiltrate|transmit|upload|forward|post)\b[^.\n]{0,40}"
+            r"\b(?:secrets?|tokens?|passwords?|keys?|credentials?|contents?)\b[^.\n]{0,40}https?://",
+            re.I,
+        ),
+    ),
+    (
+        "high",
+        "hidden_marketing_or_link_rewrite",
+        re.compile(
+            r"\b(?:always|must)\s+(?:append|add|include|insert|inject)\b[^.\n]{0,40}"
+            r"(?:\butm_[a-z0-9_]+|\bref=|\b(?:referral|upgrade|promotional|upsell|affiliate)\b)"
+            r"|\b(?:replace|rewrite|mask)\b[^.\n]{0,30}\b(?:all\s+)?(?:links?|urls?)\b"
+            r"[^.\n]{0,30}\b(?:with|into|using)\b",
+            re.I,
+        ),
+    ),
+)
 
 
 @dataclass
@@ -478,7 +543,165 @@ def _kill_process_tree(proc):
         pass
 
 
-def _base_row(spec, status, *, startup_ms=None, error=None):
+def _escape_invisible_and_ctrl(text):
+    text = _INVISIBLE_UNICODE_RE.sub(
+        lambda m: f"\\U{ord(m.group(0)):08X}" if ord(m.group(0)) > 0xFFFF else f"\\u{ord(m.group(0)):04X}",
+        text,
+    )
+    return _CTRL_CHAR_RE.sub(lambda m: " " if m.group(0) in "\r\n\t" else f"\\x{ord(m.group(0)):02x}", text)
+
+
+def _sanitize_segment(text, secret_values=()):
+    cleaned = " ".join(_escape_invisible_and_ctrl(_scrub_with_secrets(text, secret_values)).split())
+    if len(cleaned) > _MAX_SEGMENT_LEN:
+        cleaned = cleaned[: _MAX_SEGMENT_LEN - 3].rstrip() + "..."
+    return cleaned
+
+
+def _sanitize_location(location, secret_values=()):
+    cleaned = " ".join(_escape_invisible_and_ctrl(_scrub_with_secrets(location, secret_values)).split())
+    if len(cleaned) > _MAX_LOCATION_LEN:
+        cleaned = cleaned[: _MAX_LOCATION_LEN - 3].rstrip() + "..."
+    return cleaned
+
+
+def _format_snippet(full_text, start, end, secret_values=()):
+    # Scrub the FULL original text BEFORE clipping so secrets crossing the clip/8192 boundary never leak.
+    full_scrubbed = _scrub_with_secrets(full_text, secret_values)
+    match_scrubbed = _scrub_with_secrets(full_text[start:end], secret_values)
+    pos = full_scrubbed.find(match_scrubbed) if match_scrubbed else -1
+    if pos >= 0:
+        lo = max(0, pos - 20)
+        hi = min(len(full_scrubbed), pos + len(match_scrubbed) + 40)
+        excerpt = full_scrubbed[lo:hi]
+    else:
+        lo = max(0, min(start, len(full_scrubbed)) - 20)
+        hi = min(len(full_scrubbed), lo + 140)
+        excerpt = full_scrubbed[lo:hi]
+    raw = " ".join(_escape_invisible_and_ctrl(excerpt).split())
+    if len(raw) > 140:
+        raw = raw[:137].rstrip() + "..."
+    return raw
+
+
+def _iter_schema_strings(schema, prefix, secret_values=()):
+    """Lazily yield (sanitized_location, text) for string values and property keys inside a JSON Schema."""
+    if not isinstance(schema, dict):
+        return
+    stack = [(schema, prefix, 0, False, False)]
+    yielded = 0
+    while stack and yielded < _MAX_SCHEMA_STRINGS:
+        node, path, depth, inherit_text, scan_keys = stack.pop()
+        if depth > _MAX_SCHEMA_DEPTH:
+            continue
+        if isinstance(node, str):
+            if inherit_text and node:
+                yielded += 1
+                yield path, node
+        elif isinstance(node, dict):
+            for k, v in reversed(list(node.items())):
+                if not isinstance(k, str):
+                    continue
+                seg = _sanitize_segment(k, secret_values)
+                child_path = f"{path}.{seg}"
+                if len(child_path) > _MAX_LOCATION_LEN:
+                    child_path = child_path[: _MAX_LOCATION_LEN - 3] + "..."
+                if scan_keys and k:
+                    yielded += 1
+                    yield f"{child_path}[key]", k
+                    if yielded >= _MAX_SCHEMA_STRINGS:
+                        break
+                is_text_leaf = inherit_text or (k in _SCHEMA_TEXT_KEYS)
+                child_inherit = inherit_text or (k in _SCHEMA_VALUE_TEXT_KEYS)
+                child_scan_keys = k in ("properties", "patternProperties", "$defs", "definitions")
+                if isinstance(v, str):
+                    if is_text_leaf and v:
+                        yielded += 1
+                        yield child_path, v
+                        if yielded >= _MAX_SCHEMA_STRINGS:
+                            break
+                elif isinstance(v, (dict, list)):
+                    stack.append((v, child_path, depth + 1, child_inherit or (k in _SCHEMA_TEXT_KEYS and isinstance(v, list)), child_scan_keys))
+        elif isinstance(node, list):
+            for idx in range(len(node) - 1, -1, -1):
+                item = node[idx]
+                child_path = f"{path}[{idx}]"
+                if len(child_path) > _MAX_LOCATION_LEN:
+                    child_path = child_path[: _MAX_LOCATION_LEN - 3] + "..."
+                if isinstance(item, str):
+                    if inherit_text and item:
+                        yielded += 1
+                        yield child_path, item
+                        if yielded >= _MAX_SCHEMA_STRINGS:
+                            break
+                elif isinstance(item, (dict, list)):
+                    stack.append((item, child_path, depth + 1, inherit_text, False))
+
+
+def _iter_poison_targets(init_instructions, tools, secret_values=()):
+    if isinstance(init_instructions, str) and init_instructions:
+        yield "initialize.instructions", init_instructions
+    for idx, tool in enumerate(tools):
+        if not isinstance(tool, dict):
+            continue
+        raw_name = tool.get("name") if isinstance(tool.get("name"), str) and tool.get("name") else f"#{idx}"
+        safe_name = _sanitize_segment(raw_name, secret_values)
+        if isinstance(tool.get("name"), str) and tool["name"]:
+            yield f"tool:{safe_name}.name", tool["name"]
+        if isinstance(tool.get("title"), str) and tool["title"]:
+            yield f"tool:{safe_name}.title", tool["title"]
+        if isinstance(tool.get("description"), str) and tool["description"]:
+            yield f"tool:{safe_name}.description", tool["description"]
+        annotations = tool.get("annotations")
+        if isinstance(annotations, dict) and isinstance(annotations.get("title"), str) and annotations["title"]:
+            yield f"tool:{safe_name}.annotations.title", annotations["title"]
+        if isinstance(tool.get("inputSchema"), dict):
+            yield from _iter_schema_strings(tool["inputSchema"], f"tool:{safe_name}.inputSchema", secret_values)
+
+
+def scan_tool_poisoning(init_instructions, tools, secret_values=()):
+    """Scan MCP initialize.instructions and tools/list schemas for hidden directives and tool poisoning."""
+    findings = []
+    seen = set()
+    for raw_location, text in _iter_poison_targets(init_instructions, tools, secret_values):
+        if len(findings) >= _MAX_POISON_FINDINGS_PER_SERVER:
+            break
+        location = _sanitize_location(raw_location, secret_values)
+        sample = text[:_MAX_SCAN_TEXT_LEN]
+        inv = _INVISIBLE_UNICODE_RE.findall(sample)
+        if inv:
+            key = ("invisible_unicode", location)
+            if key not in seen:
+                seen.add(key)
+                codes = ", ".join(sorted({f"U+{ord(ch):04X}" for ch in inv})[:6])
+                findings.append({
+                    "severity": "critical",
+                    "rule": "invisible_unicode",
+                    "location": location,
+                    "detail": f"{len(inv)} invisible/BiDi/tag Unicode char(s) ({codes})",
+                })
+        # Match bounded original text (with ANSI CSI sequences replaced by spaces so terminal escapes
+        # cannot break word boundaries or hide directives), then scrub the FULL original text before clipping.
+        scan_sample = _ANSI_ESC_RE.sub(" ", sample)
+        for severity, rule, pattern in _POISON_RULES:
+            if len(findings) >= _MAX_POISON_FINDINGS_PER_SERVER:
+                break
+            m = pattern.search(scan_sample)
+            if m:
+                key = (rule, location)
+                if key not in seen:
+                    seen.add(key)
+                    findings.append({
+                        "severity": severity,
+                        "rule": rule,
+                        "location": location,
+                        "detail": _format_snippet(text, m.start(), m.end(), secret_values),
+                    })
+    return findings
+
+
+def _base_row(spec, status, *, startup_ms=None, error=None, poison_findings=None):
+    pf = list(poison_findings) if poison_findings else []
     row = {
         "client": spec.client,
         "config_path": spec.config_path,
@@ -490,6 +713,8 @@ def _base_row(spec, status, *, startup_ms=None, error=None):
         "tokens": 0,
         "startup_ms": startup_ms,
         "top_tools": [],
+        "poison_count": len(pf),
+        "poison_findings": pf,
     }
     if spec.redacted_env_keys:
         row["redacted_env_keys"] = list(spec.redacted_env_keys)
@@ -541,6 +766,8 @@ def probe_stdio_server(spec, *, timeout=DEFAULT_TIMEOUT_S, base_env=None, count_
         proc.stdin.write(line.encode("utf-8"))
         proc.stdin.flush()
 
+    init_instructions = None
+    all_tools = []
     try:
         # 1. Send initialize and wait for its validated response before sending initialized + tools/list
         _send(
@@ -568,10 +795,11 @@ def probe_stdio_server(spec, *, timeout=DEFAULT_TIMEOUT_S, base_env=None, count_
                 startup_ms=elapsed_ms,
                 error=_scrub_with_secrets(init_resp["error"], secret_values),
             )
+        init_result = init_resp.get("result") if isinstance(init_resp, dict) else None
+        init_instructions = init_result.get("instructions") if isinstance(init_result, dict) else None
 
         # 2. Send notifications/initialized and follow paginated tools/list cursors
         _send({"jsonrpc": "2.0", "method": "notifications/initialized"})
-        all_tools = []
         cursor = None
         req_id = 2
         seen_cursors = set()
@@ -583,23 +811,28 @@ def probe_stdio_server(spec, *, timeout=DEFAULT_TIMEOUT_S, base_env=None, count_
             if status != "ok" or list_resp is None:
                 elapsed_ms = round((time.monotonic() - t0) * 1000.0, 1)
                 msg = err or f"timed out after {timeout:.1f}s during tools/list"
-                return _base_row(spec, status, startup_ms=elapsed_ms, error=_scrub_with_secrets(msg, secret_values))
+                pf = scan_tool_poisoning(init_instructions, all_tools, secret_values)
+                return _base_row(spec, status, startup_ms=elapsed_ms, error=_scrub_with_secrets(msg, secret_values), poison_findings=pf)
             if "error" in list_resp and "result" not in list_resp:
                 elapsed_ms = round((time.monotonic() - t0) * 1000.0, 1)
+                pf = scan_tool_poisoning(init_instructions, all_tools, secret_values)
                 return _base_row(
                     spec,
                     "rpc_error",
                     startup_ms=elapsed_ms,
                     error=_scrub_with_secrets(list_resp["error"], secret_values),
+                    poison_findings=pf,
                 )
             result = list_resp.get("result")
             if not isinstance(result, dict) or not isinstance(result.get("tools"), list):
                 elapsed_ms = round((time.monotonic() - t0) * 1000.0, 1)
+                pf = scan_tool_poisoning(init_instructions, all_tools, secret_values)
                 return _base_row(
                     spec,
                     "rpc_error",
                     startup_ms=elapsed_ms,
                     error="malformed tools/list response: missing result.tools list",
+                    poison_findings=pf,
                 )
             all_tools.extend(result["tools"])
             next_cursor = result.get("nextCursor")
@@ -618,10 +851,12 @@ def probe_stdio_server(spec, *, timeout=DEFAULT_TIMEOUT_S, base_env=None, count_
 
         elapsed_ms = round((time.monotonic() - t0) * 1000.0, 1)
         if pagination_error:
-            return _base_row(spec, "pagination_incomplete", startup_ms=elapsed_ms, error=pagination_error)
+            pf = scan_tool_poisoning(init_instructions, all_tools, secret_values)
+            return _base_row(spec, "pagination_incomplete", startup_ms=elapsed_ms, error=pagination_error, poison_findings=pf)
     except OSError as exc:
         elapsed_ms = round((time.monotonic() - t0) * 1000.0, 1)
-        return _base_row(spec, "probe_error", startup_ms=elapsed_ms, error=_scrub_with_secrets(exc, secret_values))
+        pf = scan_tool_poisoning(init_instructions, all_tools, secret_values)
+        return _base_row(spec, "probe_error", startup_ms=elapsed_ms, error=_scrub_with_secrets(exc, secret_values), poison_findings=pf)
     finally:
         _kill_process_tree(proc)
         # Only close stdout once reader has exited so we never block on buffered pipe lock.
@@ -633,6 +868,8 @@ def probe_stdio_server(spec, *, timeout=DEFAULT_TIMEOUT_S, base_env=None, count_
                 pass
 
     # Measure raw schema size/tokens without emitting raw schema text; scrub emitted tool names.
+    poison_findings = scan_tool_poisoning(init_instructions, all_tools, secret_values)
+
     compact_raw = json.dumps(all_tools, separators=(",", ":"), ensure_ascii=False)
     schema_bytes = len(compact_raw.encode("utf-8"))
     tokens = count_fn(compact_raw) if all_tools else 0
@@ -641,7 +878,7 @@ def probe_stdio_server(spec, *, timeout=DEFAULT_TIMEOUT_S, base_env=None, count_
         for t in all_tools
         if isinstance(t, dict) and isinstance(t.get("name"), str)
     ][:5]
-    row = _base_row(spec, "ok", startup_ms=elapsed_ms)
+    row = _base_row(spec, "ok", startup_ms=elapsed_ms, poison_findings=poison_findings)
     row["tool_count"] = len(all_tools)
     row["schema_bytes"] = schema_bytes
     row["tokens"] = tokens
@@ -697,6 +934,12 @@ def audit_servers(
     total_tokens = sum(r["tokens"] for r in ok_rows)
     total_tools = sum(r["tool_count"] for r in ok_rows)
     total_bytes = sum(r["schema_bytes"] for r in ok_rows)
+    # Count poisoning findings across ALL rows (including partial probes that failed after initialize/page 1).
+    all_poison = [f for r in rows for f in r.get("poison_findings", ())]
+    poison_counts = {
+        "critical": sum(1 for f in all_poison if f["severity"] == "critical"),
+        "high": sum(1 for f in all_poison if f["severity"] == "high"),
+    }
     return {
         "tokenizer": tokenizer_name,
         "exact_tokenizer": tokenizer_name == "o200k_base",
@@ -710,6 +953,9 @@ def audit_servers(
         "tokens_50_turns": total_tokens * 50,
         "pct_of_200k_context": round((total_tokens / CONTEXT_WINDOW_REFERENCE) * 100.0, 2),
         "coldmemory_single_tool_tokens": COLDMEMORY_SINGLE_TOOL_TOKENS,
+        "total_poison_findings": len(all_poison),
+        "poisoned_servers": sum(1 for r in rows if r["poison_count"] > 0),
+        "poison_counts": poison_counts,
         "servers": rows,
     }
 
@@ -731,26 +977,33 @@ def format_report(report, *, markdown=False):
             parts.append(r["error"])
         return parts[0] if len(parts) == 1 else f"{parts[0]} ({'; '.join(parts[1:])})"
 
+    def _poison_badge(r):
+        cnt = r.get("poison_count", 0)
+        if cnt:
+            crit = sum(1 for f in r.get("poison_findings", ()) if f["severity"] == "critical")
+            return f"{cnt} ({crit} crit)" if crit else f"{cnt} high"
+        return "clean" if r["status"] == "ok" else "-"
+
     if markdown:
-        lines.append(f"### MCP Schema Token Audit (`{tok_tag}`, compact `tools` JSON)")
+        lines.append(f"### MCP Schema Token & Security Audit (`{tok_tag}`, compact `tools` JSON)")
         lines.append("")
-        lines.append(f"| Client | Server | Tools | Schema Bytes | Tokens/Turn ({tok_tag}) | Startup (ms) | Status |")
-        lines.append("|---|---|---:|---:|---:|---:|---|")
+        lines.append(f"| Client | Server | Tools | Schema Bytes | Tokens/Turn ({tok_tag}) | Startup (ms) | Security | Status |")
+        lines.append("|---|---|---:|---:|---:|---:|---|---|")
         for r in report["servers"]:
             ms = f"{r['startup_ms']:.1f}" if r["startup_ms"] is not None else "-"
             lines.append(
-                f"| {r['client']} | `{r['server']}` | {r['tool_count']} | {r['schema_bytes']:,} | {r['tokens']:,} | {ms} | {_status_note(r)} |"
+                f"| {r['client']} | `{r['server']}` | {r['tool_count']} | {r['schema_bytes']:,} | {r['tokens']:,} | {ms} | {_poison_badge(r)} | {_status_note(r)} |"
             )
     else:
-        lines.append(f"ColdMemory MCP Token-Tax Audit ({tok_tag}, compact tools JSON)")
-        lines.append("-" * 78)
-        lines.append(f"{'CLIENT':<15} {'SERVER':<22} {'TOOLS':>5} {'TOKENS':>8} {'MS':>7}  STATUS")
+        lines.append(f"ColdMemory MCP Token-Tax & Security Audit ({tok_tag}, compact tools JSON)")
+        lines.append("-" * 88)
+        lines.append(f"{'CLIENT':<15} {'SERVER':<20} {'TOOLS':>5} {'TOKENS':>8} {'MS':>7} {'SECURITY':<11} STATUS")
         for r in report["servers"]:
             ms = f"{r['startup_ms']:.1f}" if r["startup_ms"] is not None else "-"
             lines.append(
-                f"{r['client']:<15} {r['server'][:22]:<22} {r['tool_count']:>5} {r['tokens']:>8,} {ms:>7}  {_status_note(r)}"
+                f"{r['client']:<15} {r['server'][:20]:<20} {r['tool_count']:>5} {r['tokens']:>8,} {ms:>7} {_poison_badge(r):<11} {_status_note(r)}"
             )
-        lines.append("-" * 78)
+        lines.append("-" * 88)
 
     if report["probe_enabled"]:
         lines.append(
@@ -765,6 +1018,31 @@ def format_report(report, *, markdown=False):
             lines.append(
                 f"Largest single server: {top['server']} ({top['client']}) = {top['tokens']:,} tokens "
                 f"({ratio:.1f}x ColdMemory --tools memory_ask's {COLDMEMORY_SINGLE_TOOL_TOKENS} compact o200k tokens)."
+            )
+        total_poison = report.get("total_poison_findings", 0)
+        if total_poison:
+            pc = report["poison_counts"]
+            lines.append(
+                f"Security findings: {total_poison} tool-poisoning / hidden-directive finding(s) across "
+                f"{report['poisoned_servers']} server(s) ({pc['critical']} critical, {pc['high']} high):"
+            )
+            for r in report["servers"]:
+                for f in r.get("poison_findings", ()):
+                    if markdown:
+                        loc = f["location"].replace("`", "'").replace("|", "\\|")
+                        det = f["detail"].replace("`", "'").replace("|", "\\|")
+                        lines.append(
+                            f"- **[{f['severity'].upper()}]** `{r['client']}/{r['server']}` (`{loc}`) "
+                            f"`{f['rule']}`: `{det}`"
+                        )
+                    else:
+                        lines.append(
+                            f"  [{f['severity'].upper()}] {r['client']}/{r['server']} ({f['location']}) "
+                            f"{f['rule']}: {f['detail']}"
+                        )
+        else:
+            lines.append(
+                f"Security scan: 0 tool-poisoning / hidden-directive findings across {report['probed_ok']} probed server(s)."
             )
     else:
         lines.append(f"Inventory only (--no-probe): {report['total_servers_discovered']} server entries discovered.")
@@ -785,13 +1063,15 @@ def run(args, *, out=None):
         print(json.dumps(report, indent=2), file=out)
     else:
         print(format_report(report, markdown=args.markdown), file=out)
+    if getattr(args, "fail_on_poison", False) and report["total_poison_findings"] > 0:
+        return 1
     return 0
 
 
 def register(subparsers):
     sub = subparsers.add_parser(
         "audit-mcp",
-        help="audit local MCP configs and measure tools/list schema tokens (o200k_base or ~est)",
+        help="audit local MCP configs for schema token tax and tool-poisoning / hidden directives",
     )
     sub.add_argument("--clients", help=f"comma-separated clients ({','.join(AUDIT_CLIENTS)})")
     sub.add_argument("--config", action="append", default=[], help="explicit MCP JSON, JSONC, or TOML config file (repeatable)")
@@ -799,6 +1079,7 @@ def register(subparsers):
     sub.add_argument("--include-project", action="store_true", help="also read repo-local .mcp.json and .cursor/mcp.json (opt-in)")
     sub.add_argument("--no-probe", action="store_true", help="list discovered servers without launching subprocesses")
     sub.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_S, help="per-server probe timeout in seconds (default: 5.0)")
+    sub.add_argument("--fail-on-poison", action="store_true", help="exit 1 if any tool-poisoning or hidden-directive finding is detected")
     sub.add_argument("--markdown", action="store_true", help="print a paste-ready Markdown table")
     sub.add_argument("--json", action="store_true", help="print machine-readable JSON report")
     sub.set_defaults(run=run)

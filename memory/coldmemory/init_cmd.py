@@ -741,8 +741,8 @@ def _split_coldmemory_hook_tokens(tokens):
     if not rest:
         return None
     prog = Path(rest[0]).name
-    if prog == "coldmemory" and len(rest) >= 2 and rest[1] == "brief":
-        return "brief", has_custom_env, rest[2:]
+    if prog == "coldmemory" and len(rest) >= 2 and rest[1] in ("brief", "hook"):
+        return rest[1], has_custom_env, rest[2:]
     if _PYTHON_INTERP.fullmatch(prog):
         j = 1
         while j < len(rest) and rest[j].startswith("-"):
@@ -755,10 +755,10 @@ def _split_coldmemory_hook_tokens(tokens):
                     mod, next_idx = rest[j + 1], j + 2
                 else:
                     return None
-                if mod == "coldmemory.push":
-                    return "push", has_custom_env, rest[next_idx:]
-                if mod == "coldmemory" and next_idx < len(rest) and rest[next_idx] == "brief":
-                    return "brief", has_custom_env, rest[next_idx + 1:]
+                if mod in ("coldmemory.push", "coldmemory.hook_cmd"):
+                    return ("hook" if mod == "coldmemory.hook_cmd" else "push"), has_custom_env, rest[next_idx:]
+                if mod == "coldmemory" and next_idx < len(rest) and rest[next_idx] in ("brief", "hook"):
+                    return rest[next_idx], has_custom_env, rest[next_idx + 1:]
                 return None
             if flag in ("-W", "-X", "--check-hash-based-pycs") and j + 1 < len(rest):
                 j += 2
@@ -798,6 +798,11 @@ def _hook_args_are_customized(tokens):
             i += 1 if eq else 2
         elif len(flag) >= 3 and "--local-unsigned".startswith(flag) and not eq:
             i += 1
+        elif len(flag) >= 5 and "--max-tokens".startswith(flag):
+            tok_val = val if eq else (str(hook_args[i + 1]) if i + 1 < len(hook_args) else None)
+            if tok_val != "150":
+                return True
+            i += 1 if eq else 2
         else:
             return True
     return False

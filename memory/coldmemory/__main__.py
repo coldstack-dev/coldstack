@@ -92,6 +92,12 @@ def main(argv=None):
     if argv[:1] == ["mcp"]:
         from . import mcp_server
         return mcp_server.main(argv[1:])
+    if argv[:1] == ["hook"]:
+        from . import hook_cmd
+        code = hook_cmd.main(argv[1:])
+        if isinstance(code, int) and code:
+            sys.exit(code)
+        return
     if argv[:1] == ["snippet"]:
         from . import hooks_snippet
         return hooks_snippet.main(argv[1:])
@@ -156,6 +162,7 @@ def main(argv=None):
     for name in ("decide", "decisions", "forget"):
         commands.add_parser(name, add_help=False, help=f"decision ledger: python -m coldmemory.ledger {name} --help")
     commands.add_parser("snippet", add_help=False, help="print MCP config snippet for a client: coldmemory snippet --help")
+    commands.add_parser("hook", add_help=False, help="zero-forget auto-recall hook (UserPromptSubmit/SessionStart/PostCompact): coldmemory hook --help")
     commands.add_parser("mcp", add_help=False, help="run the stdio MCP server: coldmemory mcp --help")
     args = parser.parse_args(argv)
     try:

@@ -1,3 +1,3 @@
 name: coldmemory
-version: 0.4.8
+version: 0.5.0
 description: "ColdMemory: owner decisions in force (NOW) after every compression, plus file:line quotes from the full archive each turn."

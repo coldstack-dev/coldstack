@@ -1,7 +1,7 @@
 {
   "$schema": "https://www.schemastore.org/claude-code-plugin-manifest.json",
   "name": "coldmemory",
-  "version": "0.4.8",
+  "version": "0.5.0",
   "description": "Local-first AI agent memory with live file:line disk grounding, Keyed Decision Ledger, automatic secret redaction, and 234-token single-tool MCP (pure Python stdlib, zero API keys).",
   "author": {
     "name": "ColdStack",
