@@ -38,7 +38,7 @@ def _norm_ws(text: str) -> str:
 
 
 def _content_words(text: str) -> set[str]:
-    return {w for w in re.findall(r"[a-z0-9]{4,}", text.casefold()) if w not in _STOPWORDS}
+    return {w for w in re.findall(r"[a-z]{4,}", text.casefold()) if w not in _STOPWORDS}
 
 
 def _token_present(text: str, token: str) -> bool:

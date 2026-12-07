@@ -154,6 +154,11 @@ def test_thesis_dedup_keeps_distinct_claims_and_ranges():
     unrelated_num = "# THESIS\n- Rate is 5 pp.\n# SECTION BEATS\n## 1. A\n- FACTS: Unrelated code 5.\n"
     assert "Rate is 5 pp." in extract_voice_beats(unrelated_num)
 
+    unrelated_four_digit = (
+        "# THESIS\n- Rate is 5000 pp.\n# SECTION BEATS\n## 1. A\n- FACTS: Unrelated code 5000.\n"
+    )
+    assert "Rate is 5000 pp." in extract_voice_beats(unrelated_four_digit)
+
     distinct_no_digit = (
         "# THESIS\n- ColdStack supports offline signing.\n"
         "# SECTION BEATS\n## 1. A\n- FACTS: Benchmarks ran on RTX 2070S.\n"
