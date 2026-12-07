@@ -253,11 +253,15 @@ def _run_sequential_pipeline(backend, path, body, stages, verified, *, stage_use
             last_result = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, ValueError) as exc:
             raise ServeError(f"pipeline stage {idx + 1} returned non-JSON response: {exc}") from None
-        choices = last_result.get("choices") or []
-        content = ""
-        if choices and isinstance(choices[0], dict):
-            msg = choices[0].get("message") or {}
-            content = msg.get("content") or ""
+        if not isinstance(last_result, dict):
+            raise ServeError(f"pipeline stage {idx + 1} returned non-object JSON response")
+        choices = last_result.get("choices")
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+            raise ServeError(f"pipeline stage {idx + 1} returned missing or malformed choices")
+        msg = choices[0].get("message")
+        if not isinstance(msg, dict) or not isinstance(msg.get("content"), str) or not msg["content"].strip():
+            raise ServeError(f"pipeline stage {idx + 1} returned empty or malformed assistant message")
+        content = msg["content"]
         stage_trace.append({
             "stage": idx + 1,
             "adapters": [
@@ -623,7 +627,7 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None):
                     result = _run_sequential_pipeline(backend, self.path, body, stages, verified)
                 except urllib.error.HTTPError as exc:
                     return self._error(exc.code, f"backend pipeline error: {exc.reason}", "server_error")
-                except (ServeError, OSError) as exc:
+                except (ServeError, OSError, ValueError, TypeError) as exc:
                     return self._error(502, f"backend unavailable: {exc}", "server_error")
                 return self._json(200, result)
 

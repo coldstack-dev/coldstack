@@ -272,6 +272,10 @@ def validate_prompt_profile(profile, *, deny=()):
         if (not isinstance(stop, list) or not (1 <= len(stop) <= 8)
                 or not all(isinstance(s, str) and 1 <= len(s) <= 64 and "\x00" not in s for s in stop)):
             raise BundleError("prompt_profile.stop must be a list of 1..8 non-empty strings up to 64 chars")
+        for s in stop:
+            stop_priv = privacy_findings("prompt_profile.stop", s, deny)
+            if stop_priv:
+                raise BundleError("refusing private data in prompt_profile:\n  " + "\n  ".join(stop_priv))
 
 
 def validate(m):

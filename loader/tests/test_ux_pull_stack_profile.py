@@ -111,8 +111,9 @@ def test_cold_run_dry_run_injects_prompt_profile_and_input_file(env, capsys):
     profile = {
         "system_prompt": "Extract JSON strictly.",
         "temperature": 0.0,
-        "enable_thinking": False,
+        "enable_thinking": True,
         "max_tokens": 256,
+        "stop": ["END_JSON"],
     }
     bdir = env.make("doc-runner", prompt_profile=profile)
     inp = env.tmp / "receipt.txt"
@@ -127,8 +128,9 @@ def test_cold_run_dry_run_injects_prompt_profile_and_input_file(env, capsys):
     cmd = out["command"]
     assert "--system-prompt" in cmd and "Extract JSON strictly." in cmd
     assert "--temp" in cmd and "0.0" in cmd
-    assert "--reasoning" in cmd and "off" in cmd
-    assert "--single-turn" in cmd and "Coffee $4.50\n" in cmd
+    assert "--reasoning" in cmd and "on" in cmd
+    assert "-r" in cmd and "END_JSON" in cmd
+    assert "--single-turn" in cmd and "-f" in cmd and str(inp) in cmd
 
     # --raw opts out of prompt_profile injection
     rc2 = cli.run([
@@ -323,3 +325,141 @@ def test_serve_stacking_simultaneous_sequential_prompt_profile_and_helper(env):
         proxy.shutdown()
         proxy.server_close()
         backend.close()
+
+
+def test_codex_round1_hardening_regressions(env, tmp_path, monkeypatch):
+    # 1. URL / SSRF / redirect-downgrade protections
+    for bad_url in (
+        "http://example.com/catalog.json",
+        "https://localhost/catalog.json",
+        "https://127.0.0.1/catalog.json",
+        "https://10.0.0.5/catalog.json",
+        "https://169.254.169.254/latest/meta-data",
+        "https://host.internal/catalog.json",
+        "https://user:pass@example.com/catalog.json",
+    ):
+        with pytest.raises(registry.RegistryError):
+            registry._validate_remote_url(bad_url)
+
+    handler = registry._SafeHTTPSRedirectHandler()
+    dummy_req = urllib.request.Request("https://example.com/a")
+    with pytest.raises(registry.RegistryError, match="non-HTTPS"):
+        handler.redirect_request(dummy_req, None, 302, "Found", {}, "http://example.com/downgrade")
+    with pytest.raises(registry.RegistryError, match="non-public|private"):
+        handler.redirect_request(dummy_req, None, 302, "Found", {}, "https://127.0.0.1/secret")
+
+    # 2. Remote catalog cannot select a local archive path
+    monkeypatch.setattr(
+        registry,
+        "load_catalog",
+        lambda src: {
+            "cartridges": [{
+                "id": "demo-local",
+                "bundle_sha256": "a" * 64,
+                "bundle_bytes": 100,
+                "release_url": "/etc/passwd",
+            }]
+        },
+    )
+    with pytest.raises(registry.RegistryError, match="https:// release_url"):
+        registry.pull_cartridge(
+            "demo-local",
+            catalog_source="https://example.com/catalog.json",
+            trust_path=env.trust_file,
+            store_dir=tmp_path / "store",
+        )
+    monkeypatch.undo()
+
+    # 3. Tar streaming rejects duplicate root dir entries
+    dup_tar = tmp_path / "dup.cold.tar.gz"
+    with tarfile.open(dup_tar, "w:gz") as tf:
+        for _ in range(2):
+            dinfo = tarfile.TarInfo("demo-dup.cold")
+            dinfo.type = tarfile.DIRTYPE
+            tf.addfile(dinfo)
+    (tmp_path / "ext").mkdir()
+    with pytest.raises(registry.RegistryError, match="duplicate root directory"):
+        registry._safe_extract_bundle_tar(dup_tar, tmp_path / "ext", "demo-dup")
+
+    # 4. pull_cartridge verifies embedded coldstack-certified eval_receipt when certified_key_ids passed
+    kid = bundle.public_key_id(env.key.public_key())
+    cert_receipt = {
+        "schema": "coldcartridge-eval/v1",
+        "attestation": {
+            "issuer": "coldstack.dev",
+            "certification_level": "coldstack-certified",
+            "key_id": kid,
+            "revocation_url": "https://coldstack.dev/.well-known/coldstack-revocations.json",
+        },
+        "benchmark_id": "demo-100",
+        "dataset_sha256": "b" * 64,
+        "seed": 42,
+        "repro_cmd": "python3 eval.py",
+        "evaluated_at": "2026-12-07T00:00:00Z",
+        "base_metrics": {"pass_rate": 0.5},
+        "adapter_metrics": {"pass_rate": 0.99},
+    }
+    b_cert = env.make("cert-skill", eval_receipt=cert_receipt)
+    cert_tar = tmp_path / "cert-skill.cold.tar.gz"
+    with tarfile.open(cert_tar, "w:gz") as tf:
+        tf.add(b_cert, arcname="cert-skill.cold")
+    cb = cert_tar.read_bytes()
+    cat = tmp_path / "cert_cat.json"
+    cat.write_text(json.dumps({
+        "cartridges": [{
+            "id": "cert-skill",
+            "bundle_sha256": hashlib.sha256(cb).hexdigest(),
+            "bundle_bytes": len(cb),
+            "release_url": "cert-skill.cold.tar.gz",
+        }]
+    }), encoding="utf-8")
+    res = registry.pull_cartridge(
+        "cert-skill",
+        catalog_source=cat,
+        trust_path=env.trust_file,
+        certified_key_ids=[kid],
+        store_dir=tmp_path / "cert-store",
+    )
+    assert res["status"] == "installed"
+
+    # 5. validate_prompt_profile rejects private paths in stop strings
+    with pytest.raises(bundle.BundleError, match="private data"):
+        bundle.validate_prompt_profile({"stop": ["/home/alice/stop"]})
+
+    # 6. Sequential pipeline rejects empty/malformed upstream assistant output cleanly (HTTP 502 / ServeError)
+    b1 = env.make("s1")
+    b2 = env.make("s2")
+    verified = [bundle.verify(b1, env.trust, env.base), bundle.verify(b2, env.trust, env.base)]
+
+    class _EmptyBackendHandler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            _ = self.rfile.read(int(self.headers["Content-Length"]))
+            raw = json.dumps({"choices": [{"message": {"content": ""}}]}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+    empty_srv = ThreadingHTTPServer(("127.0.0.1", 0), _EmptyBackendHandler)
+    empty_url = f"http://127.0.0.1:{empty_srv.server_address[1]}"
+    threading.Thread(target=empty_srv.serve_forever, daemon=True).start()
+    proxy = serve.make_proxy(empty_url, verified, host="127.0.0.1", port=0)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    try:
+        code, body = _http_post(
+            f"http://127.0.0.1:{proxy.server_address[1]}/v1/chat/completions",
+            {"model": "s1>>s2", "messages": [{"role": "user", "content": "hi"}]},
+        )
+        assert code == 502
+        assert "empty or malformed assistant message" in body["error"]["message"]
+        with pytest.raises(serve.ServeError, match="empty or malformed"):
+            serve.stack_chat(empty_url, verified, "s1>>s2", [{"role": "user", "content": "hi"}])
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+        empty_srv.shutdown()
+        empty_srv.server_close()

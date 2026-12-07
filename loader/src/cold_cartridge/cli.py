@@ -71,21 +71,30 @@ def _resolve_trust(trust):
     return trust if trust is not None else bundle.default_trust_path()
 
 
+def _resolve_cert_ids(trust, certified_key_ids):
+    if certified_key_ids:
+        return list(certified_key_ids)
+    if trust is None:
+        return sorted(bundle.DEFAULT_CERTIFIED_KEY_IDS)
+    return None
+
+
 def _resolve_paths(refs):
     return [registry.resolve_bundle_ref(p) for p in refs]
 
 
 def _verify_all(paths, trust, base, certified_key_ids=None):
     trusted = bundle.load_trust(_resolve_trust(trust))
-    return [bundle.verify(p, trusted, base, certified_key_ids=certified_key_ids) for p in _resolve_paths(paths)]
+    eff_cert = _resolve_cert_ids(trust, certified_key_ids)
+    return [bundle.verify(p, trusted, base, certified_key_ids=eff_cert) for p in _resolve_paths(paths)]
 
 
 def _verify_snapshots(a, workdir):
     trusted = bundle.load_trust(_resolve_trust(a.trust))
     base = bundle.stage_base(a.base, workdir, a.base_in_place)
-    cert_ids = getattr(a, "certified_key_id", None) or None
+    eff_cert = _resolve_cert_ids(a.trust, getattr(a, "certified_key_id", None))
     verified = [
-        bundle.verify(p, trusted, base, Path(workdir) / f"{n}.cold", certified_key_ids=cert_ids)
+        bundle.verify(p, trusted, base, Path(workdir) / f"{n}.cold", certified_key_ids=eff_cert)
         for n, p in enumerate(_resolve_paths(a.bundles))
     ]
     return verified, base
@@ -216,8 +225,11 @@ def _profile_cli_args(profile, existing_extra):
         added.extend(("--top-p", str(profile["top_p"])))
     if "max_tokens" in profile and not ({"-n", "--predict", "--n-predict"} & present):
         added.extend(("-n", str(profile["max_tokens"])))
-    if profile.get("enable_thinking") is False and not ({"--reasoning", "-rea"} & present):
-        added.extend(("--reasoning", "off"))
+    if "enable_thinking" in profile and not ({"--reasoning", "-rea"} & present):
+        added.extend(("--reasoning", "on" if profile["enable_thinking"] else "off"))
+    if "stop" in profile and not ({"-r", "--reverse-prompt"} & present):
+        for s in profile["stop"]:
+            added.extend(("-r", s))
     return added
 
 
@@ -231,7 +243,7 @@ def _run_parser():
     p.add_argument("--certified-key-id", action="append", default=[], metavar="HEX",
                    help="64-hex key_id trusted for coldstack-certified eval_receipts (repeatable)")
     inp = p.add_mutually_exclusive_group()
-    inp.add_argument("--input", type=Path, default=None, help="read user prompt from this text file")
+    inp.add_argument("--input", type=Path, default=None, help="read user prompt from this text file (via llama-cli -f)")
     inp.add_argument("--prompt", default=None, help="user prompt text to run single-turn")
     p.add_argument("--raw", action="store_true", help="skip auto-injecting manifest prompt_profile defaults")
     p.add_argument("--llama-cli", help="path to llama-cli (default: from PATH)")
@@ -241,16 +253,15 @@ def _run_parser():
 
 def _run(a):
     extra = serve.check_extra(a.extra, mode="cli")
-    user_prompt = None
-    if a.input is not None:
-        user_prompt = a.input.read_text("utf-8")
-    elif a.prompt is not None:
-        user_prompt = a.prompt
+    if a.input is not None and not a.input.is_file():
+        raise serve.ServeError(f"input file not found: {a.input}")
 
     def _build_cmd(exe_name, base_path, v):
         flags = [] if a.raw else _profile_cli_args(v.prompt_profile, extra)
-        if user_prompt is not None:
-            flags.extend(("--single-turn", "-p", user_prompt))
+        if a.input is not None:
+            flags.extend(("--single-turn", "-f", str(a.input)))
+        elif a.prompt is not None:
+            flags.extend(("--single-turn", "-p", a.prompt))
         return [exe_name, "-m", str(base_path), "--lora", str(v.adapter), *flags, *extra]
 
     if a.dry_run:
@@ -470,6 +481,8 @@ def _pull_parser():
                    help="catalog.json URL or local file path (default: ColdStack official catalog)")
     p.add_argument("--trust", type=Path, default=None,
                    help="trust keys file (default: bundled ColdStack keys)")
+    p.add_argument("--certified-key-id", action="append", default=[], metavar="HEX",
+                   help="64-hex key_id trusted for coldstack-certified embedded eval_receipts (repeatable)")
     p.add_argument("--store", type=Path, default=None,
                    help="override local install dir (default: ~/.local/share/coldstack/cartridges)")
     p.add_argument("--force", action="store_true", help="re-download and replace if already installed")
@@ -482,6 +495,7 @@ def _pull(a):
             cid,
             catalog_source=a.catalog,
             trust_path=a.trust,
+            certified_key_ids=a.certified_key_id or None,
             store_dir=a.store,
             force=a.force,
         )
