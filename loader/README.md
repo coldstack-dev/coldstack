@@ -11,24 +11,32 @@ Audit any public Hugging Face GGUF / model repository (sidecars + bounded 16 MiB
 uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" \
   cold-cartridge scan --hf Qwen/Qwen3-0.6B-GGUF
 
-# 2. Verify a live coldstack-certified eval receipt from ColdStack-dev/cold-cartridges v1.2.0
-curl -fsSLO https://github.com/coldstack-dev/cold-cartridges/releases/download/v1.2.0/diff-patch-v1-27b.eval-receipt.v1.json \
-  -O https://github.com/coldstack-dev/cold-cartridges/releases/download/v1.2.0/diff-patch-v1-27b.eval-receipt.v1.sig \
-  -O https://github.com/coldstack-dev/cold-cartridges/releases/download/v1.2.0/coldstack-blitz.pub
+# 2. Discover and pull a verified cartridge in 1 command (auto SHA-256 + CLEAN scan + Ed25519 verify)
 uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" \
-  cold-cartridge verify-receipt diff-patch-v1-27b.eval-receipt.v1.json \
-    --trust coldstack-blitz.pub \
-    --certified-key-id 6bd80b1aaa1f462c53ca3399eac6ab7f02f9cf50cb7261238737fca8fe37cb6c
+  cold-cartridge list --remote
+uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" \
+  cold-cartridge pull doc-extract-v1-9b
+
+# 3. Verify a live coldstack-certified eval receipt from ColdStack-dev/cold-cartridges v1.3.0 (built-in trust keys)
+curl -fsSLO https://github.com/coldstack-dev/cold-cartridges/releases/download/v1.3.0/doc-extract-v1-9b.eval-receipt.v1.json \
+  -O https://github.com/coldstack-dev/cold-cartridges/releases/download/v1.3.0/doc-extract-v1-9b.eval-receipt.v1.sig
+uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" \
+  cold-cartridge verify-receipt doc-extract-v1-9b.eval-receipt.v1.json
 ```
 
 - **Live Hugging Face audit proof:** **55 top Hugging Face repos (`77.4M` downloads, `75/75` GGUF headers + `203` sidecars) audited in `79.5s` with `0 GB` downloaded** via pure HTTP `Range` header inspection.
-- **Certified cartridge registry (`v1.2.0`):** Explore **[`ColdStack-dev/cold-cartridges` `v1.2.0`](https://github.com/ColdStack-dev/cold-cartridges/releases/tag/v1.2.0)** — **`8/8`** Ed25519-signed `coldstack-certified` `coldcartridge-eval/v1` receipts plus the public reproducible **[`diff-patch-100`](https://github.com/ColdStack-dev/cold-cartridges/tree/v1.2.0/benchmarks/diff-patch-eval)** benchmark (`64/100 -> 97/100` on `Qwen3.8-27B`, `80/100 -> 94/100` on `Qwen3.5-9B`).
+- **Certified cartridge registry (`v1.3.0`):** Explore **[`ColdStack-dev/cold-cartridges` `v1.3.0`](https://github.com/ColdStack-dev/cold-cartridges/releases/tag/v1.3.0)** with **`12`** Ed25519-signed `coldstack-certified` cartridges across **5 Everyday Suites** and **`13`** verified `coldcartridge-eval/v1` receipts plus checkout-runnable benchmarks.
 
-### What `cold-cartridge` checks
+### What `cold-cartridge` checks and runs
 
-- **`cold-cartridge scan`** (also `cold-scan`): static security audit for local `.gguf` files, sidecar JSON/Jinja configs, directories, and remote `--hf owner/repo` targets — catches trojan `tokenizer.chat_template` / Jinja SSTI, shell execution payloads, covert prompt-injection triggers, stealth Unicode, overlapping tensors, and trailing payloads after EOF (local files).
-- **`cold-cartridge verify-receipt` / `sign-receipt`**: verify or issue standalone Ed25519-signed `coldcartridge-eval/v1` receipts bound to `revision`, `adapter_sha256`, `base_sha256`, and optional `--certified-key-id` pins.
-- **`cold-cartridge verify` / `pack` / `run` / `serve` / `keygen`**: pack, sign, verify every byte of a `.cold` v2 bundle against a pinned base GGUF, and serve multiple cartridges behind one OpenAI-compatible endpoint (`model: "cold/<id>"`) on [llama.cpp](https://github.com/ggml-org/llama.cpp).
+- **`cold-cartridge scan`** (also `cold-scan`): static security audit for local `.gguf` files, sidecar JSON/Jinja configs, directories, and remote `--hf owner/repo` targets, catching trojan `tokenizer.chat_template` / Jinja SSTI, aliased covert triggers, shell execution payloads, stealth Unicode, overlapping tensors, and trailing payloads after EOF.
+- **`cold-cartridge pull` / `list`**: 1-command verified install from `catalog.json` into `${XDG_DATA_HOME:-$HOME/.local/share}/coldstack/cartridges/<id>/<id>.cold` (enforces exact SHA-256, safe tar extraction, `STATUS: CLEAN` static scan, and Ed25519 signature verification using bundled ColdStack trust keys).
+- **`cold-cartridge verify-receipt` / `sign-receipt`**: verify or issue standalone Ed25519-signed `coldcartridge-eval/v1` receipts bound to `revision`, `adapter_sha256`, `base_sha256`, and certified key pins.
+- **`cold-cartridge verify` / `pack` / `run` / `serve` / `keygen`**: pack and sign `.cold` v2 bundles (with optional signed `prompt_profile` defaults), run single-turn via `cold-run <id> --base <gguf> --input <file>`, and serve single or stacked cartridges behind one OpenAI-compatible endpoint on [llama.cpp](https://github.com/ggml-org/llama.cpp):
+  - **Single:** `model: "cold/<id>"` or bare `"<id>"` (auto-injects signed `prompt_profile` unless `"cold_raw": true`)
+  - **Simultaneous Multi-LoRA Stack:** `model: "cold/<skill>@1.0+<voice>@0.75"` (or `"<skill>+<voice>"`)
+  - **Sequential 2-Pass Pipeline:** `model: "cold/<skill>>><voice>"` (runs Pass 1 with `<skill>` and feeds output into Pass 2 with `<voice>`)
+  - **Python Helper:** `cold_cartridge.serve.stack_chat(...)` for direct integration with ColdVoice MCP, ColdMemory, and custom apps.
 
 It works on macOS, Linux and Windows with Python 3.10+ and one runtime dependency, `cryptography` (`cold-cartridge scan` uses pure Python stdlib). It contains no training code.
 

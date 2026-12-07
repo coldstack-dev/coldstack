@@ -21,10 +21,12 @@ def _ensure_runtime():
         g["bundle"] = importlib.import_module(".bundle", __package__)
     if "serve" not in g:
         g["serve"] = importlib.import_module(".serve", __package__)
+    if "registry" not in g:
+        g["registry"] = importlib.import_module(".registry", __package__)
 
 
 def __getattr__(name):
-    if name in ("bundle", "serve"):
+    if name in ("bundle", "serve", "registry"):
         _ensure_runtime()
         return globals()[name]
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
@@ -55,7 +57,7 @@ def _main(build, run):
         previous = signal.signal(signal.SIGTERM, _interrupt)
         try:
             return run(args) or 0
-        except (bundle.BundleError, serve.ServeError, OSError, ValueError) as exc:
+        except (bundle.BundleError, serve.ServeError, registry.RegistryError, OSError, ValueError) as exc:
             print(f"FAIL: {exc}", file=sys.stderr)
             return 1
         except KeyboardInterrupt:
@@ -65,18 +67,26 @@ def _main(build, run):
     return main
 
 
+def _resolve_trust(trust):
+    return trust if trust is not None else bundle.default_trust_path()
+
+
+def _resolve_paths(refs):
+    return [registry.resolve_bundle_ref(p) for p in refs]
+
+
 def _verify_all(paths, trust, base, certified_key_ids=None):
-    trusted = bundle.load_trust(trust)
-    return [bundle.verify(p, trusted, base, certified_key_ids=certified_key_ids) for p in paths]
+    trusted = bundle.load_trust(_resolve_trust(trust))
+    return [bundle.verify(p, trusted, base, certified_key_ids=certified_key_ids) for p in _resolve_paths(paths)]
 
 
 def _verify_snapshots(a, workdir):
-    trusted = bundle.load_trust(a.trust)
+    trusted = bundle.load_trust(_resolve_trust(a.trust))
     base = bundle.stage_base(a.base, workdir, a.base_in_place)
     cert_ids = getattr(a, "certified_key_id", None) or None
     verified = [
         bundle.verify(p, trusted, base, Path(workdir) / f"{n}.cold", certified_key_ids=cert_ids)
-        for n, p in enumerate(a.bundles)
+        for n, p in enumerate(_resolve_paths(a.bundles))
     ]
     return verified, base
 
@@ -147,6 +157,8 @@ def _pack_parser():
                    help="drop adapter GGUF metadata except what llama.cpp needs")
     p.add_argument("--eval-receipt", type=Path, default=None,
                    help="optional JSON eval_receipt (coldcartridge-eval/v1) to embed in manifest.v2.json")
+    p.add_argument("--prompt-profile", type=Path, default=None,
+                   help="optional JSON prompt_profile (system_prompt, temperature, enable_thinking, etc.) to embed")
     p.add_argument("--out", type=Path, required=True, help="output directory, <id>.cold")
     return p
 
@@ -158,20 +170,26 @@ def _pack(a):
         if a.eval_receipt
         else None
     )
+    prompt_profile = (
+        bundle.parse(bundle._read_regular_bounded(a.prompt_profile, bundle.META_LIMIT, str(a.prompt_profile)))
+        if a.prompt_profile
+        else None
+    )
     revision, manifest = bundle.pack(
         a.out, card=card, adapter=a.adapter,
         license_text=a.license.read_text("utf-8"), notice_text=a.notice.read_text("utf-8"),
         key=bundle.load_private_key(a.key),
         base_sha256=a.base_sha256 or bundle.sha256_file(a.base),
         runtime_sha256=a.runtime_sha256 or bundle.sha256_file(a.runtime),
-        deny=a.deny, strip_metadata=a.strip_metadata, eval_receipt=eval_receipt)
+        deny=a.deny, strip_metadata=a.strip_metadata, eval_receipt=eval_receipt, prompt_profile=prompt_profile)
     print(json.dumps({"bundle": str(a.out), "revision": revision, "manifest": manifest}, indent=2))
 
 
 def _verify_parser():
     p = argparse.ArgumentParser(prog="cold-verify", description="Verify .cold v2 bundles.")
-    p.add_argument("bundles", nargs="+", type=Path)
-    p.add_argument("--trust", type=Path, required=True, help="file of '<creator> <hex public key>' lines")
+    p.add_argument("bundles", nargs="+", type=Path, help="bundle directory paths or installed cartridge IDs")
+    p.add_argument("--trust", type=Path, default=None,
+                   help="file of '<creator> <hex public key>' lines (default: bundled ColdStack keys)")
     p.add_argument("--base", type=Path, help="also check the base pin and adapter shapes against this GGUF")
     p.add_argument("--certified-key-id", action="append", default=[], metavar="HEX",
                    help="64-hex key_id trusted for coldstack-certified eval_receipts (repeatable)")
@@ -184,14 +202,38 @@ def _verify(a):
         print(json.dumps(dict(_summary(v), status=status)))
 
 
+def _profile_cli_args(profile, existing_extra):
+    """Build llama-cli flags from a signed prompt_profile without overriding caller flags."""
+    if not profile:
+        return []
+    present = {arg for arg in existing_extra if arg.startswith("-")}
+    added = []
+    if "system_prompt" in profile and not ({"-sys", "--system-prompt"} & present):
+        added.extend(("--system-prompt", profile["system_prompt"]))
+    if "temperature" in profile and not ({"--temp", "--temperature"} & present):
+        added.extend(("--temp", str(profile["temperature"])))
+    if "top_p" in profile and "--top-p" not in present:
+        added.extend(("--top-p", str(profile["top_p"])))
+    if "max_tokens" in profile and not ({"-n", "--predict", "--n-predict"} & present):
+        added.extend(("-n", str(profile["max_tokens"])))
+    if profile.get("enable_thinking") is False and not ({"--reasoning", "-rea"} & present):
+        added.extend(("--reasoning", "off"))
+    return added
+
+
 def _run_parser():
     p = argparse.ArgumentParser(prog="cold-run", description="Verify a cartridge, then run llama-cli with it.",
                                 epilog="Arguments after -- go to llama-cli, e.g. -- -p 'Review this diff' -n 256")
-    p.add_argument("bundle", type=Path)
+    p.add_argument("bundle", type=Path, help="bundle directory path or installed cartridge ID")
     _add_base(p)
-    p.add_argument("--trust", type=Path, required=True)
+    p.add_argument("--trust", type=Path, default=None,
+                   help="trust keys file (default: bundled ColdStack keys)")
     p.add_argument("--certified-key-id", action="append", default=[], metavar="HEX",
                    help="64-hex key_id trusted for coldstack-certified eval_receipts (repeatable)")
+    inp = p.add_mutually_exclusive_group()
+    inp.add_argument("--input", type=Path, default=None, help="read user prompt from this text file")
+    inp.add_argument("--prompt", default=None, help="user prompt text to run single-turn")
+    p.add_argument("--raw", action="store_true", help="skip auto-injecting manifest prompt_profile defaults")
     p.add_argument("--llama-cli", help="path to llama-cli (default: from PATH)")
     p.add_argument("--dry-run", action="store_true", help="verify and print the command without running it")
     return p
@@ -199,16 +241,28 @@ def _run_parser():
 
 def _run(a):
     extra = serve.check_extra(a.extra, mode="cli")
+    user_prompt = None
+    if a.input is not None:
+        user_prompt = a.input.read_text("utf-8")
+    elif a.prompt is not None:
+        user_prompt = a.prompt
+
+    def _build_cmd(exe_name, base_path, v):
+        flags = [] if a.raw else _profile_cli_args(v.prompt_profile, extra)
+        if user_prompt is not None:
+            flags.extend(("--single-turn", "-p", user_prompt))
+        return [exe_name, "-m", str(base_path), "--lora", str(v.adapter), *flags, *extra]
+
     if a.dry_run:
         v, = _verify_all([a.bundle], a.trust, a.base, certified_key_ids=a.certified_key_id or None)
-        cmd = [a.llama_cli or "llama-cli", "-m", str(a.base), "--lora", str(v.adapter), *extra]
+        cmd = _build_cmd(a.llama_cli or "llama-cli", a.base, v)
         print(json.dumps({"verified": _summary(v), "command": cmd, "note": DRY_RUN_NOTE}, indent=2))
         return 0
     a.bundles = [a.bundle]
     with _workdir("cold-run-") as workdir:
         (v,), base = _verify_snapshots(a, workdir)
         exe = serve.find_executable("llama-cli", a.llama_cli)
-        cmd = [exe, "-m", str(base), "--lora", str(v.adapter), *extra]
+        cmd = _build_cmd(exe, base, v)
         if note := bundle.runtime_warning(v, exe):
             print(note, file=sys.stderr)
         process = None
@@ -225,9 +279,10 @@ def _serve_parser():
     p = argparse.ArgumentParser(prog="cold-serve",
                                 description="Verify cartridges and serve them behind one OpenAI-compatible endpoint.",
                                 epilog="Arguments after -- go to llama-server, e.g. -- -c 8192 -ngl 99")
-    p.add_argument("bundles", nargs="+", type=Path)
+    p.add_argument("bundles", nargs="+", type=Path, help="bundle paths or installed cartridge IDs")
     _add_base(p)
-    p.add_argument("--trust", type=Path, required=True)
+    p.add_argument("--trust", type=Path, default=None,
+                   help="trust keys file (default: bundled ColdStack keys)")
     p.add_argument("--certified-key-id", action="append", default=[], metavar="HEX",
                    help="64-hex key_id trusted for coldstack-certified eval_receipts (repeatable)")
     p.add_argument("--llama-server", help="path to llama-server (default: from PATH)")
@@ -374,7 +429,8 @@ def _verify_receipt_parser():
     )
     p.add_argument("receipt", type=Path, help="path to <name>.eval-receipt.json")
     p.add_argument("--sig", type=Path, default=None, help="path to .sig file (default: <receipt>.sig)")
-    p.add_argument("--trust", type=Path, required=True, help="file of '<creator> <hex public key>' lines")
+    p.add_argument("--trust", type=Path, default=None,
+                   help="file of '<creator> <hex public key>' lines (default: bundled ColdStack keys)")
     p.add_argument("--creator", default=None, help="restrict verification to this creator slug")
     p.add_argument("--bundle", type=Path, default=None,
                    help="optional .cold bundle to verify and confirm receipt binding against")
@@ -387,19 +443,88 @@ def _verify_receipt_parser():
 
 
 def _verify_receipt(a):
-    trusted = bundle.load_trust(a.trust)
+    trusted = bundle.load_trust(_resolve_trust(a.trust))
+    cert_ids = a.certified_key_id or (sorted(bundle.DEFAULT_CERTIFIED_KEY_IDS) if a.trust is None else None)
+    bundle_path = registry.resolve_bundle_ref(a.bundle) if a.bundle is not None else None
     res = bundle.verify_eval_receipt(
         a.receipt,
         trusted,
         sig_path=a.sig,
         creator=a.creator,
-        certified_key_ids=a.certified_key_id or None,
+        certified_key_ids=cert_ids,
         revision=a.revision,
         adapter_sha256=a.adapter_sha256,
         base_sha256=a.base_sha256,
-        bundle_path=a.bundle,
+        bundle_path=bundle_path,
     )
     print(json.dumps(res, indent=2))
+
+
+def _pull_parser():
+    p = argparse.ArgumentParser(
+        prog="cold-cartridge pull",
+        description="Download, scan (STATUS: CLEAN), verify Ed25519 signature, and install a .cold cartridge.",
+    )
+    p.add_argument("ids", nargs="+", help="cartridge ID(s) from catalog.json (e.g. doc-extract-v1-9b)")
+    p.add_argument("--catalog", default=registry.DEFAULT_CATALOG_URL,
+                   help="catalog.json URL or local file path (default: ColdStack official catalog)")
+    p.add_argument("--trust", type=Path, default=None,
+                   help="trust keys file (default: bundled ColdStack keys)")
+    p.add_argument("--store", type=Path, default=None,
+                   help="override local install dir (default: ~/.local/share/coldstack/cartridges)")
+    p.add_argument("--force", action="store_true", help="re-download and replace if already installed")
+    return p
+
+
+def _pull(a):
+    results = [
+        registry.pull_cartridge(
+            cid,
+            catalog_source=a.catalog,
+            trust_path=a.trust,
+            store_dir=a.store,
+            force=a.force,
+        )
+        for cid in a.ids
+    ]
+    print(json.dumps(results[0] if len(results) == 1 else results, indent=2))
+
+
+def _list_parser():
+    p = argparse.ArgumentParser(
+        prog="cold-cartridge list",
+        description="List locally installed verified cartridges (or the remote catalog with --remote).",
+    )
+    p.add_argument("--remote", action="store_true", help="list available cartridges from the catalog")
+    p.add_argument("--catalog", default=registry.DEFAULT_CATALOG_URL,
+                   help="catalog.json URL or local file path (with --remote)")
+    p.add_argument("--store", type=Path, default=None,
+                   help="override local install dir (default: ~/.local/share/coldstack/cartridges)")
+    p.add_argument("--json", dest="as_json", action="store_true", help="output JSON")
+    return p
+
+
+def _list(a):
+    items = (
+        registry.list_remote(catalog_source=a.catalog)
+        if a.remote
+        else registry.list_installed(store_dir=a.store)
+    )
+    if a.as_json:
+        print(json.dumps(items, indent=2))
+        return 0
+    if not items:
+        print("No cartridges installed. Run `cold-cartridge list --remote` or `cold-cartridge pull <id>`.")
+        return 0
+    for it in items:
+        if a.remote:
+            mb = (it.get("adapter_bytes") or 0) / 1_000_000
+            print(f"{it['id']:<28} {str(it.get('base_model') or ''):<18} {mb:6.1f} MB  {it.get('summary', '')}")
+        else:
+            mb = (it.get("adapter_bytes") or 0) / 1_000_000
+            prof = "prompt-profile" if it.get("has_prompt_profile") else "raw"
+            print(f"{it['id']:<28} v{it['release']:<8} {mb:6.1f} MB  [{prof}]  {it['path']}")
+    return 0
 
 
 keygen = _main(_keygen_parser, _keygen)
@@ -409,13 +534,17 @@ run = _main(_run_parser, _run)
 serve_main = _main(_serve_parser, _serve)
 sign_receipt = _main(_sign_receipt_parser, _sign_receipt)
 verify_receipt = _main(_verify_receipt_parser, _verify_receipt)
+pull_main = _main(_pull_parser, _pull)
+list_main = _main(_list_parser, _list)
 
 
 def main(argv=None):
-    """Unified `cold-cartridge <command>` entry point (`scan`, `keygen`, `pack`, `verify`, `run`, `serve`, `sign-receipt`, `verify-receipt`)."""
+    """Unified `cold-cartridge <command>` entry point."""
     args = list(sys.argv[1:] if argv is None else argv)
     commands = {
         "scan": gguf_scan.main,
+        "pull": pull_main,
+        "list": list_main,
         "keygen": keygen,
         "pack": pack,
         "verify": verify,
@@ -425,10 +554,14 @@ def main(argv=None):
         "verify-receipt": verify_receipt,
     }
     if not args or args[0] in ("-h", "--help"):
-        print("usage: cold-cartridge {scan,keygen,pack,verify,run,serve,sign-receipt,verify-receipt} [args...]")
+        print("usage: cold-cartridge {scan,pull,list,keygen,pack,verify,run,serve,sign-receipt,verify-receipt} [args...]")
         return 0
     cmd, rest = args[0], args[1:]
     if cmd not in commands:
         print(f"FAIL: unknown command {cmd!r}; expected one of {', '.join(commands)}", file=sys.stderr)
         return 1
     return commands[cmd](rest)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -42,7 +42,12 @@ REPRO_CMD_LIMIT = 1024
 MANIFEST_REQUIRED = frozenset(
     "type version id release creator kind parent_sha256 registers plugins license base files".split()
 )
-MANIFEST_OPTIONAL = frozenset({"eval_receipt"})
+MANIFEST_OPTIONAL = frozenset({"eval_receipt", "prompt_profile"})
+PROMPT_PROFILE_FIELDS = frozenset({"system_prompt", "temperature", "top_p", "enable_thinking", "max_tokens", "stop"})
+SYSTEM_PROMPT_LIMIT = 16384
+DEFAULT_CERTIFIED_KEY_IDS = frozenset({
+    "6bd80b1aaa1f462c53ca3399eac6ab7f02f9cf50cb7261238737fca8fe37cb6c",
+})
 EVAL_RECEIPT_BASE_FIELDS = (
     "schema attestation benchmark_id dataset_sha256 seed repro_cmd evaluated_at base_metrics adapter_metrics"
 )
@@ -236,11 +241,44 @@ def _verify_receipt_attestation(att, verifying_pub, *, certified_key_ids=None):
             )
 
 
+def validate_prompt_profile(profile, *, deny=()):
+    if type(profile) is not dict or not profile or not (profile.keys() <= PROMPT_PROFILE_FIELDS):
+        raise BundleError(
+            f"prompt_profile must be a non-empty object using only {sorted(PROMPT_PROFILE_FIELDS)}"
+        )
+    if "system_prompt" in profile:
+        sp = profile["system_prompt"]
+        if not isinstance(sp, str) or not sp.strip() or len(sp) > SYSTEM_PROMPT_LIMIT or "\x00" in sp:
+            raise BundleError(f"prompt_profile.system_prompt must be a non-empty string up to {SYSTEM_PROMPT_LIMIT} chars")
+        sp_priv = privacy_findings("prompt_profile.system_prompt", sp, deny)
+        if sp_priv:
+            raise BundleError("refusing private data in prompt_profile:\n  " + "\n  ".join(sp_priv))
+    if "temperature" in profile:
+        temp = profile["temperature"]
+        if type(temp) not in (int, float) or not math.isfinite(temp) or not (0.0 <= float(temp) <= 2.0):
+            raise BundleError("prompt_profile.temperature must be a finite number in [0.0, 2.0]")
+    if "top_p" in profile:
+        top_p = profile["top_p"]
+        if type(top_p) not in (int, float) or not math.isfinite(top_p) or not (0.0 < float(top_p) <= 1.0):
+            raise BundleError("prompt_profile.top_p must be a finite number in (0.0, 1.0]")
+    if "enable_thinking" in profile and type(profile["enable_thinking"]) is not bool:
+        raise BundleError("prompt_profile.enable_thinking must be a boolean")
+    if "max_tokens" in profile:
+        mt = profile["max_tokens"]
+        if type(mt) is not int or not (1 <= mt <= 32768):
+            raise BundleError("prompt_profile.max_tokens must be an integer in [1, 32768]")
+    if "stop" in profile:
+        stop = profile["stop"]
+        if (not isinstance(stop, list) or not (1 <= len(stop) <= 8)
+                or not all(isinstance(s, str) and 1 <= len(s) <= 64 and "\x00" not in s for s in stop)):
+            raise BundleError("prompt_profile.stop must be a list of 1..8 non-empty strings up to 64 chars")
+
+
 def validate(m):
     if type(m) is not dict or not (MANIFEST_REQUIRED <= m.keys() <= MANIFEST_REQUIRED | MANIFEST_OPTIONAL):
         raise BundleError(
             "expected exactly these fields: type version id release creator kind parent_sha256 "
-            "registers plugins license base files (plus optional eval_receipt)"
+            "registers plugins license base files (plus optional eval_receipt, prompt_profile)"
         )
     if (m["type"] != "coldvoice-cartridge" or type(m["version"]) is not int or m["version"] != 2
             or not matches(m["id"], SLUG) or not matches(m["creator"], SLUG)
@@ -282,6 +320,16 @@ def validate(m):
         raise BundleError("license.rights_sha256 must equal the SHA-256 of NOTICE.txt")
     if "eval_receipt" in m:
         validate_eval_receipt(m["eval_receipt"], standalone=False)
+    if "prompt_profile" in m:
+        validate_prompt_profile(m["prompt_profile"])
+
+
+def default_trust_path():
+    """Return the bundled ColdStack trust-keys file shipped inside cold-loader."""
+    path = Path(__file__).resolve().parent / "data" / "trusted-keys.txt"
+    if not path.is_file():
+        raise BundleError(f"bundled trust keys file not found: {path}")
+    return path
 
 
 def load_trust(path):
@@ -408,7 +456,7 @@ def _publish(stage, out):
 
 
 def pack(out, *, card, adapter, license_text, notice_text, key, base_sha256, runtime_sha256,
-         deny=(), strip_metadata=False, eval_receipt=None):
+         deny=(), strip_metadata=False, eval_receipt=None, prompt_profile=None):
     """card: id, creator, release, kind, registers, license{adapter, base, commercial_safe}[, parent_sha256, plugins]."""
     out = Path(out)
     if out.suffix != ".cold":
@@ -431,6 +479,9 @@ def pack(out, *, card, adapter, license_text, notice_text, key, base_sha256, run
                 f"eval_receipt attestation key_id mismatch: signing key is {expected_kid}, "
                 f"got {eval_receipt['attestation']['key_id']}"
             )
+    if prompt_profile is not None:
+        validate_prompt_profile(prompt_profile, deny=deny)
+        findings += privacy_findings("prompt_profile", json.dumps(prompt_profile), deny)
     if findings:
         raise BundleError("refusing to bundle private data:\n  " + "\n  ".join(findings))
     stage = Path(tempfile.mkdtemp(prefix=f".{out.name}.", suffix=".partial", dir=out.parent))
@@ -468,6 +519,8 @@ def pack(out, *, card, adapter, license_text, notice_text, key, base_sha256, run
         }
         if eval_receipt is not None:
             manifest["eval_receipt"] = eval_receipt
+        if prompt_profile is not None:
+            manifest["prompt_profile"] = prompt_profile
         validate(manifest)
         raw = encode(manifest)
         if len(raw) > META_LIMIT:
@@ -496,6 +549,10 @@ class Verified:
     @property
     def eval_receipt(self):
         return self.manifest.get("eval_receipt")
+
+    @property
+    def prompt_profile(self):
+        return self.manifest.get("prompt_profile")
 
 
 NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
