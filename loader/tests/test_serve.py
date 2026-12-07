@@ -14,15 +14,17 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from test_bridge import OUTLINE
 
 from cold_cartridge import bundle, serve
+from cold_cartridge.bridge import extract_voice_beats
 
 
 class FakeLlama:
     """Stands in for llama-server: records request bodies, lists adapters, streams on request."""
 
-    def __init__(self, adapters, delay=0.0):
-        self.adapters, self.bodies, self.delay = adapters, [], delay
+    def __init__(self, adapters, delay=0.0, reply=None):
+        self.adapters, self.bodies, self.delay, self.reply = adapters, [], delay, reply
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -52,7 +54,8 @@ class FakeLlama:
                     events = b"".join(b'data: {"n": %d}\n\n' % i for i in range(3)) + b"data: [DONE]\n\n"
                     return self._send(200, events, "text/event-stream")
                 active = [a["id"] for a in body["lora"] if a["scale"] == 1.0]
-                self._send(200, {"choices": [{"message": {"content": f"adapter {active}"}}]})
+                content = owner.reply(active, body) if owner.reply else f"adapter {active}"
+                self._send(200, {"choices": [{"message": {"content": content}}]})
 
         self.server = ThreadingHTTPServer(("localhost", 0), Handler)
         self.url = f"http://localhost:{self.server.server_address[1]}"
@@ -711,3 +714,164 @@ def test_proxy_forwards_response_format_json_schema_unchanged(two):
         proxy.server_close()
         backend.shutdown()
         backend.server_close()
+
+
+def _echo_outline(active, body):
+    if active == [0]:
+        return OUTLINE
+    msgs = body["messages"]
+    system = [m["content"] for m in msgs if m["role"] == "system"]
+    return json.dumps({"system": system, "user": msgs[-1]["content"]})
+
+
+@pytest.fixture
+def pipeline(env):
+    verified = [
+        bundle.verify(env.make("outliner", prompt_profile={"system_prompt": "OUTLINE_SYS"}), env.trust, env.base),
+        bundle.verify(env.make("voice", prompt_profile={"system_prompt": "VOICE_SYS"}), env.trust, env.base),
+    ]
+    backend = FakeLlama([str(v.adapter) for v in verified], reply=_echo_outline)
+    proxy = serve.make_proxy(backend.url, verified)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    url = f"http://localhost:{proxy.server_address[1]}/v1/chat/completions"
+    yield SimpleNamespace(url=url, backend=backend, verified=verified)
+    proxy.shutdown()
+    proxy.server_close()
+    backend.close()
+
+
+def _chat(url, model="outliner>>voice", **extra):
+    status, raw = post(url, {"model": model, "messages": [{"role": "user", "content": "brief"}], **extra})
+    return status, json.loads(raw)
+
+
+def _final(resp):
+    return json.loads(resp["choices"][0]["message"]["content"])
+
+
+def _no_stage_keys_upstream(backend):
+    assert backend.bodies
+    for _, body in backend.bodies:
+        assert not set(body) & set(serve.STAGE_KEYS)
+
+
+def test_http_voice_beats_bridge_cleans_stage_one_output(pipeline):
+    status, resp = _chat(pipeline.url, cold_stage_bridge="voice_beats")
+    assert status == 200
+    final = _final(resp)
+    assert final == {"system": ["VOICE_SYS"], "user": extract_voice_beats(OUTLINE)}
+    assert "# SECTION BEATS" not in final["user"] and "Attribution boundary:" not in final["user"]
+    stages = resp["cold_pipeline_stages"]
+    assert "bridge" not in stages[0] and stages[1]["bridge"] == "voice_beats"
+    _no_stage_keys_upstream(pipeline.backend)
+
+
+def test_http_without_bridge_keeps_v011_behavior(pipeline):
+    status, resp = _chat(pipeline.url)
+    assert status == 200
+    assert _final(resp) == {"system": ["VOICE_SYS"], "user": OUTLINE}
+    assert all("bridge" not in stage for stage in resp["cold_pipeline_stages"])
+
+
+def test_http_per_stage_bridge_list(pipeline):
+    status, resp = _chat(pipeline.url, cold_stage_bridge=[None, "voice_beats_raw"])
+    assert status == 200
+    assert _final(resp)["user"] == extract_voice_beats(OUTLINE, casual=False, max_bullets=None)
+    assert resp["cold_pipeline_stages"][1]["bridge"] == "voice_beats_raw"
+
+
+def test_http_templates_never_interpolate_other_braces(pipeline):
+    template = "Rewrite {prev.__class__} {json: 1} {0} {}:\n{prev}"
+    status, resp = _chat(pipeline.url, cold_stage_bridge="voice_beats", cold_stage_user_templates=[None, template])
+    assert status == 200
+    assert _final(resp)["user"] == "Rewrite {prev.__class__} {json: 1} {0} {}:\n" + extract_voice_beats(OUTLINE)
+    _no_stage_keys_upstream(pipeline.backend)
+
+
+def test_template_without_prev_appends_the_previous_output():
+    assert serve._render_stage_template("Rewrite in my voice.", "beats") == "Rewrite in my voice.\n\nbeats"
+    assert serve._render_stage_template("{prev} / {prev}", "x") == "x / x"
+    with pytest.raises(serve.ServeError):
+        serve._render_stage_template(["{prev}"], "x")
+    with pytest.raises(serve.ServeError):
+        serve._render_stage_template("x" * (serve.MAX_STAGE_TEXT + 1), "x")
+
+
+def test_http_stage_system_prompts_override_profile_only_where_given(pipeline):
+    status, resp = _chat(pipeline.url, cold_stage_system_prompts=[None, "CUSTOM_VOICE"])
+    assert status == 200
+    assert _final(resp)["system"] == ["CUSTOM_VOICE"]
+    first = pipeline.backend.bodies[0][1]["messages"]
+    assert first[0] == {"role": "system", "content": "OUTLINE_SYS"}
+
+    status, resp = post(pipeline.url, {
+        "model": "voice",
+        "messages": [{"role": "system", "content": "CALLER"}, {"role": "user", "content": "hi"}],
+        "cold_stage_system_prompts": ["STAGE_ONE"],
+    })
+    assert status == 200
+    assert json.loads(json.loads(resp)["choices"][0]["message"]["content"])["system"] == ["STAGE_ONE"]
+    _no_stage_keys_upstream(pipeline.backend)
+
+
+def test_http_single_stage_requests_strip_stage_keys(pipeline):
+    status, _ = _chat(pipeline.url, model="voice", cold_stage_bridge="voice_beats",
+                      cold_stage_user_templates=[None])
+    assert status == 200
+    _no_stage_keys_upstream(pipeline.backend)
+
+
+@pytest.mark.parametrize("extra", [
+    {"cold_stage_bridge": "nope"},
+    {"cold_stage_bridge": 5},
+    {"cold_stage_bridge": {"name": "voice_beats"}},
+    {"cold_stage_bridge": [None, "nope"]},
+    {"cold_stage_bridge": [None, "voice_beats", "voice_beats"]},
+    {"cold_stage_user_templates": "{prev}"},
+    {"cold_stage_user_templates": [None, 1]},
+    {"cold_stage_user_templates": [None, "x" * (serve.MAX_STAGE_TEXT + 1)]},
+    {"cold_stage_user_templates": [None] * (serve.MAX_PIPELINE_STAGES + 1)},
+    {"cold_stage_system_prompts": {"0": "x"}},
+    {"cold_stage_system_prompts": [None, 7]},
+    {"cold_stage_system_prompts": ["x" * (serve.MAX_STAGE_TEXT + 1)]},
+])
+def test_http_rejects_bad_stage_controls_before_calling_backend(pipeline, extra):
+    status, resp = _chat(pipeline.url, **extra)
+    assert status == 400 and resp["error"]["type"] == "invalid_request_error"
+    assert pipeline.backend.bodies == []
+
+
+def test_stack_chat_accepts_names_callables_and_system_prompts(pipeline):
+    def shout(text):
+        return text.upper()
+
+    resp = serve.stack_chat(pipeline.backend.url, pipeline.verified, "outliner>>voice",
+                            [{"role": "user", "content": "brief"}], stage_bridges=shout,
+                            stage_user_templates=[None, "{json: 1} {prev.__class__}\n{prev}"],
+                            stage_system_prompts=[None, "CUSTOM"])
+    assert _final(resp) == {"system": ["CUSTOM"], "user": "{json: 1} {prev.__class__}\n" + OUTLINE.upper()}
+    assert resp["cold_pipeline_stages"][1]["bridge"] == "shout"
+
+    resp = serve.stack_chat(pipeline.backend.url, pipeline.verified, "outliner>>voice",
+                            [{"role": "user", "content": "brief"}], stage_bridges="voice_beats")
+    assert _final(resp)["user"] == extract_voice_beats(OUTLINE)
+    _no_stage_keys_upstream(pipeline.backend)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"stage_bridges": "nope"},
+    {"stage_bridges": [None, 3]},
+    {"stage_user_templates": [None, b"{prev}"]},
+    {"stage_system_prompts": [None, None, None]},
+])
+def test_stack_chat_rejects_bad_stage_controls(pipeline, kwargs):
+    with pytest.raises(serve.ServeError):
+        serve.stack_chat(pipeline.backend.url, pipeline.verified, "outliner>>voice",
+                         [{"role": "user", "content": "brief"}], **kwargs)
+    assert pipeline.backend.bodies == []
+
+
+def test_stack_chat_rejects_a_bridge_that_returns_non_text(pipeline):
+    with pytest.raises(serve.ServeError, match="must return a string"):
+        serve.stack_chat(pipeline.backend.url, pipeline.verified, "outliner>>voice",
+                         [{"role": "user", "content": "brief"}], stage_bridges=lambda text: None)

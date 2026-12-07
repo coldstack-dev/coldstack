@@ -16,6 +16,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address
 from pathlib import Path
 
+from cold_cartridge.bridge import STAGE_BRIDGES
+
 LOOPBACK = str(IPv4Address(socket.INADDR_LOOPBACK))
 PREFIX = "cold/"
 ROUTED = ("/v1/chat/completions", "/v1/completions")
@@ -118,6 +120,8 @@ def defer_interrupts(*, reraise=True):
 MAX_STACK_ADAPTERS = 4
 MAX_PIPELINE_STAGES = 3
 MAX_LORA_SCALE = 2.0
+MAX_STAGE_TEXT = 16_384
+STAGE_KEYS = ("cold_stage_bridge", "cold_stage_user_templates", "cold_stage_system_prompts")
 
 
 def routes(verified):
@@ -228,19 +232,99 @@ def _post_backend_json(backend, path, payload, timeout=600):
         return resp.status, resp.headers.get("Content-Type", "application/json"), raw
 
 
-def _run_sequential_pipeline(backend, path, body, stages, verified, *, stage_user_templates=None, timeout=600):
+def _render_stage_template(template, prev):
+    """Put `prev` where the literal `{prev}` is, or after a blank line when it is absent.
+
+    Never uses str.format, so other braces (`{prev.__class__}`, JSON) stay as written.
+    """
+    if not isinstance(template, str) or len(template) > MAX_STAGE_TEXT:
+        raise ServeError(f"stage user template must be a string of at most {MAX_STAGE_TEXT} characters")
+    if "{prev}" in template:
+        return template.replace("{prev}", prev)
+    return f"{template}\n\n{prev}"
+
+
+def _check_text(value, key):
+    if value is None:
+        return None
+    if not isinstance(value, str) or len(value) > MAX_STAGE_TEXT:
+        raise ServeError(f"{key} entries must be null or strings of at most {MAX_STAGE_TEXT} characters")
+    return value or None
+
+
+def _check_bridge(value, key, allow_callables):
+    if value is None or (allow_callables and callable(value)):
+        return value
+    if isinstance(value, str) and value in STAGE_BRIDGES:
+        return value
+    raise ServeError(f"{key} must name a stage bridge from {sorted(STAGE_BRIDGES)}, got {value!r:.80}")
+
+
+def _per_stage(value, count, key, check):
+    if value is None:
+        return [None] * count
+    if not isinstance(value, (list, tuple)) or len(value) > count:
+        raise ServeError(f"{key} must be a list of at most {count} entries, one per pipeline stage")
+    return [check(v, key) for v in value] + [None] * (count - len(value))
+
+
+def stage_options(count, bridges=None, templates=None, system_prompts=None, *, allow_callables=False):
+    """Validate per-stage controls into three lists aligned with the pipeline stages.
+
+    Entry `i` of each list applies to stage `i`: the bridge and template reshape the
+    previous stage's output before it reaches stage `i`, and the system prompt replaces
+    any system message for stage `i`. A single bridge name applies to every stage after
+    the first.
+    """
+    if isinstance(bridges, (list, tuple)):
+        bridge_list = _per_stage(bridges, count, "cold_stage_bridge",
+                                 lambda v, k: _check_bridge(v, k, allow_callables))
+    else:
+        one = _check_bridge(bridges, "cold_stage_bridge", allow_callables)
+        bridge_list = [None] + [one] * (count - 1)
+    return (
+        bridge_list,
+        _per_stage(templates, count, "cold_stage_user_templates", _check_text),
+        _per_stage(system_prompts, count, "cold_stage_system_prompts", _check_text),
+    )
+
+
+def _with_system(body, prompt):
+    if not prompt or not isinstance(body.get("messages"), list):
+        return body
+    out = dict(body)
+    kept = [m for m in body["messages"] if not (isinstance(m, dict) and m.get("role") == "system")]
+    out["messages"] = [{"role": "system", "content": prompt}, *kept]
+    return out
+
+
+def _bridge_output(bridge, text):
+    if bridge is None:
+        return text, None
+    if callable(bridge):
+        out, name = bridge(text), getattr(bridge, "__name__", "callable")
+    else:
+        out, name = STAGE_BRIDGES[bridge](text), bridge
+    if not isinstance(out, str):
+        raise ServeError(f"stage bridge {name!r} must return a string")
+    return out, name
+
+
+def _run_sequential_pipeline(backend, path, body, stages, verified, options=None, *, timeout=600):
     """Execute a multi-stage ('a>>b') sequential chat pipeline and return final JSON response dict."""
     count = len(verified)
+    bridges, templates, system_prompts = options or stage_options(len(stages))
     current_body = dict(body)
     current_body.pop("stream", None)
     cold_raw = bool(current_body.get("cold_raw", False))
     stage_trace = []
     last_result = None
+    bridge_name = None
 
     for idx, stage_loras in enumerate(stages):
         primary_slot = stage_loras[0][0]
         profile = verified[primary_slot].prompt_profile
-        stage_req = dict(current_body)
+        stage_req = _with_system(dict(current_body), system_prompts[idx])
         if cold_raw:
             stage_req["cold_raw"] = True
         stage_req = apply_prompt_profile(stage_req, profile)
@@ -262,19 +346,21 @@ def _run_sequential_pipeline(backend, path, body, stages, verified, *, stage_use
         if not isinstance(msg, dict) or not isinstance(msg.get("content"), str) or not msg["content"].strip():
             raise ServeError(f"pipeline stage {idx + 1} returned empty or malformed assistant message")
         content = msg["content"]
-        stage_trace.append({
+        trace = {
             "stage": idx + 1,
             "adapters": [
                 {"id": verified[slot].manifest["id"], "scale": scale}
                 for slot, scale in stage_loras
             ],
             "chars": len(content),
-        })
+        }
+        if bridge_name is not None:
+            trace["bridge"] = bridge_name
+        stage_trace.append(trace)
         if idx + 1 < len(stages):
-            next_text = content
-            if stage_user_templates and idx + 1 < len(stage_user_templates) and stage_user_templates[idx + 1]:
-                next_text = stage_user_templates[idx + 1].format(prev=content)
-            # Strip previous system prompt so next stage's prompt_profile applies cleanly
+            next_text, bridge_name = _bridge_output(bridges[idx + 1], content)
+            if templates[idx + 1]:
+                next_text = _render_stage_template(templates[idx + 1], next_text)
             current_body = {
                 k: v for k, v in body.items()
                 if k not in ("messages", "stream", "lora")
@@ -297,12 +383,20 @@ def stack_chat(
     max_tokens=None,
     cold_raw=False,
     stage_user_templates=None,
+    stage_bridges=None,
+    stage_system_prompts=None,
     timeout=600,
 ):
     """Importable helper for ColdVoice MCP/Studio, ColdMemory, and Growth to invoke single,
-    simultaneous ('a+b', 'a@1.0+b@0.75'), or sequential ('a>>b') stacked cartridges."""
+    simultaneous ('a+b', 'a@1.0+b@0.75'), or sequential ('a>>b') stacked cartridges.
+
+    `stage_bridges` takes a bridge name or callable for every hand-off, or a per-stage
+    list; see `stage_options` for how the per-stage lists line up.
+    """
     table = routes(verified)
     stages = parse_model_spec(model_spec, table)
+    options = stage_options(len(stages), stage_bridges, stage_user_templates, stage_system_prompts,
+                            allow_callables=True)
     body = {"model": model_spec, "messages": list(messages), "cold_raw": cold_raw}
     if temperature is not None:
         body["temperature"] = temperature
@@ -318,12 +412,12 @@ def stack_chat(
             body,
             stages,
             verified,
-            stage_user_templates=stage_user_templates,
+            options,
             timeout=timeout,
         )
     stage_loras = stages[0]
     primary_profile = verified[stage_loras[0][0]].prompt_profile if len(stage_loras) == 1 else None
-    req_body = apply_prompt_profile(body, primary_profile)
+    req_body = apply_prompt_profile(_with_system(body, options[2][0]), primary_profile)
     req_body["lora"] = _lora_payload(stage_loras, len(verified))
     status, _, raw = _post_backend_json(backend, "/v1/chat/completions", req_body, timeout=timeout)
     if status != 200:
@@ -613,6 +707,7 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None):
                 return self._error(400, "request body must be a JSON object")
             if not isinstance(body.get("model"), str):
                 return self._error(400, f"model must be a string; use one of {sorted(table)}")
+            stage_args = [body.pop(key, None) for key in STAGE_KEYS]
             try:
                 stages = parse_model_spec(body["model"], table)
             except ServeError as exc:
@@ -620,6 +715,10 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None):
                 if "unknown model" in msg:
                     return self._error(404, msg, "model_not_found")
                 return self._error(400, msg)
+            try:
+                options = stage_options(len(stages), *stage_args)
+            except ServeError as exc:
+                return self._error(400, str(exc))
 
             if len(stages) > 1:
                 if self.path != "/v1/chat/completions":
@@ -627,7 +726,7 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None):
                 if body.get("stream"):
                     return self._error(400, "sequential '>>' pipelines do not support stream=true")
                 try:
-                    result = _run_sequential_pipeline(backend, self.path, body, stages, verified)
+                    result = _run_sequential_pipeline(backend, self.path, body, stages, verified, options)
                 except urllib.error.HTTPError as exc:
                     return self._error(exc.code, f"backend pipeline error: {exc.reason}", "server_error")
                 except (ServeError, OSError, ValueError, TypeError) as exc:
@@ -640,6 +739,8 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None):
                 if len(stage_loras) == 1 and self.path == "/v1/chat/completions"
                 else None
             )
+            if self.path == "/v1/chat/completions":
+                body = _with_system(body, options[2][0])
             body = apply_prompt_profile(body, primary_profile)
             body["lora"] = _lora_payload(stage_loras, count)
             try:
