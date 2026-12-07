@@ -63,7 +63,7 @@ coldmemory = "coldmemory.hermes_provider:register"
 version = {attr = "coldmemory.__version__"}
 
 [tool.setuptools.packages.find]
-include = ["coldmemory"]
+include = ["coldmemory", "coldmemory.*"]
 
 [tool.setuptools.data-files]
 "share/coldmemory/skills/coldmemory" = ["skills/coldmemory/SKILL.md"]

@@ -182,6 +182,7 @@ def sync_store(args, *, home=None, env=None):
                     })
                     continue
                 if init_cmd._bundle_unchanged(store_path, live, corpus):
+                    spec.warm_index(live)
                     results.append({
                         "id": bid,
                         "status": "unchanged",
@@ -190,6 +191,7 @@ def sync_store(args, *, home=None, env=None):
                     })
                     continue
                 updated = spec._compile_bundle_locked(store_path, bid, live.sources, "private", corpus=corpus)
+                spec.warm_index(updated)
                 results.append({
                     "id": bid,
                     "status": "updated",

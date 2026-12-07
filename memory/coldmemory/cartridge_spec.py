@@ -2,6 +2,7 @@
 
     <store>/<id>/current.json              which revision is live
     <store>/<id>/queue.jsonl               notes agents recorded and the owner's approvals
+    <store>/_ledger/<scope>/note-<id>.md   an approved note, served at once (rejecting it removes it)
     <store>/<id>/<revision>/memory.json    base pin, source hashes, scope, build time
     <store>/<id>/<revision>/graph.json     file hashes, links and replacements at compile time
     <store>/<id>/<revision>/{train,val}.jsonl
@@ -285,6 +286,49 @@ def _stamp(home):
     return stamp
 
 
+def local_default(store, names, trust_keys=(), require_signed=False, env=None):
+    """True when the owner's lone private scope may run unsigned without --local-unsigned.
+
+    Fails closed: any trust key, signed-mode request, other or extra scope, private listed in COLD_ALLOWED_SCOPES,
+    unreadable/non-private store or manifest, or signed bundle anywhere in the store keeps signed mode."""
+    env = os.environ if env is None else env
+    if (require_signed or trust_keys or list(names) != ["private"]
+            or "private" in env.get("COLD_ALLOWED_SCOPES", "").split(",")):
+        return False
+    try:
+        root = Path(store).expanduser().absolute()
+        _check_private(root, directory=True)
+        for home in root.iterdir():
+            if not SLUG.fullmatch(home.name) or not os.path.lexists(home / "current.json"):
+                continue
+            _check_private(home, directory=True)
+            ptr = _pointer(home)
+            revs = sorted({r for r in ptr.values() if r})
+            if not revs:
+                return False
+            for rev in revs:
+                rev_dir = home / _hex(rev)
+                _check_private(rev_dir, directory=True)
+                manifest_path = rev_dir / "memory.json"
+                _check_private(manifest_path)
+                fd = os.open(manifest_path, os.O_RDONLY | os.O_NOFOLLOW)
+                try:
+                    with os.fdopen(fd, "rb") as fh:
+                        raw = fh.read(4 * 1024 * 1024 + 1)
+                    fd = -1
+                finally:
+                    if fd >= 0:
+                        os.close(fd)
+                if len(raw) > 4 * 1024 * 1024:
+                    return False
+                manifest = json.loads(raw)
+                if not isinstance(manifest, dict) or manifest["version"] != 1 or "scope_signature" in manifest:
+                    return False
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return True
+
+
 def list_bundles(store, scopes, *, trusted=None, cache=None):
     """Return the bundles these scopes may see, and how many bundles could not be read.
 
@@ -509,7 +553,24 @@ def activate(store, ident, revision=None):
         if revision != state["active"]:
             _swap(home, revision, state["active"])
             _prune(home)
-        return bundle
+    warm_index(bundle)
+    return bundle
+
+
+def warm_index(bundle):
+    """Build a live bundle's on-disk search index now, so the first hook or query after it goes live is fast.
+    Best effort: a bundle that cannot be indexed here is indexed by its first query instead."""
+    from .verifier import Engine
+
+    try:
+        engine = Engine(bundle)
+        engine._hybrid = None
+        try:
+            engine.refresh()
+        finally:
+            engine.close()
+    except Exception:
+        pass
 
 
 def _prune(home):
@@ -550,6 +611,11 @@ def _read_queue(home):
                 target["rejected"] = False
                 target["status"] = "approved"
                 target.pop("rejected_reason", None)
+                if row.get("scope"):
+                    scopes = list(target.get("_approved_scopes", ()))
+                    if row["scope"] not in scopes:
+                        scopes.append(str(row["scope"]))
+                    target["_approved_scopes"] = scopes
         elif "reject" in row:
             target = entries.get(row["reject"])
             if target is not None:
@@ -574,7 +640,7 @@ def _append(home, row):
 def read_queue(store, ident):
     home = _home(store, ident)
     with _locked(home):
-        return _read_queue(home)
+        return [_public_entry(e) for e in _read_queue(home)]
 
 
 def record_note(store, ident, title, decision, sources):
@@ -593,17 +659,93 @@ def record_note(store, ident, title, decision, sources):
     return entry["id"]
 
 
+def _promotable_scope(home):
+    """Return 'private' only when the bundle is an unsigned local private bundle; None for signed/non-private bundles."""
+    try:
+        active = _pointer(home)["active"]
+        if not active:
+            return "private"
+        manifest = json.loads((home / _hex(active) / "memory.json").read_bytes())
+        if manifest.get("scope") != "private" or manifest.get("version") != 1 or "scope_signature" in manifest:
+            return None
+        return "private"
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _ledger_book(store, scope):
+    """The ledger folder for `scope`; None for the public scope."""
+    from . import ledger
+
+    try:
+        return ledger.book(store, scope)
+    except ValueError:
+        return None
+
+
+def _note_key(ident, entry_id):
+    return f"note-{hashlib.sha256(f'{ident}:{entry_id}'.encode()).hexdigest()[:16]}"
+
+
+def _promote_one(store, ident, home, entry):
+    """Put one approved note in the local unsigned private ledger; returns promoted scope or None."""
+    from . import ledger
+
+    scope = _promotable_scope(home)
+    if scope is None:
+        return None
+    folder = _ledger_book(store, scope)
+    if folder is None:
+        return None
+    ledger.decide(folder, _note_key(ident, entry["id"]), f"{entry['title']}: {entry['decision']}",
+                  source=f"approved:{ident}:{entry['id']}")
+    return scope
+
+
+def _retract(store, ident, home, entry_id, scopes=()):
+    from . import ledger
+
+    key = _note_key(ident, entry_id)
+    cur = _promotable_scope(home)
+    targets = list(dict.fromkeys([*scopes, *([cur] if cur else [])]))
+    for scope in targets:
+        folder = _ledger_book(store, scope)
+        if folder is not None:
+            try:
+                ledger.forget(folder, key)
+            except FileNotFoundError:
+                pass
+
+
+def _public_entry(entry):
+    return {k: v for k, v in entry.items() if not k.startswith("_")}
+
+
+def _approve_entry_locked(store, ident, home, entry):
+    was_approved = bool(entry["approved"])
+    scope = _promote_one(store, ident, home, entry)
+    if not was_approved or (scope and scope not in entry.get("_approved_scopes", ())):
+        payload = {"approve": entry["id"]}
+        if scope:
+            payload["scope"] = scope
+        try:
+            _append(home, payload)
+        except Exception:
+            if scope and not was_approved:
+                _retract(store, ident, home, entry["id"], (scope,))
+            raise
+        entry = {**entry, "approved": True, "rejected": False, "status": "approved"}
+        entry.pop("rejected_reason", None)
+    return _public_entry(entry)
+
+
 def approve(store, ident, entry_id):
     home = _home(store, ident)
     with _locked(home):
         entry = next((e for e in _read_queue(home) if e["id"] == entry_id), None)
         if entry is None:
             raise ValueError("no recorded note has that id")
-        if not entry["approved"]:
-            _append(home, {"approve": entry_id})
-            entry = {**entry, "approved": True, "rejected": False, "status": "approved"}
-            entry.pop("rejected_reason", None)
-        return entry
+        return _approve_entry_locked(store, ident, home, entry)
 
 
 def reject(store, ident, entry_id, reason=""):
@@ -614,6 +756,7 @@ def reject(store, ident, entry_id, reason=""):
         entry = next((e for e in _read_queue(home) if e["id"] == entry_id), None)
         if entry is None:
             raise ValueError("no recorded note has that id")
+        _retract(store, ident, home, entry_id, entry.get("_approved_scopes", ()))
         if not entry["rejected"] or (clean_reason and entry.get("rejected_reason", "") != clean_reason):
             payload = {"reject": entry_id}
             if clean_reason:
@@ -622,7 +765,7 @@ def reject(store, ident, entry_id, reason=""):
             entry = {**entry, "approved": False, "rejected": True, "status": "rejected"}
             if clean_reason:
                 entry["rejected_reason"] = clean_reason
-        return entry
+        return _public_entry(entry)
 
 
 def approve_all(store, ident):
@@ -630,10 +773,4 @@ def approve_all(store, ident):
     home = _home(store, ident)
     with _locked(home):
         waiting = [e for e in _read_queue(home) if not e["approved"] and not e.get("rejected")]
-        approved = []
-        for entry in waiting:
-            _append(home, {"approve": entry["id"]})
-            updated = {**entry, "approved": True, "rejected": False, "status": "approved"}
-            updated.pop("rejected_reason", None)
-            approved.append(updated)
-        return approved
+        return [_approve_entry_locked(store, ident, home, entry) for entry in waiting]

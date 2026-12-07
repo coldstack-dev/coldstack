@@ -22,6 +22,7 @@ import os
 import re
 import signal
 import sys
+import time
 from pathlib import Path
 
 from . import ledger
@@ -32,6 +33,7 @@ NOW_TOKENS = 550
 TURN_TOKENS = 350
 QUOTES = 5
 QUOTE_CHARS = 400
+MIN_QUOTE_CHARS = 24
 DEADLINE = 0.1
 PRECOMPACT_BYTES = 262144
 WHY_NOT_CHARS = 200
@@ -106,6 +108,46 @@ def _fit(lines, budget):
             kept.append(line)
             used += tokens(line) + 1
     return kept
+
+
+def _quote_line(cite, quote, room):
+    """The quote line, its quote clipped with [...] so the line fits room tokens; None if even MIN_QUOTE_CHARS
+    do not fit."""
+    line = scrub(f'- {cite}: "{quote}"')
+    if tokens(line) <= room:
+        return line
+    low, high, best = MIN_QUOTE_CHARS, len(quote) - 1, None
+    while low <= high:
+        middle = (low + high) // 2
+        clipped = scrub(f'- {cite}: "{quote[:middle].rstrip()} [...]"')
+        if tokens(clipped) <= room:
+            best, low = clipped, middle + 1
+        else:
+            high = middle - 1
+    return best
+
+
+def _decision_line(d, base, prefix, room):
+    """Format a NEW/CHANGED decision line, clipping its quote cleanly with [...] when needed to fit room tokens."""
+    full = scrub(_line(d, base).replace("- ", prefix, 1))
+    if tokens(full) <= room:
+        return full
+    date = d.decided[:10]
+    head = f"{prefix}{d.key} ({date}, {d.cite(base)}): "
+    tail = f" (replaces {d.supersedes})" if d.supersedes else ""
+    quote = _clip(d.quote)
+    base_line = scrub(f'{head}"{quote}"{tail}')
+    if tokens(base_line) <= room:
+        return base_line
+    low, high, best = MIN_QUOTE_CHARS, len(quote) - 1, None
+    while low <= high:
+        middle = (low + high) // 2
+        clipped = scrub(f'{head}"{quote[:middle].rstrip()} [...]"{tail}')
+        if tokens(clipped) <= room:
+            best, low = clipped, middle + 1
+        else:
+            high = middle - 1
+    return best
 
 
 def _footer(count):
@@ -279,8 +321,6 @@ def turn(folder, state, prompt, archive=None, previous="", source="", capture=Tr
     seen = set(state["seen"])
     gone = sorted(set(state["ever"]) - current.keys())
     changed = [d for d in decisions if state["now"].get(d.key) != _version(d)]
-    marked = {d.key: scrub(_line(d, base).replace("- ", "- CHANGED: " if d.key in state["now"] else "- NEW: ", 1))
-              for d in changed}
     if skip_trivial and is_trivial_prompt(prompt):
         quotes = []
     else:
@@ -291,30 +331,54 @@ def turn(folder, state, prompt, archive=None, previous="", source="", capture=Tr
     picked = []
     for cite, quote, key in quotes:
         if cite not in seen and all(cite != c for c, _, _ in picked) and len(picked) < QUOTES:
-            picked.append((cite, scrub(f'- {cite}: "{quote}"'), key))
+            picked.append((cite, quote, key))
     retracted_lines = {key: scrub(_retraction(key)) for key in gone}
-    kept = _fit([TURN_HEADER, *retracted_lines.values(), *marked.values(), *(line for _, line, _ in picked)],
-                budget)
+    kept = _fit([TURN_HEADER, *retracted_lines.values()], budget)
+    used = sum(tokens(line) + 1 for line in kept)
+    marked = {}
+    for d in changed:
+        prefix = "- CHANGED: " if d.key in state["now"] else "- NEW: "
+        line = _decision_line(d, base, prefix, budget - used - 1)
+        if line is not None:
+            marked[d.key] = line
+            kept.append(line)
+            used += tokens(line) + 1
+    for number, (cite, quote, key) in enumerate(picked):
+        line = _quote_line(cite, quote, budget - used - 1)
+        picked[number] = (cite, line, key)
+        if line is not None:
+            kept.append(line)
+            used += tokens(line) + 1
     told = {key for key, line in retracted_lines.items() if line in kept}
     delivered = {key for key, line in marked.items() if line in kept}
     quoted = {key for _, line, key in picked if key and line in kept}
-    state.update(now={k: v for k, v in current.items() if k in delivered or k not in marked}
-                 | {k: state["now"][k] for k in marked if k not in delivered and k in state["now"]},
+    changed_keys = {d.key for d in changed}
+    state.update(now={k: v for k, v in current.items() if k in delivered or k not in changed_keys}
+                 | {k: state["now"][k] for k in changed_keys if k not in delivered and k in state["now"]},
                  seen=sorted(seen | {c for c, line, _ in picked if line in kept}
                              | {d.cite(base) for d in changed if d.key in delivered}),
                  ever=sorted((set(state["ever"]) - told) | delivered | quoted))
     return "\n".join(kept) if len(kept) > 1 else ""
 
 
+CURSOR_EVENTS = {"beforeSubmitPrompt": "UserPromptSubmit"}
+
+
 def _event_name(event):
-    return event.get("hook_event_name") or event.get("hookEventName") or ""
+    name = event.get("hook_event_name") or event.get("hookEventName") or ""
+    return CURSOR_EVENTS.get(name, name)
+
+
+def session_of(event):
+    return str(event.get("session_id") or event.get("sessionId") or event.get("conversation_id") or "default")
 
 
 def handle(folder, event, archive=None, captured=False, *, turn_tokens=TURN_TOKENS, now_tokens=NOW_TOKENS,
-           skip_trivial=False, cap_combined=False):
-    """Answer one hook event; returns (hook event name, text)."""
+           skip_trivial=False, cap_combined=False, expires=None):
+    """Answer one hook event; returns (hook event name, text). With expires set, it stops the alarm timer and, past
+    that monotonic time, raises Late before saving anything, so text that is never shown is never marked as sent."""
     name = _event_name(event)
-    session = str(event.get("session_id") or event.get("sessionId") or "default")
+    session = session_of(event)
     path = _state_path(folder, session)
     state = _load_state(path)
     compacted = name == "PostCompact" or (event.get("source") or event.get("trigger")) == "compact"
@@ -350,15 +414,27 @@ def handle(folder, event, archive=None, captured=False, *, turn_tokens=TURN_TOKE
     elif name == "PreCompact":
         if not captured:
             save_marked(folder, event.get("transcript_path"), session)
-        return name, checkpoint(folder)
+        text = checkpoint(folder)
+        _in_time(expires)
+        return name, text
     else:
         return name, ""
+    text = scrub(text) if text else ""
+    _in_time(expires)
     _save_state(path, state)
-    return name, scrub(text) if text else ""
+    return name, text
 
 
 def _late(*_):
     raise Late()
+
+
+def _in_time(expires):
+    """Stop the alarm, then raise Late if the deadline passed, so no alarm can land after this point."""
+    if expires is not None:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        if time.monotonic() >= expires:
+            raise Late()
 
 
 def open_archive(store, scope, trust_keys=(), local_unsigned=False):
@@ -398,9 +474,12 @@ def main(argv=None):
                            previous=_previous_assistant(event.get("transcript_path")))
         elif _event_name(event) == "PreCompact":
             save_marked(folder, event.get("transcript_path"), session)
+        expires = time.monotonic() + args.deadline
         try:
+            if args.deadline <= 0:
+                raise Late()
             signal.setitimer(signal.ITIMER_REAL, args.deadline)
-            name, text = handle(folder, event, archive, captured=True)
+            name, text = handle(folder, event, archive, captured=True, expires=expires)
         finally:
             signal.setitimer(signal.ITIMER_REAL, 0)
     except (Late, OSError, ValueError, AttributeError):

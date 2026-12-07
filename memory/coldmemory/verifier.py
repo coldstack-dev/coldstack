@@ -29,6 +29,7 @@ from .disk_index import (
     index_paths,
     resolve_index_dir,
 )
+from .grep_cmd import exact_literals, exact_pattern, is_constant
 from .hybrid import DenseIndex, maybe_load_encoder
 from .ingest import (
     Corpus,
@@ -46,6 +47,7 @@ STOP = frozenset("""a about an and are as at be been by can could current curren
 how i if in into is it its me my now of on or our s should so still t tell than that the their them there these they
 this to up us use was we were what when where which who why will with would you your""".split())
 MIN_COVERAGE = 0.5
+EXACT_SECONDS = 0.5
 HITS = 3
 BRIEF_NOTES = 8
 MIN_QUOTE_WORDS = 12
@@ -496,14 +498,14 @@ class Engine:
         disk_idx = self._probe_existing_disk_index()
         pinned = bundle.graph if bundle.manifest["version"] == 2 else None
         load_cache = False if disk_idx is not None else "lazy"
-        self.corpus = Corpus(bundle.sources, pinned, load_cache=load_cache)
+        self.corpus = Corpus(bundle.sources, pinned, load_cache=load_cache, untracked=bundle.graph)
         if disk_idx is not None:
             try:
                 self._attach_opened_disk_index(disk_idx)
             except (IndexInvalid, sqlite3.Error, OSError):
                 self._disk_index = None
                 disk_idx.close()
-                self.corpus = Corpus(bundle.sources, pinned, load_cache="lazy")
+                self.corpus = Corpus(bundle.sources, pinned, load_cache="lazy", untracked=bundle.graph)
 
     def close(self):
         if self._disk_index is not None:
@@ -567,7 +569,7 @@ class Engine:
             except (OSError, Refused):
                 pass
         pinned = self.bundle.graph if self.bundle.manifest["version"] == 2 else None
-        self.corpus = Corpus(self.bundle.sources, pinned, load_cache="lazy")
+        self.corpus = Corpus(self.bundle.sources, pinned, load_cache="lazy", untracked=self.bundle.graph)
         self.postings = self.memo = self.quoted = None
         self._last_corpus_gen = -1
 
@@ -1455,9 +1457,46 @@ class Engine:
                 seen_sections.add((target, section))
                 seen_counts[target] = seen_counts.get(target, 0) + 1
                 hits.append(Hit(target, section, score, coverage, key if target != key else ""))
+        hits = self._exact_fallback(query, hits[:limit], limit)
         if self._disk_index is not None:
             self._disk_index.trim_mmap()
-        return hits[:limit], stale
+        return hits, stale
+
+    def _exact_fallback(self, query, hits, limit):
+        """When the query names an exact code-like literal that no hit holds, put current notes that hold it first,
+        each with the one line that holds it as its section, so the quote is that line. An unquoted literal that is one
+        whole index term, such as a hex hash, already ranks exactly, so it counts only when nothing matched, unless it
+        is a CONSTANT name. A literal matches only as a whole identifier, so _open_parent_dirfd_backup does not hold
+        _open_parent_dirfd."""
+        literals = [exact_pattern(lit) for lit in exact_literals(query)
+                    if not hits or not lit.isalnum() or is_constant(lit) or f'"{lit}"' in query or f"`{lit}`" in query]
+        if not literals or limit < 1:
+            return hits
+        notes = self.corpus.notes
+
+        def line_with(key):
+            return next((n for n, line in enumerate(notes[key].lines) if any(lit.search(line) for lit in literals)),
+                        None)
+
+        if any(line_with(hit.key) is not None for hit in hits):
+            return hits
+        found, deadline = [], time.monotonic() + EXACT_SECONDS
+        top = max((hit.score for hit in hits), default=0.0)
+        for key in list(notes):
+            if len(found) >= limit or time.monotonic() > deadline:
+                break
+            note = notes[key]
+            if note.stale or not note.sections or not self.corpus.has(key):
+                continue
+            try:
+                number = line_with(key)
+            except StaleNoteRead:
+                continue
+            if number is not None:
+                title = next((s[1] for s in note.sections if s[0] <= number < s[2]), note.title)
+                found.append(Hit(key, (number, title, number + 1), top + 1.0, 1.0))
+        keys = {hit.key for hit in found}
+        return (found + [hit for hit in hits if hit.key not in keys])[:limit]
 
     def _state(self, key):
         note, then = self.corpus.notes[key], self.bundle.graph.get(key)

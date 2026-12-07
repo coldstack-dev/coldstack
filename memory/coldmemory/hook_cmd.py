@@ -1,9 +1,10 @@
-"""Zero-forget auto-recall hook for Claude Code, Codex, OpenCode, and T3 Code.
+"""Zero-forget auto-recall hook for Claude Code, Codex, Cursor, OpenCode, and T3 Code.
 
 Reads a hook event JSON on stdin (UserPromptSubmit, SessionStart, PostCompact, PreCompact) or a direct
 --prompt query, skips trivial replies in milliseconds with zero tokens, and injects verified live
 file:line pointers within a tight token cap (default 150 tokens) so an agent cannot forget to check
-ColdMemory after compaction.
+ColdMemory after compaction. Cursor's beforeSubmitPrompt event counts as UserPromptSubmit. Non-empty output
+ends with a one-line meter that fits inside the same cap (--no-meter drops it).
 """
 
 import json
@@ -13,11 +14,16 @@ import signal
 import sys
 
 DEFAULT_MAX_TOKENS = 150
-DEFAULT_DEADLINE = 0.25
+DEFAULT_DEADLINE = 1.5
 DEFAULT_PROMPT_DEADLINE = 2.0
-HOOK_CLIENTS = ("claude-code", "codex", "opencode", "t3code", "all")
+HOOK_CLIENTS = ("claude-code", "codex", "cursor", "opencode", "t3code", "all")
+FORMATS = ("json", "text", "cursor")
 _SCOPE_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 _VALID_EVENTS = ("UserPromptSubmit", "SessionStart", "PostCompact", "PreCompact")
+CURSOR_EVENT = "beforeSubmitPrompt"
+METER = "[ColdMemory: {tokens} tok | {quotes} quote(s) | {decisions} decision(s)]"
+_QUOTE_LINE = re.compile(r'^- \S.*?:\d+(?:-\d+)?: "', re.M)
+_DECISION_LINE = re.compile(r"^- (?:NEW: |CHANGED: )?[a-z0-9][a-z0-9-]* \(\d{4}-\d\d-\d\d, ", re.M)
 
 
 def default_store(home=None, env=None):
@@ -51,14 +57,24 @@ def _codex_hooks_path(home=None, env=None):
     return base / "hooks.json"
 
 
+def _cursor_hooks_path(home=None):
+    from pathlib import Path
+
+    return (Path.home() if home is None else Path(home)) / ".cursor" / "hooks.json"
+
+
 def _store_args(store, *, scope="private", trust_key=None, local_unsigned=False, max_tokens=DEFAULT_MAX_TOKENS):
+    from pathlib import Path
     from .hooks_snippet import _store_args as snippet_store_args
 
     if scope == "public":
         raise ValueError("hook scope cannot be 'public'; use 'private' or a non-public scope")
     if not (40 <= int(max_tokens) <= 1000):
         raise ValueError("--max-tokens must be between 40 and 1000")
-    args = snippet_store_args(store, scope, trust_key, local_unsigned)
+    if local_unsigned is None and scope == "private" and not trust_key:
+        args = ["--store", str(Path(store).expanduser().absolute()), "--scope", scope]
+    else:
+        args = snippet_store_args(store, scope, trust_key, bool(local_unsigned))
     if max_tokens != DEFAULT_MAX_TOKENS:
         args = [*args, "--max-tokens", str(int(max_tokens))]
     return args
@@ -93,6 +109,16 @@ def hook_config(store, *, scope="private", trust_key=None, local_unsigned=False,
     return {"hooks": hooks}
 
 
+def cursor_config(store, *, scope="private", trust_key=None, local_unsigned=False,
+                  max_tokens=DEFAULT_MAX_TOKENS, package_root=None, python=sys.executable):
+    """Build Cursor's user hooks.json content: one beforeSubmitPrompt hook that answers in Cursor's format."""
+    command = hook_command(
+        store, scope=scope, trust_key=trust_key, local_unsigned=local_unsigned,
+        max_tokens=max_tokens, package_root=package_root, python=python,
+    )
+    return {"version": 1, "hooks": {CURSOR_EVENT: [{"command": f"{command} --format cursor"}]}}
+
+
 def render_snippet(client, store, *, scope="private", trust_key=None, local_unsigned=False,
                    max_tokens=DEFAULT_MAX_TOKENS, pre_compact=False, package_root=None, python=sys.executable):
     """Render ready-to-use auto-recall hook configuration for a target client."""
@@ -105,6 +131,11 @@ def render_snippet(client, store, *, scope="private", trust_key=None, local_unsi
     )
     if client in ("claude-code", "codex"):
         return json.dumps(cfg, indent=2)
+    if client == "cursor":
+        return json.dumps(cursor_config(
+            store, scope=scope, trust_key=trust_key, local_unsigned=local_unsigned,
+            max_tokens=max_tokens, package_root=package_root, python=python,
+        ), indent=2)
     if client == "opencode":
         root = str(package_root or Path(__file__).resolve().parent.parent)
         cmd = hook_command(
@@ -151,6 +182,10 @@ def render_snippet(client, store, *, scope="private", trust_key=None, local_unsi
         parts = [
             f"# Claude Code (~/.claude/settings.json)\n{json.dumps(cfg, indent=2)}",
             f"# Codex (~/.codex/hooks.json)\n{json.dumps(cfg, indent=2)}",
+            "# Cursor (~/.cursor/hooks.json)\n" + render_snippet(
+                "cursor", store, scope=scope, trust_key=trust_key, local_unsigned=local_unsigned,
+                max_tokens=max_tokens, package_root=package_root, python=python,
+            ),
             render_snippet(
                 "opencode", store, scope=scope, trust_key=trust_key, local_unsigned=local_unsigned,
                 max_tokens=max_tokens, pre_compact=pre_compact, package_root=package_root, python=python,
@@ -239,6 +274,29 @@ def _merge_hooks_file(path, new_hooks, *, force=False):
     return path
 
 
+def _hook_tokens_are_signed(tokens):
+    """True when a `coldmemory hook` command explicitly requests signed/non-private mode."""
+    from . import init_cmd
+
+    if not init_cmd._command_is_signed(tokens):
+        return False
+    scope = "private"
+    i = 0
+    while i < len(tokens):
+        tok = str(tokens[i])
+        flag, eq, val = tok.partition("=")
+        if flag.startswith("--"):
+            if len(flag) >= 4 and ("--trust-key".startswith(flag) or "--require-signed".startswith(flag)
+                                   or "--signed".startswith(flag)):
+                return True
+            if len(flag) >= 4 and "--scope".startswith(flag):
+                scope = val if eq else (str(tokens[i + 1]) if i + 1 < len(tokens) else "")
+                if not eq:
+                    i += 1
+        i += 1
+    return scope != "private"
+
+
 def _strip_only_hook_cmd(entry, *, force=False, path=None, expected_matcher=None):
     """Strip only standalone `coldmemory hook` / `coldmemory.hook_cmd` items; keep `coldmemory.push` and `brief` intact."""
     from . import init_cmd
@@ -257,7 +315,7 @@ def _strip_only_hook_cmd(entry, *, force=False, path=None, expected_matcher=None
                     f"{path}: existing ColdMemory hook uses shell redirection and cannot be removed automatically; "
                     "remove it manually"
                 )
-            if not force and init_cmd._command_is_signed(tokens):
+            if not force and _hook_tokens_are_signed(tokens):
                 raise ValueError(
                     f"{path}: existing ColdMemory hook uses a signed/custom scope; pass --force to remove it"
                 )
@@ -327,6 +385,70 @@ def _remove_hooks_file(path, *, force=False):
     return result["status"] != "unchanged"
 
 
+def _cursor_entries(data, path):
+    hooks = data.get("hooks", {})
+    if not isinstance(hooks, dict):
+        raise ValueError(f"{path}: 'hooks' must be a JSON object")
+    entries = hooks.get(CURSOR_EVENT, [])
+    if not isinstance(entries, list):
+        raise ValueError(f"{path}: hooks.{CURSOR_EVENT} must be a JSON array")
+    return dict(hooks), entries
+
+
+def _without_coldmemory_cursor_hooks(entries, *, force, path):
+    """Cursor entries are flat {"command": ...} items; each one gets the Claude/Codex safety checks."""
+    kept, removed = [], False
+    for entry in entries:
+        rest, had = _strip_only_hook_cmd({"hooks": [entry]}, force=force, path=path)
+        removed = removed or had
+        if rest is not None:
+            kept.append(entry)
+    return kept, removed
+
+
+def merge_cursor_hooks(existing_text, command, path, *, force=False):
+    """Cursor hooks.json text with exactly one ColdMemory beforeSubmitPrompt hook; returns (text, changed)."""
+    _check_no_symlink_target(path)
+    data = _parse_json_object(existing_text, path)
+    hooks, entries = _cursor_entries(data, path)
+    kept, _ = _without_coldmemory_cursor_hooks(entries, force=force, path=path)
+    hooks[CURSOR_EVENT] = [*kept, {"command": command}]
+    data = {"version": data.get("version", 1), **data, "hooks": hooks}
+    rendered = json.dumps(data, indent=2) + "\n"
+    return rendered, rendered != existing_text
+
+
+def _merge_cursor_file(path, command, *, force=False):
+    from . import init_cmd
+
+    _check_no_symlink_target(path)
+    init_cmd._apply_file_cas(path, lambda text: merge_cursor_hooks(text, command, path, force=force))
+    return path
+
+
+def _remove_cursor_file(path, *, force=False):
+    from . import init_cmd
+
+    if not path.exists() and not path.is_symlink():
+        return False
+    _check_no_symlink_target(path)
+
+    def merge_fn(existing_text):
+        data = _parse_json_object(existing_text, path)
+        hooks, entries = _cursor_entries(data, path)
+        kept, removed = _without_coldmemory_cursor_hooks(entries, force=force, path=path)
+        if not removed:
+            return existing_text, False
+        if kept:
+            hooks[CURSOR_EVENT] = kept
+        else:
+            hooks.pop(CURSOR_EVENT, None)
+        data["hooks"] = hooks
+        return json.dumps(data, indent=2) + "\n", True
+
+    return init_cmd._apply_file_cas(path, merge_fn)["status"] != "unchanged"
+
+
 def _target_paths(client, *, home=None, env=None):
     from pathlib import Path
 
@@ -335,40 +457,47 @@ def _target_paths(client, *, home=None, env=None):
         return [("claude-code", _claude_settings_path(home_dir, env))]
     if client == "codex":
         return [("codex", _codex_hooks_path(home_dir, env))]
+    if client == "cursor":
+        return [("cursor", _cursor_hooks_path(home_dir))]
     if client in ("all", "t3code"):
         return [
             ("claude-code", _claude_settings_path(home_dir, env)),
             ("codex", _codex_hooks_path(home_dir, env)),
+            *([("cursor", _cursor_hooks_path(home_dir))] if client == "all" else []),
         ]
-    raise ValueError(f"--install/--uninstall supports claude-code, codex, t3code, or all (got {client!r}); use --print for opencode")
+    raise ValueError(f"--install/--uninstall supports claude-code, codex, cursor, t3code, or all (got {client!r}); "
+                     "use --print for opencode")
 
 
 def install_hooks(client, store, *, scope="private", trust_key=None, local_unsigned=False,
                   max_tokens=DEFAULT_MAX_TOKENS, pre_compact=False, force=False,
                   home=None, env=None, package_root=None, python=sys.executable):
-    """Safely merge ColdMemory auto-recall hooks into Claude Code and/or Codex config files."""
+    """Safely merge ColdMemory auto-recall hooks into Claude Code, Codex and/or Cursor config files."""
     from pathlib import Path
 
     home_dir = Path.home() if home is None else Path(home)
-    cfg = hook_config(
-        store, scope=scope, trust_key=trust_key, local_unsigned=local_unsigned,
-        max_tokens=max_tokens, pre_compact=pre_compact, package_root=package_root, python=python,
-    )["hooks"]
+    options = dict(scope=scope, trust_key=trust_key, local_unsigned=local_unsigned, max_tokens=max_tokens,
+                   package_root=package_root, python=python)
+    cfg = hook_config(store, pre_compact=pre_compact, **options)["hooks"]
     updated = []
     for name, path in _target_paths(client, home=home_dir, env=env):
-        _merge_hooks_file(path, cfg, force=force)
+        if name == "cursor":
+            _merge_cursor_file(path, cursor_config(store, **options)["hooks"][CURSOR_EVENT][0]["command"], force=force)
+        else:
+            _merge_hooks_file(path, cfg, force=force)
         updated.append((name, path))
     return updated
 
 
 def uninstall_hooks(client, *, force=False, home=None, env=None):
-    """Remove only standalone ColdMemory hooks from Claude Code and/or Codex config files."""
+    """Remove only standalone ColdMemory hooks from Claude Code, Codex and/or Cursor config files."""
     from pathlib import Path
 
     home_dir = Path.home() if home is None else Path(home)
     removed = []
     for name, path in _target_paths(client, home=home_dir, env=env):
-        if _remove_hooks_file(path, force=force):
+        remove = _remove_cursor_file if name == "cursor" else _remove_hooks_file
+        if remove(path, force=force):
             removed.append((name, path))
     return removed
 
@@ -428,13 +557,85 @@ def _record_hook_usage(event_name, store, scope, text):
         pass
 
 
-def _execute_hook(args, stdin_text=None):
+def _local_unsigned(args):
+    """--local-unsigned as given, else the zero-flag owner default (see cartridge_spec.local_default)."""
+    from .cartridge_spec import local_default
+
+    if args.local_unsigned and args.require_signed:
+        raise ValueError("--local-unsigned and --require-signed cannot be combined")
+    return args.local_unsigned or local_default(args.store, [args.scope], args.trust_key, args.require_signed)
+
+
+def meter(text):
+    """The one-line context meter for a non-empty recall."""
+    from .push import tokens
+
+    return METER.format(tokens=tokens(text), quotes=len(_QUOTE_LINE.findall(text)),
+                        decisions=len(_DECISION_LINE.findall(text)))
+
+
+def _metered_hook(args, stdin_text=None):
+    """Run the hook inside --max-tokens minus room for the meter, then append the meter if it fits (PreCompact omitted)."""
+    from .push import tokens
+
+    limit = args.max_tokens
+    if not (40 <= limit <= 1000):
+        raise ValueError("--max-tokens must be between 40 and 1000")
+    reserve = tokens(METER.format(tokens=1000, quotes=99, decisions=999)) + 1
+    metered = not args.no_meter
+    if metered:
+        args.max_tokens = max(12, limit - reserve)
+    try:
+        name, text = _execute_hook(args, stdin_text, _min_tokens=12 if metered else 40)
+    finally:
+        args.max_tokens = limit
+    if metered and text and name != "PreCompact":
+        with_meter = f"{text}\n{meter(text)}"
+        if tokens(with_meter) <= limit:
+            text = with_meter
+    return name, text
+
+
+def _emit(name, text, fmt):
+    if fmt == "cursor":
+        print(json.dumps({"continue": True, **({"additional_context": text} if text else {})}))
+    elif not text:
+        return
+    elif fmt == "text":
+        print(text)
+    elif name == "PreCompact":
+        print(json.dumps({"systemMessage": text}))
+    else:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": name, "additionalContext": text}}))
+
+
+def _run(args):
+    fmt = args.format or ("text" if args.prompt is not None else "json")
+    try:
+        name, text = _metered_hook(args)
+    except (OSError, ValueError) as error:
+        sys.stderr.write(f"coldmemory hook: {error}\n")
+        if fmt != "cursor":
+            return 2
+        name, text = "", ""
+    _emit(name, text, fmt)
+    return 0
+
+
+def _execute_hook(args, stdin_text=None, *, _min_tokens=40):
     if args.deadline is None:
         args.deadline = DEFAULT_PROMPT_DEADLINE if args.prompt is not None else DEFAULT_DEADLINE
-    if not (40 <= args.max_tokens <= 1000):
+    if not (_min_tokens <= args.max_tokens <= 1000):
         raise ValueError("--max-tokens must be between 40 and 1000")
     if not (0.01 <= args.deadline <= 30.0):
         raise ValueError("--deadline must be between 0.01 and 30.0 seconds")
+
+    from . import push
+
+    try:
+        args.local_unsigned = _with_deadline(args.deadline, lambda: _local_unsigned(args))
+    except push.Late:
+        return "", ""
 
     if not _scope_allowed(args.scope, args.trust_key, args.local_unsigned):
         if args.prompt is not None:
@@ -488,7 +689,7 @@ def _execute_hook(args, stdin_text=None):
 
     try:
         name = push._event_name(event)
-        session = str(event.get("session_id") or event.get("sessionId") or "default")
+        session = push.session_of(event)
         folder = ledger.book(args.store, args.scope)
         raw_prompt = event.get("prompt")
         prompt_str = raw_prompt if isinstance(raw_prompt, str) else ""
@@ -535,10 +736,12 @@ class _FastArgs:
     __slots__ = (
         "store", "scope", "trust_key", "local_unsigned", "max_tokens", "deadline",
         "prompt", "event", "session", "capture", "no_capture", "no_skip_trivial", "format",
+        "no_meter", "require_signed",
     )
 
     def __init__(self, store, scope, trust_key, local_unsigned, max_tokens, deadline,
-                 prompt, event, session, capture, no_capture, no_skip_trivial, fmt):
+                 prompt, event, session, capture, no_capture, no_skip_trivial, fmt,
+                 no_meter=False, require_signed=False):
         self.store = store
         self.scope = scope
         self.trust_key = trust_key
@@ -552,6 +755,8 @@ class _FastArgs:
         self.no_capture = no_capture
         self.no_skip_trivial = no_skip_trivial
         self.format = fmt
+        self.no_meter = no_meter
+        self.require_signed = require_signed
 
 
 def _fast_parse_exec_args(argv):
@@ -568,6 +773,8 @@ def _fast_parse_exec_args(argv):
     capture = False
     no_capture = False
     no_skip_trivial = False
+    no_meter = False
+    require_signed = False
     fmt = None
     i, n = 0, len(argv)
     while i < n:
@@ -586,6 +793,14 @@ def _fast_parse_exec_args(argv):
             continue
         if arg == "--no-skip-trivial":
             no_skip_trivial = True
+            i += 1
+            continue
+        if arg == "--no-meter":
+            no_meter = True
+            i += 1
+            continue
+        if arg in ("--require-signed", "--signed"):
+            require_signed = True
             i += 1
             continue
         if arg.startswith("--") and "=" in arg:
@@ -626,7 +841,7 @@ def _fast_parse_exec_args(argv):
         elif opt == "--session":
             session = val
         elif opt == "--format":
-            if val not in ("json", "text"):
+            if val not in FORMATS:
                 return None
             fmt = val
         else:
@@ -642,6 +857,7 @@ def _fast_parse_exec_args(argv):
     return _FastArgs(
         store, scope, trust_keys, local_unsigned, max_tokens, deadline,
         prompt, event, session, capture, no_capture, no_skip_trivial, fmt,
+        no_meter=no_meter, require_signed=require_signed,
     )
 
 
@@ -651,7 +867,7 @@ def build_parser():
 
     parser = argparse.ArgumentParser(
         prog="coldmemory hook",
-        description="Zero-forget auto-recall hook for Claude Code, Codex, OpenCode, and T3 Code.",
+        description="Zero-forget auto-recall hook for Claude Code, Codex, Cursor, OpenCode, and T3 Code.",
     )
     parser.add_argument("--store", default=str(default_store()),
                         help="ColdMemory store folder (default: ~/.local/share/coldmemory)")
@@ -659,7 +875,10 @@ def build_parser():
     parser.add_argument("--trust-key", action="append", default=[], metavar="SCOPE=PUBKEY",
                         help="trust key for a signed scope")
     parser.add_argument("--local-unsigned", action="store_true",
-                        help="serve the owner's local unsigned private store")
+                        help="serve the owner's local unsigned private store (the default for --scope private with no "
+                             "trust key and no signed bundle in the store)")
+    parser.add_argument("--require-signed", "--signed", action="store_true",
+                        help="never fall back to the unsigned private default")
     parser.add_argument("--max-tokens", type=int, default=DEFAULT_MAX_TOKENS,
                         help=f"maximum tokens injected per prompt turn (default: {DEFAULT_MAX_TOKENS})")
     parser.add_argument("--deadline", type=float, default=None,
@@ -671,8 +890,11 @@ def build_parser():
     parser.add_argument("--capture", action="store_true", help="with --prompt: also record the prompt to the ledger")
     parser.add_argument("--no-capture", action="store_true", help="do not write prompts to the ledger")
     parser.add_argument("--no-skip-trivial", action="store_true", help="do not skip short/filler prompts")
-    parser.add_argument("--format", choices=("json", "text"), default=None,
-                        help="output format (default: json for stdin hook events, text for --prompt)")
+    parser.add_argument("--no-meter", action="store_true",
+                        help="do not end non-empty output with the one-line context meter")
+    parser.add_argument("--format", choices=FORMATS, default=None,
+                        help="output format (default: json for stdin hook events, text for --prompt; "
+                             "cursor for Cursor's beforeSubmitPrompt hook)")
     parser.add_argument("--print", dest="print_config", action="store_true",
                         help="print auto-recall hook config/plugin for --client without editing files")
     parser.add_argument("--install", action="store_true",
@@ -693,21 +915,7 @@ def main(argv=None):
     raw_argv = sys.argv[1:] if argv is None else list(argv)
     fast = _fast_parse_exec_args(raw_argv)
     if fast is not None:
-        try:
-            name, text = _execute_hook(fast)
-        except (OSError, ValueError) as error:
-            sys.stderr.write(f"coldmemory hook: {error}\n")
-            return 2
-        if not text:
-            return 0
-        fmt = fast.format or ("text" if fast.prompt is not None else "json")
-        if fmt == "text":
-            print(text)
-        elif name == "PreCompact":
-            print(json.dumps({"systemMessage": text}))
-        else:
-            print(json.dumps({"hookSpecificOutput": {"hookEventName": name, "additionalContext": text}}))
-        return 0
+        return _run(fast)
 
     parser = build_parser()
     args = parser.parse_args(raw_argv)
@@ -718,23 +926,28 @@ def main(argv=None):
         parser.error("--prompt cannot be combined with --print, --install, or --uninstall")
     if args.capture and args.no_capture:
         parser.error("--capture and --no-capture cannot be combined")
+    if args.local_unsigned and args.require_signed:
+        parser.error("--local-unsigned and --require-signed cannot be combined")
 
     trust_single = args.trust_key[0] if len(args.trust_key) == 1 else None
     if modes and len(args.trust_key) > 1:
         parser.error("--print/--install accepts at most one --trust-key")
 
     try:
+        mode_unsigned = args.local_unsigned
+        if modes and not args.uninstall and not args.local_unsigned and _local_unsigned(args):
+            mode_unsigned = None
         if args.print_config:
             print(render_snippet(
                 args.client, args.store, scope=args.scope, trust_key=trust_single,
-                local_unsigned=args.local_unsigned, max_tokens=args.max_tokens,
+                local_unsigned=mode_unsigned, max_tokens=args.max_tokens,
                 pre_compact=args.pre_compact,
             ))
             return 0
         if args.install:
             updated = install_hooks(
                 args.client, args.store, scope=args.scope, trust_key=trust_single,
-                local_unsigned=args.local_unsigned, max_tokens=args.max_tokens,
+                local_unsigned=mode_unsigned, max_tokens=args.max_tokens,
                 pre_compact=args.pre_compact, force=args.force, home=args.home,
             )
             for name, path in updated:
@@ -747,22 +960,10 @@ def main(argv=None):
             for name, path in removed:
                 print(f"removed ColdMemory hooks ({name}): {path}")
             return 0
-
-        name, text = _execute_hook(args)
     except (OSError, ValueError) as error:
         sys.stderr.write(f"coldmemory hook: {error}\n")
         return 2
-
-    if not text:
-        return 0
-    fmt = args.format or ("text" if args.prompt is not None else "json")
-    if fmt == "text":
-        print(text)
-    elif name == "PreCompact":
-        print(json.dumps({"systemMessage": text}))
-    else:
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": name, "additionalContext": text}}))
-    return 0
+    return _run(args)
 
 
 if __name__ == "__main__":

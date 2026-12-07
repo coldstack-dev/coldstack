@@ -39,7 +39,7 @@ from .ingest import (
     Source,
     StaleNoteRead,
     _NOTION_ID,
-    _candidates,
+    _listed,
     check_rel,
     frontmatter,
     parse_note,
@@ -3043,12 +3043,15 @@ def _streaming_build_worker(args):
         raw_g = _read_verified_graph(graph_path, expected_graph_sha, required=True)
         pinned_shas = {k: v["sha256"] for k, v in raw_g.items()}
         del raw_g
+    compiled = None
+    if not pinned_mode and graph_path is not None and expected_graph_sha is not None:
+        compiled = set(_read_verified_graph(graph_path, expected_graph_sha, required=True))
 
     walked_at = time.time()
     todo = []
     skipped = Counter()
     for s_idx, source in enumerate(sources):
-        for rel in _candidates(source):
+        for rel in _listed(source, compiled):
             key = f"{source.label}/{rel}"
             if pinned_shas is not None and key not in pinned_shas:
                 continue

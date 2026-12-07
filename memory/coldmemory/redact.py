@@ -124,7 +124,7 @@ def _on_lines(text, spans, change):
 def _after(text, folded, patterns):
     for pattern, needles in patterns:
         if any(needle in folded for needle in needles):
-            text = pattern.sub(lambda m: m["keep"] + MARK, text)
+            text = pattern.sub(lambda m: m["keep"] + MARK + "\n" * m.group()[len(m["keep"]):].count("\n"), text)
     return text
 
 

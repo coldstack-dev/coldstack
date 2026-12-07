@@ -821,6 +821,10 @@ def _hook_args_are_customized(tokens):
             if tok_val != "150":
                 return True
             i += 1 if eq else 2
+        elif flag == "--format":
+            if (val if eq else (str(hook_args[i + 1]) if i + 1 < len(hook_args) else None)) != "cursor":
+                return True
+            i += 1 if eq else 2
         else:
             return True
     return False
@@ -1997,12 +2001,19 @@ def _finalize_client_report(client, summary, files, notes, file_texts):
     return {"client": client, "summary": final_summary, "files": files, "notes": final_notes}
 
 
-def _preflight_clients(clients, store_path, package_root, *, force=False, home=None, env=None, python=sys.executable):
-    """Build the client plan and preflight every target file once, returning (plan_entries, preview_reports)."""
+def _preflight_clients(clients, store_path, package_root, *, force=False, home=None, env=None, python=sys.executable,
+                       hooks=True):
+    """Build the client plan and preflight every target file once, returning (plan_entries, preview_reports).
+
+    With hooks False, only MCP configs are written: no push hooks for Claude Code or Codex, no Cursor hook."""
+    from . import hook_cmd
+
     env = os.environ if env is None else env
     home_dir = Path.home() if home is None else Path(home)
     server_cfg = _mcp_server_config(store_path, package_root, python=python)
     push_hooks = _push_hooks_dict(store_path, package_root, python=python)
+    cursor_command = hook_cmd.cursor_config(store_path, local_unsigned=True, package_root=package_root,
+                                            python=python)["hooks"][hook_cmd.CURSOR_EVENT][0]["command"]
 
     plans = []
     for client in clients:
@@ -2011,10 +2022,12 @@ def _preflight_clients(clients, store_path, package_root, *, force=False, home=N
             settings_path = home_dir / ".claude" / "settings.json"
             plans.append((
                 "claude",
-                "1-tool MCP (memory_ask, 234 tok) + compaction-proof push hooks (automatic)",
+                "1-tool MCP (memory_ask, 234 tok) + compaction-proof push hooks (automatic)" if hooks
+                else "1-tool MCP (memory_ask, 234 tok); hooks skipped (--no-hooks)",
                 [
                     (mcp_path, lambda text, p=mcp_path: _merge_json_mcp(text, server_cfg, p, force=force)),
-                    (settings_path, lambda text, p=settings_path: _merge_json_hooks(text, push_hooks, p, force=force)),
+                    *([(settings_path, lambda text, p=settings_path: _merge_json_hooks(text, push_hooks, p, force=force))]
+                      if hooks else []),
                 ],
                 [],
                 home_dir / ".claude" / ".coldmemory.lock",
@@ -2032,10 +2045,18 @@ def _preflight_clients(clients, store_path, package_root, *, force=False, home=N
         elif client == "cursor":
             cursor_dir = home_dir / ".cursor"
             mcp_path = cursor_dir / "mcp.json"
+            cursor_hooks = cursor_dir / "hooks.json"
+            if hooks:
+                hook_cmd._check_no_symlink_target(cursor_hooks)
             plans.append((
                 "cursor",
-                "1-tool MCP (memory_ask, 234 tok) in Cursor global ~/.cursor/mcp.json",
-                [(mcp_path, lambda text, p=mcp_path: _merge_json_mcp(text, server_cfg, p, force=force))],
+                "1-tool MCP (memory_ask, 234 tok) in Cursor global ~/.cursor/mcp.json"
+                + (" + auto-recall beforeSubmitPrompt hook in ~/.cursor/hooks.json" if hooks else "; hooks skipped (--no-hooks)"),
+                [
+                    (mcp_path, lambda text, p=mcp_path: _merge_json_mcp(text, server_cfg, p, force=force)),
+                    *([(cursor_hooks, lambda text, p=cursor_hooks: hook_cmd.merge_cursor_hooks(
+                        text, cursor_command, p, force=force))] if hooks else []),
+                ],
                 [],
                 cursor_dir / ".coldmemory.lock",
             ))
@@ -2092,14 +2113,16 @@ def _preflight_clients(clients, store_path, package_root, *, force=False, home=N
             hooks_path = codex_dir / "hooks.json"
             plans.append((
                 "codex",
-                "1-tool MCP (memory_ask, 234 tok) + push hooks written (run /hooks in Codex to trust)",
+                "1-tool MCP (memory_ask, 234 tok) + push hooks written (run /hooks in Codex to trust)" if hooks
+                else "1-tool MCP (memory_ask, 234 tok); hooks skipped (--no-hooks)",
                 [
                     (toml_path, lambda text, p=toml_path: _merge_codex_toml(text, server_cfg, p, force=force)),
-                    (hooks_path, lambda text, p=hooks_path: _merge_json_hooks(text, push_hooks, p, force=force)),
+                    *([(hooks_path, lambda text, p=hooks_path: _merge_json_hooks(text, push_hooks, p, force=force))]
+                      if hooks else []),
                 ],
                 [
                     "In Codex, run /hooks once to review and trust the new or updated hooks before they activate.",
-                ],
+                ] if hooks else [],
                 codex_dir / ".coldmemory.lock",
             ))
         elif client == "grok":
@@ -2432,7 +2455,8 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
 
     # Single-pass preflight of client configs BEFORE refreshing notes or touching the store.
     preflighted_plan, preview_reports = _preflight_clients(
-        clients, store_path, package_root, force=args.force, home=home_dir, env=env, python=python
+        clients, store_path, package_root, force=args.force, home=home_dir, env=env, python=python,
+        hooks=not getattr(args, "no_hooks", False),
     )
 
     default_id = "sessions" if (use_sessions and not vault_sources) else DEFAULT_ID
@@ -2714,4 +2738,6 @@ def register(commands):
                       help="write detected client configs with timestamped backups (close running clients first)")
     mode.add_argument("--dry-run", action="store_true", help="preview store and client actions without writing files")
     sub.add_argument("--query", help="custom smoke-test query for the live memory_ask verification")
+    sub.add_argument("--no-hooks", action="store_true",
+                     help="wire only the MCP server: no auto-recall hooks for Claude Code, Codex or Cursor")
     return sub

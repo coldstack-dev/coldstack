@@ -13,7 +13,7 @@ import weakref
 from pathlib import Path
 
 from . import __version__
-from .cartridge_spec import list_bundles, read_queue, record_note, slug
+from .cartridge_spec import list_bundles, local_default, read_queue, record_note, slug
 from .citations import REF
 from .disk_index import IndexInvalid, _decode_json_blob
 from .ingest import _DECISION, StaleNoteRead, _signature, decision_section
@@ -310,6 +310,19 @@ def _valid(value, schema):
         return type(value) is int and schema["minimum"] <= value <= schema["maximum"]
     return (isinstance(value, list) and schema["minItems"] <= len(value) <= schema["maxItems"]
             and all(_valid(item, schema["items"]) for item in value))
+
+
+def resolve_unsigned(store, scopes, trust_keys=(), local_unsigned=False, require_signed=False):
+    """--local-unsigned as given, else the zero-flag owner default (see cartridge_spec.local_default)."""
+    if local_unsigned and require_signed:
+        raise ValueError("--local-unsigned and --require-signed cannot be combined")
+    if local_unsigned:
+        return True
+    try:
+        names = [spec.name for spec in parse_stack(scopes)]
+    except ValueError:
+        return False
+    return local_default(store, names, trust_keys, require_signed)
 
 
 def _with_scope(tool, names):
@@ -733,6 +746,7 @@ def main(argv=None):
     if fast is not None:
         store, scopes, backend, url, trust_keys, local_unsigned, tools = fast
         try:
+            local_unsigned = resolve_unsigned(store, scopes, trust_keys, local_unsigned)
             server = Server(store, scopes, backend, url, trust_keys=trust_keys,
                             local_unsigned=local_unsigned, tools=tools)
         except (OSError, ValueError) as error:
@@ -751,12 +765,18 @@ def main(argv=None):
     parser.add_argument("--backend", choices=("disk", "mock", "llama-server"), default="disk")
     parser.add_argument("--url", help="http://127.0.0.1:PORT, for --backend llama-server")
     parser.add_argument("--trust-key", action="append", default=[], metavar="SCOPE=PUBKEY")
-    parser.add_argument("--local-unsigned", action="store_true", help="serve a legacy private local store")
+    parser.add_argument("--local-unsigned", action="store_true",
+                        help="serve the owner's unsigned private store (the default for a lone private scope with no "
+                             "trust key and no signed bundle in the store)")
+    parser.add_argument("--require-signed", "--signed", action="store_true",
+                        help="never fall back to the unsigned private default")
     parser.add_argument("--tools", type=lambda text: text.split(","), help="comma-separated tools to serve (default: all)")
     args = parser.parse_args(raw_argv)
     try:
-        server = Server(args.store, args.scope or ["private"], args.backend, args.url,
-                        trust_keys=args.trust_key, local_unsigned=args.local_unsigned, tools=args.tools)
+        scopes = args.scope or ["private"]
+        local_unsigned = resolve_unsigned(args.store, scopes, args.trust_key, args.local_unsigned, args.require_signed)
+        server = Server(args.store, scopes, args.backend, args.url,
+                        trust_keys=args.trust_key, local_unsigned=local_unsigned, tools=args.tools)
     except (OSError, ValueError) as error:
         parser.exit(2, f"coldmemory: {scrub(str(error))}\n")
     serve(server, sys.stdin.buffer, sys.stdout.buffer)

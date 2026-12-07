@@ -217,16 +217,39 @@ def _state(path):
         return None
 
 
+def _git_files(source, *options):
+    import subprocess
+
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    done = subprocess.run(["git", "-c", "core.fsmonitor=false", "-C", source.root, "ls-files", "-z", *options],
+                          capture_output=True, env=env)
+    if done.returncode:
+        raise ValueError(f"git could not list the files of repo source {source.label}")
+    return set(done.stdout.decode("utf-8", "surrogateescape").split("\0")) - {""}
+
+
+_UNTRACKED_MD_SUFFIXES = (".md", ".markdown", ".mdx")
+
+
+def _untracked(source):
+    """A repo source's untracked, not ignored Markdown documents outside hidden and skipped folders."""
+    return {rel for rel in _git_files(source, "--others", "--exclude-standard")
+            if rel.lower().endswith(_UNTRACKED_MD_SUFFIXES)
+            and not any(part.startswith(".") or part in SKIP_DIRS for part in rel.split("/")[:-1])}
+
+
+def _listed(source, compiled=None):
+    """A source's candidate files. With the compiled note keys, a repo source adds its untracked documents that the
+    archive never compiled: a new note is found before `git add`, a note dropped with `git rm --cached` stays out."""
+    if compiled is None or source.kind != "repo":
+        return _candidates(source)
+    return sorted({*_candidates(source),
+                   *(rel for rel in _untracked(source) if f"{source.label}/{rel}" not in compiled)})
+
+
 def _candidates(source):
     if source.kind == "repo":
-        import subprocess
-
-        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        done = subprocess.run(["git", "-c", "core.fsmonitor=false", "-C", source.root, "ls-files", "-z"],
-                              capture_output=True, env=env)
-        if done.returncode:
-            raise ValueError(f"git could not list the files of repo source {source.label}")
-        yield from sorted(set(done.stdout.decode("utf-8", "surrogateescape").split("\0")) - {""})
+        yield from sorted(_git_files(source))
         return
     for folder, names, files in os.walk(source.root, onerror=_raise):
         names[:] = sorted(n for n in names if not n.startswith(".") and n not in SKIP_DIRS)
@@ -236,14 +259,14 @@ def _candidates(source):
             yield prefix + name
 
 
-def _candidates_with_entry(source):
+def _candidates_with_entry(source, compiled=None):
     """Yield (rel, DirEntry_or_none) in sorted order, using single-pass os.scandir for directory sources.
 
     Rechecks non-root queued directories with os.path.islink() before descending (matching os.walk),
     and defers stat() so callers apply pinned and check_rel filters before reading file metadata.
     """
     if source.kind == "repo":
-        for rel in _candidates(source):
+        for rel in _listed(source, compiled):
             if not rel.lower().endswith(SUFFIXES):
                 continue
             yield rel, None
@@ -436,14 +459,16 @@ class Corpus:
     With COLDMEMORY_NOTE_CACHE set, parsed notes persist there between processes, keyed by path and stat, in a file
     named for the sources and the parser code. A walk that reads PARALLEL_READS files or more rewrites it.
     With COLDMEMORY_WALK_SECONDS set, refresh() walks the sources at most that often; forget() forces the next walk,
-    and so does a query that reaches a removed note whose file is back."""
+    and so does a query that reaches a removed note whose file is back. Given the compiled note keys as untracked,
+    an unpinned corpus also reads the untracked documents of repo sources that were never compiled (see _listed)."""
 
-    def __init__(self, sources, pinned=None, *, load_cache=True):
+    def __init__(self, sources, pinned=None, *, load_cache=True, untracked=None):
         if not sources:
             raise ValueError("at least one source is required")
         if len({s.label for s in sources}) != len(sources):
             raise ValueError("two sources have the same folder name")
         self.pinned = pinned
+        self.untracked = untracked if pinned is None else None
         self.sources = sources
         self.notes = {}
         self.skipped = Counter()
@@ -531,7 +556,7 @@ class Corpus:
             self._cache_loaded = True
         order, parsed, todo, skipped, seen = [], {}, [], Counter(), set()
         for source in self.sources:
-            for rel in _candidates(source):
+            for rel in _listed(source, self.untracked):
                 key = f"{source.label}/{rel}"
                 if self.pinned is not None and key not in self.pinned:
                     continue
@@ -626,7 +651,7 @@ class Corpus:
         for source in self.sources:
             label_prefix = f"{source.label}/"
             root = source.root
-            for rel, entry in _candidates_with_entry(source):
+            for rel, entry in _candidates_with_entry(source, self.untracked):
                 key = label_prefix + rel
                 if pinned is not None and key not in pinned:
                     continue

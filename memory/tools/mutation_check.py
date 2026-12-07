@@ -1,6 +1,6 @@
 import concurrent.futures, os, pathlib, queue, shutil, subprocess, sys, tempfile, xml.etree.ElementTree as ET
 MUTATIONS = [
-    ("password value not redacted", "coldmemory/redact.py", "            text = pattern.sub(lambda m: m[\"keep\"] + MARK, text)\n", "            pass\n"),
+    ("password value not redacted", "coldmemory/redact.py", '            text = pattern.sub(lambda m: m["keep"] + MARK + "\\n" * m.group()[len(m["keep"]):].count("\\n"), text)\n', "            pass\n"),
     ("changed bundle file accepted", "coldmemory/cartridge_spec.py", "and sha256_file(path / name) != digest:", "and False:"),
     ("unexpected bundle file accepted", "coldmemory/cartridge_spec.py", "found != expected | {\"SHA256SUMS\"} or ", ""),
     ("edited file reported as unchanged", "coldmemory/verifier.py", "\"current\" if then[\"sha256\"] == note.sha256 else \"current, changed since compile\"", "\"current\""),

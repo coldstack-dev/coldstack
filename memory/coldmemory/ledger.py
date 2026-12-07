@@ -73,7 +73,8 @@ def now_iso():
 
 
 def _mkdir(path):
-    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for missing in reversed([p for p in (path, *path.parents) if not p.exists()]):
+        missing.mkdir(mode=0o700, exist_ok=True)
     _check_private(path, directory=True)
 
 
@@ -367,26 +368,38 @@ def tail(folder, roots=None, every=0):
         time.sleep(every)
 
 
+def as_dict(d, folder):
+    """The JSON shape of one decision, shared by `decide --json`, `recall --json` and the Python API."""
+    store = store_of(folder)
+    return {"key": d.key, "decided": d.decided, "cite": d.cite(store), "quote": d.quote, "why_not": list(d.why_not),
+            "locked": d.locked, "store": str(store), "scope": folder.name}
+
+
 def main(argv=None):
     import argparse
+    from .hook_cmd import default_store
 
     parser = argparse.ArgumentParser(prog="coldmemory.ledger", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 
-    def command(name, text, *positional):
+    def command(name, text, *positional, default_store_ok=False):
         sub = commands.add_parser(name, help=text)
-        sub.add_argument("--store", required=True)
+        if default_store_ok:
+            sub.add_argument("--store", default=None, help="store folder (default: ~/.local/share/coldmemory)")
+        else:
+            sub.add_argument("--store", required=True)
         sub.add_argument("--scope", default="private", help="the scope whose ledger to use (not public)")
         for arg in positional:
             sub.add_argument(arg)
         return sub
 
-    sub = command("decide", "record or replace the owner's decision for a key", "key", "text")
+    sub = command("decide", "record or replace the owner's decision for a key", "key", "text", default_store_ok=True)
     sub.add_argument("--source", default="", help="file:line the words came from")
     sub.add_argument("--why-not", action="append", default=[], metavar="OPTION",
                      help="an option the owner ruled out, with the reason; repeat for each")
     sub.add_argument("--locked", action="store_true",
                      help="an org law: no other scope in a server's stack can override this key")
+    sub.add_argument("--json", action="store_true", help="print the recorded decision as one JSON object")
     command("list", "decisions in force, newest first")
     command("forget", "delete a decision (same as rm)", "key")
     command("history", "superseded decisions for a key", "key")
@@ -395,9 +408,12 @@ def main(argv=None):
     sub.add_argument("root", nargs="*", type=Path, help="default: ~/.claude/projects and ~/.codex/sessions")
     args = parser.parse_args(argv)
     try:
-        folder = book(args.store, args.scope)
+        folder = book(args.store or default_store(), args.scope)
         if args.command == "decide":
             d = decide(folder, args.key, args.text, source=args.source, why_not=args.why_not, locked=args.locked or None)
+            if args.json:
+                print(json.dumps(as_dict(d, folder)))
+                return
             print(f"{d.key}: {d.quote}" + (" [locked]" if d.locked else "")
                   + (f" (supersedes {d.supersedes})" if d.supersedes else "")
                   + "".join(f"\n  why not: {w}" for w in d.why_not))

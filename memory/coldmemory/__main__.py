@@ -17,6 +17,11 @@ def compile_(args):
     policy = json.loads(args.policy.read_text(encoding="utf-8")) if args.policy else None
     bundle = spec.compile_bundle(args.store, args.id, [parse_source(s) for s in args.source], args.scope,
                                  sign_key=args.sign_key, policy=policy)
+    try:
+        if spec._pointer(spec._home(args.store, args.id))["active"] == bundle.revision:
+            spec.warm_index(bundle)
+    except (OSError, ValueError):
+        pass
     counts = bundle.manifest["counts"]
     print(f"{args.id} {bundle.revision}: {counts['notes']} notes, {counts['train']} train rows, "
           f"{counts['val']} validation rows")
@@ -27,11 +32,17 @@ def compile_(args):
     return bundle
 
 
+def _unsigned(args, scopes):
+    from .mcp_server import resolve_unsigned
+
+    return resolve_unsigned(args.store, scopes, args.trust_key, args.local_unsigned, args.require_signed)
+
+
 def ask(args):
     from .mcp_server import Server
 
     print(Server(args.store, [args.scope], args.backend, args.url, trust_keys=args.trust_key,
-                 local_unsigned=args.local_unsigned).memory_ask(args.query, args.id or "auto"))
+                 local_unsigned=_unsigned(args, [args.scope])).memory_ask(args.query, args.id or "auto"))
 
 
 def brief(args):
@@ -47,17 +58,18 @@ def brief(args):
         names = [spec.name for spec in parse_stack([args.scope])]
     except ValueError:
         names = [args.scope]
-    if not args.local_unsigned and any(name not in configured.split(",") or not re.fullmatch("[a-z0-9][a-z0-9-]*", name)
+    local_unsigned = _unsigned(args, [args.scope])
+    if not local_unsigned and any(name not in configured.split(",") or not re.fullmatch("[a-z0-9][a-z0-9-]*", name)
                                        for name in names):
         raise ValueError(f"scope denied: {args.scope!r} is not a valid scope listed in COLD_ALLOWED_SCOPES={configured!r}")
-    print(Server(args.store, [args.scope], trust_keys=args.trust_key,
-                 local_unsigned=args.local_unsigned).memory_brief())
+    print(Server(args.store, [args.scope], trust_keys=args.trust_key, local_unsigned=local_unsigned).memory_brief())
 
 
 def status(args):
     from .mcp_server import Server
 
-    print(Server(args.store, [args.scope], trust_keys=args.trust_key, local_unsigned=args.local_unsigned).memory_status())
+    print(Server(args.store, [args.scope], trust_keys=args.trust_key,
+                 local_unsigned=_unsigned(args, [args.scope])).memory_status())
 
 
 def activate(args):
@@ -97,6 +109,18 @@ def main(argv=None):
         from . import hook_cmd
         code = hook_cmd.main(argv[1:])
         if isinstance(code, int) and code:
+            sys.exit(code)
+        return
+    if argv[:1] == ["recall"]:
+        from . import recall_cmd
+        return recall_cmd.main(argv[1:])
+    if argv[:1] == ["grep"]:
+        from . import grep_cmd
+        sys.exit(grep_cmd.main(argv[1:]))
+    if argv[:1] == ["guard"]:
+        from . import guard_cmd
+        code = guard_cmd.main(argv[1:])
+        if code:
             sys.exit(code)
         return
     if argv[:1] == ["snippet"]:
@@ -145,13 +169,17 @@ def main(argv=None):
 
     for name in ("ask", "status", "brief"):
         commands.choices[name].add_argument("--trust-key", action="append", default=[], metavar="SCOPE=PUBKEY")
-        commands.choices[name].add_argument("--local-unsigned", action="store_true")
+        commands.choices[name].add_argument("--local-unsigned", action="store_true",
+                                            help="default for a lone private scope with no trust key and no signed "
+                                                 "bundle in the store")
+        commands.choices[name].add_argument("--require-signed", "--signed", action="store_true",
+                                            help="never fall back to the unsigned private default")
     sub = commands.add_parser("sessions", help="copy new Claude Code and Codex transcript lines into Markdown notes")
     sub.set_defaults(run=sessions)
     sub.add_argument("--out", type=Path, help="default: $XDG_DATA_HOME/coldmemory-sessions")
     sub.add_argument("root", nargs="*", type=Path, help="default: ~/.claude/projects and ~/.codex/sessions")
     init_cmd.register(commands)
-    from . import audit_mcp_cmd, demo_cmd, garden_cmd, handoff_cmd, review_cmd, sync_cmd, usage, watch_cmd
+    from . import audit_mcp_cmd, cartridge_bridge, demo_cmd, garden_cmd, handoff_cmd, review_cmd, sync_cmd, usage, watch_cmd
     from . import doctor as doctor_cmd
     doctor_cmd.register(commands)
     demo_cmd.register(commands)
@@ -162,10 +190,20 @@ def main(argv=None):
     garden_cmd.register(commands)
     usage.register(commands)
     review_cmd.register(commands)
+    cartridge_bridge.register(commands)
+    from . import context_cmd
+    context_cmd.register(commands)
     for name in ("decide", "decisions", "forget"):
         commands.add_parser(name, add_help=False, help=f"decision ledger: python -m coldmemory.ledger {name} --help")
+    commands.add_parser("recall", add_help=False,
+                        help="one-call recall of decisions and live file:line quotes (--json): coldmemory recall --help")
+    commands.add_parser("grep", add_help=False,
+                        help="exact literal or bounded regex search of live notes (--json): coldmemory grep --help")
     commands.add_parser("snippet", add_help=False, help="print MCP config snippet for a client: coldmemory snippet --help")
     commands.add_parser("hook", add_help=False, help="zero-forget auto-recall hook (UserPromptSubmit/SessionStart/PostCompact): coldmemory hook --help")
+    commands.add_parser("guard", add_help=False,
+                        help="context-file firewall: scan CLAUDE.md/AGENTS.md or run as a PreToolUse hook: "
+                             "coldmemory guard --help")
     commands.add_parser("mcp", add_help=False, help="run the stdio MCP server: coldmemory mcp --help")
     args = parser.parse_args(argv)
     try:

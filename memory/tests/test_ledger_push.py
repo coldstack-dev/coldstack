@@ -180,6 +180,57 @@ def test_push_hooks_answer_claude_code_events_with_hook_json(store, book, tmp_pa
     assert denied.stdout == "" and "secret plan" not in (book / "turns.jsonl").read_text()
 
 
+def test_an_expired_deadline_prints_nothing_even_when_the_timer_never_fires(store, book, monkeypatch, capsys):
+    import io
+
+    ledger.decide(book, "model-routing", NEW_RULE)
+    monkeypatch.setattr(push.signal, "setitimer", lambda *_: (0.0, 0.0))
+    real = push.handle
+
+    def slower_than_the_deadline(*args, **kwargs):
+        time.sleep(0.01)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(push, "handle", slower_than_the_deadline)
+
+    def run(deadline, event):
+        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(event)))
+        push.main(["--store", str(store), "--local-unsigned", "--deadline", deadline])
+        return capsys.readouterr().out
+
+    start = {"hook_event_name": "SessionStart", "source": "startup", "session_id": "fast-cpu"}
+    assert run("0.001", start) == ""
+    assert run("0", {**start, "source": "compact"}) == ""
+    prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "fast-cpu", "prompt": "kept past the deadline"}
+    assert run("0", prompt) == "" and "kept past the deadline" in (book / "turns.jsonl").read_text()
+    assert NEW_RULE in json.loads(run("30", start))["hookSpecificOutput"]["additionalContext"]
+    compact = {"hook_event_name": "PreCompact", "session_id": "fast-cpu"}
+    assert run("0.001", compact) == ""
+    assert "1 decisions" in json.loads(run("30", compact))["systemMessage"]
+
+
+def test_the_deadline_alarm_is_off_before_hook_state_is_saved(store, book, monkeypatch, capsys):
+    import io
+    import signal
+
+    ledger.decide(book, "model-routing", NEW_RULE)
+    seen, save, scrub = [], push._save_state, push.scrub
+
+    def record(name, real):
+        def recorded(*args):
+            seen.append((name, signal.getitimer(signal.ITIMER_REAL)[0]))
+            return real(*args)
+        return recorded
+
+    monkeypatch.setattr(push, "_save_state", record("save", save))
+    monkeypatch.setattr(push, "scrub", record("scrub", scrub))
+    event = {"hook_event_name": "SessionStart", "source": "startup", "session_id": "saved"}
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(event)))
+    push.main(["--store", str(store), "--local-unsigned", "--deadline", "30"])
+    assert seen[-1] == ("save", 0.0) and seen[-2][0] == "scrub" and seen[-2][1] > 0
+    assert NEW_RULE in capsys.readouterr().out
+
+
 def test_coldmemory_decide_and_decisions_commands(store):
     env = {**os.environ, "PYTHONPATH": str(ROOT)}
     run = lambda *a: subprocess.run([sys.executable, "-B", "-m", "coldmemory", *a], capture_output=True, text=True,
