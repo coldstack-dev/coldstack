@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import cartridge_spec as spec
-from . import redact, wiki_preset
+from . import redact, usage, wiki_preset
 
 QUARANTINE_DIRNAME = ".coldmemory-quarantine"
 _IGNORED_DIRS = frozenset({".git", ".obsidian", ".trash", QUARANTINE_DIRNAME, "node_modules", "__pycache__"})
@@ -199,17 +199,23 @@ def _iter_vault_markdown(root, *, allowed_rels=None):
 
 
 def _resolve_vault_targets(paths=(), store=None, scope="private"):
-    """Return list of (root_path, allowed_rels_or_None). Repo sources under --store scope to tracked bundle files."""
-    targets = []
-    seen = set()
+    """Return list of (root_path, allowed_rels_or_None, labels_frozenset). Repo sources under --store scope to tracked bundle files."""
+    by_key = {}
+    order = []
+
+    def _add(root_path, allowed, label=None):
+        key = (root_path, allowed)
+        if key not in by_key:
+            by_key[key] = set()
+            order.append(key)
+        if label:
+            by_key[key].add(label)
+
     for p in paths or ():
         resolved = Path(p).expanduser().resolve()
         if not resolved.is_dir():
             raise ValueError(f"vault folder does not exist: {p}")
-        key = (resolved, None)
-        if key not in seen:
-            seen.add(key)
-            targets.append((resolved, None))
+        _add(resolved, None)
     if store is not None:
         store_path = Path(store).expanduser().resolve()
         if not store_path.is_dir():
@@ -228,11 +234,34 @@ def _resolve_vault_targets(paths=(), store=None, scope="private"):
                 if kind == "repo" and label:
                     prefix = f"{label}/"
                     allowed = frozenset(k[len(prefix) :] for k in graph_keys if k.startswith(prefix))
-                key = (resolved, allowed)
-                if key not in seen:
-                    seen.add(key)
-                    targets.append((resolved, allowed))
-    return targets
+                _add(resolved, allowed, label=label or None)
+    return [(root, allowed, frozenset(by_key[(root, allowed)])) for root, allowed in order]
+
+
+def _match_note_usage(rel, root, labels, usage_stats):
+    """Aggregate recall usage matching absolute path, relative `rel`, or bundle-label prefixed path."""
+    if not usage_stats:
+        return None
+    abs_posix = (root / rel).as_posix()
+    candidates = [abs_posix, rel]
+    prefixes = sorted(set(labels) | ({root.name} if root.name else set()))
+    for pref in prefixes:
+        candidates.append(f"{pref}/{rel}")
+    recalls = 0
+    last_recalled = 0
+    seen_keys = set()
+    for key in candidates:
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        hit = usage_stats.get(key)
+        if hit:
+            recalls += hit["recalls"]
+            if hit["last_recalled"] > last_recalled:
+                last_recalled = hit["last_recalled"]
+    if recalls <= 0:
+        return None
+    return {"recalls": recalls, "last_recalled": last_recalled}
 
 
 def _check_secret_lines(text):
@@ -303,16 +332,51 @@ def _write_manifest_atomic(q_root, stamp, entries):
     os.replace(tmp_path, final_path)
 
 
-def garden_vaults(paths=(), *, store=None, scope="private", quarantine=False, quarantine_all=False, dry_run=False):
+def garden_vaults(
+    paths=(),
+    *,
+    store=None,
+    scope="private",
+    quarantine=False,
+    quarantine_all=False,
+    dry_run=False,
+    usage_log=None,
+    use_usage=True,
+    cold_days=30,
+    include_active=False,
+    now_ts=None,
+):
     """Run deterministic foundation gardening audit across one or more vaults / store bundles."""
     t0 = time.monotonic()
+    if cold_days < 0:
+        raise ValueError("--cold-days must be >= 0")
     targets = _resolve_vault_targets(paths=paths, store=store, scope=scope)
     if not targets:
         raise ValueError("provide at least one vault path or a --store with compiled bundles")
 
+    now = int(time.time() if now_ts is None else now_ts)
+    usage_events = 0
+    usage_stats = {}
+    usage_loaded = False
+    if use_usage:
+        try:
+            usage_events, usage_stats = usage.note_usage_map(
+                log_path=usage_log,
+                store=store,
+                now_ts=now,
+            )
+            usage_loaded = usage_events > 0
+        except (OSError, ValueError):
+            if usage_log is not None:
+                raise
+
     findings = []
     notes_scanned = 0
     quarantine_actions = []
+    active_keepers = []
+    active_map = {}
+    protected_from_quarantine = []
+    cold_stale_count = 0
 
     def _add_finding(severity, category, vault, rel_file, line_no, detail):
         findings.append(
@@ -326,7 +390,7 @@ def garden_vaults(paths=(), *, store=None, scope="private", quarantine=False, qu
             }
         )
 
-    for root, allowed_rels in targets:
+    for root, allowed_rels, labels in targets:
         md_files = list(_iter_vault_markdown(root, allowed_rels=allowed_rels))
         rel_set = {p.relative_to(root).as_posix() for p in md_files}
         link_index = defaultdict(set)
@@ -339,6 +403,8 @@ def garden_vaults(paths=(), *, store=None, scope="private", quarantine=False, qu
 
         # Pass 1: Read regular files with bounded read, catch corrupted/secret/injection notes, build link index.
         decoded_notes = []
+        note_mtimes = {}
+        vault_active = {}
         for p in md_files:
             notes_scanned += 1
             rel = p.relative_to(root).as_posix()
@@ -346,6 +412,18 @@ def garden_vaults(paths=(), *, store=None, scope="private", quarantine=False, qu
                 st = os.lstat(p)
                 if not stat.S_ISREG(st.st_mode):
                     continue
+                note_mtimes[rel] = st.st_mtime
+                if usage_stats:
+                    hit = _match_note_usage(rel, root, labels, usage_stats)
+                    if hit:
+                        vault_active[rel] = hit
+                        active_map[(str(root), rel)] = hit
+                        active_keepers.append({
+                            "vault": str(root),
+                            "file": rel,
+                            "recalls": hit["recalls"],
+                            "last_recalled": hit["last_recalled"],
+                        })
                 if st.st_size > _MAX_NOTE_BYTES:
                     _add_finding(
                         "warn",
@@ -580,17 +658,47 @@ def garden_vaults(paths=(), *, store=None, scope="private", quarantine=False, qu
                     f"llm-wiki page references missing raw source ({item.get('raw', 'raw/')})",
                 )
 
+        # 3. Usage-aware cold/unused stale notes (only when this vault has recorded recall usage)
+        if cold_days > 0 and vault_active:
+            cutoff_ts = now - int(cold_days) * 86400
+            for rel, fm, _body, _off, _heading, _hline in decoded_notes:
+                if rel in vault_active or _is_superseded(fm) or rel in vault_retired:
+                    continue
+                mtime = note_mtimes.get(rel)
+                if mtime is not None and mtime <= cutoff_ts:
+                    age_days = max(int((now - mtime) // 86400), int(cold_days))
+                    cold_stale_count += 1
+                    _add_finding(
+                        "info",
+                        "cold_stale",
+                        root,
+                        rel,
+                        1,
+                        f"never recalled in local usage log (last modified {age_days}d ago); review or archive",
+                    )
+
     # 4. Safe opt-in --quarantine (strictly no symlink traversal; writes manifest incrementally after EVERY move!)
     if quarantine or quarantine_all:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
         to_move = {}
         for f in findings:
-            if quarantine_all or f["severity"] == "critical":
+            if f["severity"] == "critical" or (quarantine_all and f["severity"] == "warn"):
                 key = (f["vault"], f["file"])
                 to_move.setdefault(key, []).append(f)
 
         manifests_by_vault = defaultdict(list)
         for (vault_str, rel), rel_findings in sorted(to_move.items()):
+            has_critical = any(x["severity"] == "critical" for x in rel_findings)
+            active_hit = active_map.get((vault_str, rel))
+            if active_hit is not None and not has_critical and not include_active:
+                protected_from_quarantine.append({
+                    "vault": vault_str,
+                    "file": rel,
+                    "recalls": active_hit["recalls"],
+                    "reasons": sorted({x["category"] for x in rel_findings}),
+                })
+                continue
+
             vault_root = Path(vault_str).resolve()
             src = _safe_contained_path(vault_root, rel)
             if src is None or not src.is_file():
@@ -653,9 +761,10 @@ def garden_vaults(paths=(), *, store=None, scope="private", quarantine=False, qu
     for f in findings:
         by_cat[f["category"]] += 1
         by_sev[f["severity"]] += 1
+    active_keepers.sort(key=lambda x: (-x["recalls"], -x["last_recalled"], x["file"]))
 
     return {
-        "clean": len(findings) == 0,
+        "clean": by_sev["critical"] == 0 and by_sev["warn"] == 0,
         "vaults_scanned": len(targets),
         "notes_scanned": notes_scanned,
         "elapsed_ms": elapsed_ms,
@@ -663,23 +772,41 @@ def garden_vaults(paths=(), *, store=None, scope="private", quarantine=False, qu
             "total_findings": len(findings),
             "critical": by_sev["critical"],
             "warn": by_sev["warn"],
+            "info": by_sev["info"],
             "by_category": dict(sorted(by_cat.items())),
         },
         "findings": findings,
         "quarantined": quarantine_actions,
+        "usage": {
+            "enabled": bool(use_usage),
+            "log_loaded": usage_loaded,
+            "events_considered": usage_events,
+            "cold_days": cold_days,
+            "active_keepers": active_keepers,
+            "cold_stale_count": cold_stale_count,
+            "protected_from_quarantine": protected_from_quarantine,
+        },
     }
 
 
 def format_report(report, *, markdown=False):
     s = report["summary"]
+    u = report.get("usage") or {}
+    keepers = u.get("active_keepers") or []
+    protected = u.get("protected_from_quarantine") or []
     if markdown:
+        info_txt = f", `{s['info']}` info" if s.get("info") else ""
         lines = [
             "### ColdMemory Garden - Bad Foundation Report",
             "",
             f"- **Scanned:** {report['notes_scanned']} notes across {report['vaults_scanned']} vault(s) in `{report['elapsed_ms']} ms`",
-            f"- **Findings:** `{s['total_findings']}` (`{s['critical']}` critical, `{s['warn']}` warnings)",
-            "",
+            f"- **Findings:** `{s['total_findings']}` (`{s['critical']}` critical, `{s['warn']}` warnings{info_txt})",
         ]
+        if keepers:
+            lines.append(f"- **Active keepers pinned:** `{len(keepers)}` recalled note(s) tracked from local usage log")
+        if protected:
+            lines.append(f"- **Protected from quarantine:** `{len(protected)}` active keeper(s) skipped (pass `--include-active` to override)")
+        lines.append("")
         if report["findings"]:
             lines.append("| Severity | Category | Location | Detail |")
             lines.append("|---|---|---|---|")
@@ -699,7 +826,15 @@ def format_report(report, *, markdown=False):
         for f in report["findings"]:
             lines.append(f"[{f['severity'].upper():<8}] ({f['category']}) {f['file']}:{f['line']} - {f['detail']}")
         lines.append("-" * 78)
-        lines.append(f"Total: {s['total_findings']} findings ({s['critical']} critical, {s['warn']} warnings).")
+        info_part = f", {s['info']} info" if s.get("info") else ""
+        lines.append(f"Total: {s['total_findings']} findings ({s['critical']} critical, {s['warn']} warnings{info_part}).")
+    if keepers:
+        top_str = ", ".join(f"{k['file']} ({k['recalls']}x)" for k in keepers[:5])
+        lines.append(f"Active keepers pinned ({len(keepers)}): {top_str}")
+    if protected:
+        lines.append(
+            f"Protected {len(protected)} active keeper(s) from non-critical --quarantine-all (pass --include-active to move them)."
+        )
     if report["quarantined"]:
         verb = "Would quarantine" if report["quarantined"][0]["dry_run"] else "Quarantined"
         lines.append(f"{verb} {len(report['quarantined'])} note(s) into {QUARANTINE_DIRNAME}/ (reversible; nothing deleted).")
@@ -715,6 +850,10 @@ def run(args, *, out=None):
         quarantine=args.quarantine,
         quarantine_all=args.quarantine_all,
         dry_run=args.dry_run,
+        usage_log=getattr(args, "usage_log", None),
+        use_usage=not getattr(args, "no_usage", False),
+        cold_days=getattr(args, "cold_days", 30),
+        include_active=getattr(args, "include_active", False),
     )
     if args.json:
         print(json.dumps(report, indent=2), file=out)
@@ -735,6 +874,10 @@ def register(subparsers):
     sub.add_argument("--scope", default="private", help="bundle scope when using --store (default: private)")
     sub.add_argument("--quarantine", action="store_true", help="move CRITICAL flagged notes (secrets, injections, corrupted) to .coldmemory-quarantine/")
     sub.add_argument("--quarantine-all", action="store_true", help="move all flagged notes (critical + warnings) to .coldmemory-quarantine/")
+    sub.add_argument("--include-active", action="store_true", help="allow --quarantine-all to also move active recalled keeper notes")
+    sub.add_argument("--usage-log", help="explicit local recall-usage JSONL path (default: $XDG_STATE_HOME/coldmemory/usage.jsonl)")
+    sub.add_argument("--no-usage", action="store_true", help="ignore local recall-usage history during gardening")
+    sub.add_argument("--cold-days", type=int, default=30, help="age in days to flag never-recalled notes when usage data exists (0 disables, default: 30)")
     sub.add_argument("--dry-run", action="store_true", help="preview --quarantine moves without modifying files")
     sub.add_argument("--strict", action="store_true", help="exit with code 1 if any finding is reported (for nightly cron / CI)")
     sub.add_argument("--markdown", action="store_true", help="print a Markdown report")

@@ -416,6 +416,18 @@ def _with_deadline(deadline, fn):
             signal.signal(signal.SIGALRM, prev_handler)
 
 
+def _record_hook_usage(event_name, store, scope, text):
+    if not text or event_name == "PreCompact":
+        return
+    if os.environ.get("COLDMEMORY_NO_USAGE_LOG", "").strip().lower() in ("1", "true", "yes", "on"):
+        return
+    try:
+        from . import usage
+        usage.record_from_answer(f"hook_{event_name or 'turn'}", store, scope, text, nonblocking=True, skip_rotate=True)
+    except Exception:
+        pass
+
+
 def _execute_hook(args, stdin_text=None):
     if args.deadline is None:
         args.deadline = DEFAULT_PROMPT_DEADLINE if args.prompt is not None else DEFAULT_DEADLINE
@@ -451,6 +463,7 @@ def _execute_hook(args, stdin_text=None):
                 )
             except push.Late:
                 return event_name, ""
+            _record_hook_usage(event_name, args.store, args.scope, text)
             return event_name, text
         event = {
             "hook_event_name": event_name,
@@ -500,7 +513,7 @@ def _execute_hook(args, stdin_text=None):
         elif capture_enabled and name == "PreCompact":
             push.save_marked(folder, event.get("transcript_path"), session)
 
-        return _with_deadline(
+        ev_name, text = _with_deadline(
             args.deadline,
             lambda: push.handle(
                 folder, event, archive, captured=True,
@@ -508,6 +521,8 @@ def _execute_hook(args, stdin_text=None):
                 skip_trivial=not args.no_skip_trivial, cap_combined=True,
             ),
         )
+        _record_hook_usage(ev_name, args.store, args.scope, text)
+        return ev_name, text
     except push.Late:
         return "", ""
     except (OSError, ValueError, AttributeError, TypeError):

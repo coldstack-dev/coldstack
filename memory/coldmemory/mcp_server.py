@@ -414,6 +414,12 @@ class Server:
             answer = ledger_answer(self.store, names, query, self._archive(names, query, cartridge, max_words),
                                    [s.name for s in self.stack if not s.writable])
             if not answer.startswith(NO_MATCH):
+                if os.environ.get("COLDMEMORY_NO_USAGE_LOG", "").strip().lower() not in ("1", "true", "yes", "on"):
+                    try:
+                        from . import usage
+                        usage.record_from_answer("mcp_ask", self.store, ",".join(names), answer)
+                    except Exception:
+                        pass
                 return answer
         return answer + self._coverage(searched)
 
@@ -549,7 +555,7 @@ class Server:
         for engine in self._engines().values():
             changes = engine.status()
             days = (time.time() - engine.bundle.manifest["built_at"]) / 86400
-            waiting = sum(not e["approved"] for e in read_queue(self.store, engine.bundle.id))
+            waiting = sum(not e["approved"] and not e.get("rejected") for e in read_queue(self.store, engine.bundle.id))
             lines.append(f"{engine.bundle.id}: {'STALE' if any(changes.values()) else 'fresh'}, compiled "
                          f"{days:.1f} days ago, {waiting} recorded notes waiting for review")
             for label, keys in changes.items():

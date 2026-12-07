@@ -169,7 +169,10 @@ def _archive_quotes(archive, query):
         text = archive.archive_ask(query[:1000])
     except (OSError, ValueError):
         return []
-    return [(c.ref, c.quote) for c in parse_citations(text) if c.is_current]
+    from .citations import extract_relative_base, resolve_relative_ref
+
+    base_dir = extract_relative_base(text)
+    return [(resolve_relative_ref(c.ref, base_dir), c.quote) for c in parse_citations(text) if c.is_current]
 
 
 def _previous_assistant(transcript):

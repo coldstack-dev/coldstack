@@ -130,7 +130,7 @@
     <circle cx="22" cy="19" r="5.5" fill="#ff5f56"/>
     <circle cx="40" cy="19" r="5.5" fill="#ffbd2e"/>
     <circle cx="58" cy="19" r="5.5" fill="#27c93f"/>
-    <text x="420" y="23" text-anchor="middle" class="title-text">coldmemory 0.5.0  |  macOS &amp; Linux  |  pure python stdlib</text>
+    <text x="420" y="23" text-anchor="middle" class="title-text">coldmemory 0.5.1  |  macOS &amp; Linux  |  pure python stdlib</text>
 
     <!-- Beat 1: Zero-setup self-contained demo -->
     <g class="b1">

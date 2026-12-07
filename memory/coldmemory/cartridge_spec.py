@@ -544,9 +544,22 @@ def _read_queue(home):
     for line in lines:
         row = json.loads(line)
         if "approve" in row:
-            entries[row["approve"]]["approved"] = True
+            target = entries.get(row["approve"])
+            if target is not None:
+                target["approved"] = True
+                target["rejected"] = False
+                target["status"] = "approved"
+                target.pop("rejected_reason", None)
+        elif "reject" in row:
+            target = entries.get(row["reject"])
+            if target is not None:
+                target["approved"] = False
+                target["rejected"] = True
+                target["status"] = "rejected"
+                if row.get("reason"):
+                    target["rejected_reason"] = str(row["reason"])
         else:
-            entries[row["id"]] = row | {"approved": False}
+            entries[row["id"]] = row | {"approved": False, "rejected": False, "status": "waiting"}
     return list(entries.values())
 
 
@@ -574,8 +587,8 @@ def record_note(store, ident, title, decision, sources):
         known = _read_queue(home)
         if any(e["id"] == entry["id"] for e in known):
             return entry["id"]
-        if sum(not e["approved"] for e in known) >= 500:
-            raise ValueError("500 notes are waiting for review; approve some first")
+        if sum(not e["approved"] and not e.get("rejected") for e in known) >= 500:
+            raise ValueError("500 notes are waiting for review; approve or reject some first")
         _append(home, entry | {"recorded_at": int(time.time())})
     return entry["id"]
 
@@ -588,4 +601,39 @@ def approve(store, ident, entry_id):
             raise ValueError("no recorded note has that id")
         if not entry["approved"]:
             _append(home, {"approve": entry_id})
+            entry = {**entry, "approved": True, "rejected": False, "status": "approved"}
+            entry.pop("rejected_reason", None)
         return entry
+
+
+def reject(store, ident, entry_id, reason=""):
+    """Reject a queued note so it stays out of pending review and training while preserving audit history."""
+    home = _home(store, ident)
+    clean_reason = " ".join(scrub(str(reason)).split())[:240] if reason else ""
+    with _locked(home):
+        entry = next((e for e in _read_queue(home) if e["id"] == entry_id), None)
+        if entry is None:
+            raise ValueError("no recorded note has that id")
+        if not entry["rejected"] or (clean_reason and entry.get("rejected_reason", "") != clean_reason):
+            payload = {"reject": entry_id}
+            if clean_reason:
+                payload["reason"] = clean_reason
+            _append(home, payload)
+            entry = {**entry, "approved": False, "rejected": True, "status": "rejected"}
+            if clean_reason:
+                entry["rejected_reason"] = clean_reason
+        return entry
+
+
+def approve_all(store, ident):
+    """Approve every waiting (not yet approved or rejected) note in one cartridge queue."""
+    home = _home(store, ident)
+    with _locked(home):
+        waiting = [e for e in _read_queue(home) if not e["approved"] and not e.get("rejected")]
+        approved = []
+        for entry in waiting:
+            _append(home, {"approve": entry["id"]})
+            updated = {**entry, "approved": True, "rejected": False, "status": "approved"}
+            updated.pop("rejected_reason", None)
+            approved.append(updated)
+        return approved

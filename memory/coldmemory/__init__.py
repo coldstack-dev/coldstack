@@ -4,7 +4,7 @@ import os
 
 from .citations import Citation, parse_citations
 
-__version__ = "0.5.0"
+__version__ = "0.5.1"
 __all__ = ["Citation", "parse_citations", "resolve_v2_spec_path"]
 
 

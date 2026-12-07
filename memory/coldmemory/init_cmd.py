@@ -5,6 +5,7 @@ import copy
 from datetime import date, datetime, time as dt_time, timezone
 import errno
 import fcntl
+import hashlib
 import json
 import math
 import os
@@ -271,17 +272,34 @@ def _bundle_unchanged(store_path, existing_bundle, corpus):
     if any(spec.freshness(existing_bundle, corpus).values()):
         return False
     graph = corpus.graph()
-    approved, outdated = 0, 0
+    approved, outdated = [], 0
     for entry in spec._read_queue(store_path / existing_bundle.id):
         if not entry["approved"]:
             continue
         if all(graph.get(s["key"], {}).get("sha256") == s["sha256"]
                and not corpus.notes[s["key"]].stale for s in entry["sources"]):
-            approved += 1
+            approved.append(entry)
         else:
             outdated += 1
     counts = existing_bundle.manifest["counts"]
-    return approved == counts["approved_notes"] and outdated == counts.get("outdated_approved_notes", 0)
+    if len(approved) != counts["approved_notes"] or outdated != counts.get("outdated_approved_notes", 0):
+        return False
+    if approved:
+        expected_groups = {hashlib.sha256(f"approved:{e['id']}".encode()).hexdigest()[:16] for e in approved}
+        val_path = existing_bundle.path / "val.jsonl"
+        try:
+            present = set()
+            for line in val_path.read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                grp = json.loads(line).get("group")
+                if grp in expected_groups:
+                    present.add(grp)
+        except (OSError, ValueError):
+            return False
+        if present != expected_groups:
+            return False
+    return True
 
 
 def _find_unchanged_revision(store_path, bundle_id, sources, corpus):

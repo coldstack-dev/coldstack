@@ -867,6 +867,10 @@ def probe_stdio_server(spec, *, timeout=DEFAULT_TIMEOUT_S, base_env=None, count_
             except OSError:
                 pass
 
+    return _finalize_tools_row(spec, all_tools, init_instructions, secret_values, count_fn, startup_ms=elapsed_ms)
+
+
+def _finalize_tools_row(spec, all_tools, init_instructions, secret_values, count_fn, *, startup_ms=None):
     # Measure raw schema size/tokens without emitting raw schema text; scrub emitted tool names.
     poison_findings = scan_tool_poisoning(init_instructions, all_tools, secret_values)
 
@@ -878,12 +882,59 @@ def probe_stdio_server(spec, *, timeout=DEFAULT_TIMEOUT_S, base_env=None, count_
         for t in all_tools
         if isinstance(t, dict) and isinstance(t.get("name"), str)
     ][:5]
-    row = _base_row(spec, "ok", startup_ms=elapsed_ms, poison_findings=poison_findings)
+    row = _base_row(spec, "ok", startup_ms=startup_ms, poison_findings=poison_findings)
     row["tool_count"] = len(all_tools)
     row["schema_bytes"] = schema_bytes
     row["tokens"] = tokens
     row["top_tools"] = names
     return row
+
+
+def audit_tools_json(path_str, *, count_fn=None):
+    """Statically audit a fetched/exported MCP `tools/list` JSON manifest without executing server code."""
+    if count_fn is None:
+        _, count_fn = _resolve_tokenizer()
+    path = Path(path_str).expanduser()
+    default_name = _sanitize_location(path.stem or "static-manifest")
+    spec = ServerSpec(client="static-json", config_path=str(path), server=default_name, transport="static")
+    try:
+        with path.open("rb") as fh:
+            raw_bytes = fh.read(MAX_RESPONSE_BYTES + 1)
+    except OSError as exc:
+        return _base_row(spec, "config_error", error=_scrub_with_secrets(exc))
+    if len(raw_bytes) > MAX_RESPONSE_BYTES:
+        return _base_row(spec, "config_error", error=f"manifest exceeds {MAX_RESPONSE_BYTES} bytes")
+    try:
+        payload = json.loads(raw_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        return _base_row(spec, "config_error", error=f"invalid JSON: {exc}")
+
+    init_instructions = ""
+    tools = None
+    if isinstance(payload, list):
+        tools = payload
+    elif isinstance(payload, dict):
+        if isinstance(payload.get("server"), str) and payload["server"].strip():
+            spec.server = _sanitize_location(payload["server"].strip())
+        elif isinstance(payload.get("name"), str) and payload["name"].strip():
+            spec.server = _sanitize_location(payload["name"].strip())
+        if isinstance(payload.get("instructions"), str):
+            init_instructions = payload["instructions"]
+        if isinstance(payload.get("tools"), list):
+            tools = payload["tools"]
+        elif isinstance(payload.get("result"), dict) and isinstance(payload["result"].get("tools"), list):
+            tools = payload["result"]["tools"]
+            if not init_instructions and isinstance(payload["result"].get("instructions"), str):
+                init_instructions = payload["result"]["instructions"]
+    if not isinstance(tools, list):
+        return _base_row(
+            spec,
+            "config_error",
+            error="expected a JSON tools array, {tools:[...]}, or JSON-RPC {result:{tools:[...]}}",
+        )
+    if any(not isinstance(item, dict) for item in tools):
+        return _base_row(spec, "config_error", error="every entry in tools list must be a JSON object")
+    return _finalize_tools_row(spec, tools, init_instructions, (), count_fn, startup_ms=None)
 
 
 def audit_servers(
@@ -894,6 +945,7 @@ def audit_servers(
     include_project=False,
     clients=None,
     extra_configs=(),
+    tools_json=(),
     server_filter=None,
     probe=True,
     timeout=DEFAULT_TIMEOUT_S,
@@ -901,16 +953,22 @@ def audit_servers(
     if not math.isfinite(timeout) or timeout <= 0 or timeout > 60:
         raise ValueError("--timeout must be a finite number between 0 and 60 seconds")
     tokenizer_name, count_fn = _resolve_tokenizer()
-    specs = discover_mcp_configs(
-        home_dir=home_dir,
-        env=env,
-        cwd=cwd,
-        include_project=include_project,
-        clients=clients,
-        extra_configs=extra_configs,
+    static_paths = tuple(tools_json or ())
+    discover_local = not static_paths or bool(clients or extra_configs or include_project)
+    specs = (
+        discover_mcp_configs(
+            home_dir=home_dir,
+            env=env,
+            cwd=cwd,
+            include_project=include_project,
+            clients=clients,
+            extra_configs=extra_configs,
+        )
+        if discover_local
+        else []
     )
-    if server_filter:
-        wanted = {s.strip() for s in server_filter.split(",") if s.strip()}
+    wanted = {s.strip() for s in server_filter.split(",") if s.strip()} if server_filter else None
+    if wanted is not None:
         specs = [s for s in specs if s.server in wanted]
 
     rows = []
@@ -929,6 +987,12 @@ def audit_servers(
         else:
             rows.append(probe_stdio_server(spec, timeout=timeout, base_env=env, count_fn=count_fn))
 
+    for manifest_path in static_paths:
+        row = audit_tools_json(manifest_path, count_fn=count_fn)
+        if wanted is not None and row["status"] == "ok" and row["server"] not in wanted:
+            continue
+        rows.append(row)
+
     rows.sort(key=lambda r: (-r["tokens"], r["client"], r["server"]))
     ok_rows = [r for r in rows if r["status"] == "ok"]
     total_tokens = sum(r["tokens"] for r in ok_rows)
@@ -943,7 +1007,7 @@ def audit_servers(
     return {
         "tokenizer": tokenizer_name,
         "exact_tokenizer": tokenizer_name == "o200k_base",
-        "probe_enabled": probe,
+        "probe_enabled": probe or bool(static_paths),
         "include_project": include_project,
         "total_servers_discovered": len(rows),
         "probed_ok": len(ok_rows),
@@ -1055,6 +1119,7 @@ def run(args, *, out=None):
         include_project=args.include_project,
         clients=args.clients,
         extra_configs=args.config or (),
+        tools_json=getattr(args, "tools_json", None) or (),
         server_filter=args.server,
         probe=not args.no_probe,
         timeout=args.timeout,
@@ -1063,6 +1128,10 @@ def run(args, *, out=None):
         print(json.dumps(report, indent=2), file=out)
     else:
         print(format_report(report, markdown=args.markdown), file=out)
+    if getattr(args, "tools_json", None) and any(
+        r["client"] == "static-json" and r["status"] != "ok" for r in report["servers"]
+    ):
+        return 1
     if getattr(args, "fail_on_poison", False) and report["total_poison_findings"] > 0:
         return 1
     return 0
@@ -1071,10 +1140,11 @@ def run(args, *, out=None):
 def register(subparsers):
     sub = subparsers.add_parser(
         "audit-mcp",
-        help="audit local MCP configs for schema token tax and tool-poisoning / hidden directives",
+        help="audit local MCP configs or static tools/list JSON manifests for token tax and tool-poisoning",
     )
     sub.add_argument("--clients", help=f"comma-separated clients ({','.join(AUDIT_CLIENTS)})")
     sub.add_argument("--config", action="append", default=[], help="explicit MCP JSON, JSONC, or TOML config file (repeatable)")
+    sub.add_argument("--tools-json", action="append", default=[], help="static MCP tools/list JSON manifest to audit without executing server code (repeatable)")
     sub.add_argument("--server", help="comma-separated server names to include")
     sub.add_argument("--include-project", action="store_true", help="also read repo-local .mcp.json and .cursor/mcp.json (opt-in)")
     sub.add_argument("--no-probe", action="store_true", help="list discovered servers without launching subprocesses")
