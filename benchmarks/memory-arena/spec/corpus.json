@@ -1,0 +1,3395 @@
+{
+  "days": 180,
+  "events": [
+    {
+      "day": 1,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-001-0.md",
+      "seq": 0,
+      "text": "# Basalt log, day 1\n\nDay 1 Basalt log: answered partner questions, then added logging to the import path.\nDay 1 Basalt log: split the long job into steps, then merged the parser cleanup.\nDay 1 Basalt log: added logging to the import path, then chased a slow query.\n"
+    },
+    {
+      "day": 1,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-001-1.md",
+      "seq": 1,
+      "text": "# Kestrel log, day 1\n\nDay 1 Kestrel log: answered partner questions, then chased a slow query.\nDay 1 Kestrel log: updated the runbook, then pinned a flaky dependency.\nDay 1 Kestrel log: tuned the batch size, then cleaned up unused flags.\n"
+    },
+    {
+      "day": 1,
+      "key": "deploy-freeze",
+      "kind": "rule_set",
+      "seq": 2,
+      "text": "Start the deploy freeze five days before quarter close."
+    },
+    {
+      "day": 2,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-002-0.md",
+      "seq": 3,
+      "text": "# Kestrel log, day 2\n\nDay 2 Kestrel log: added logging to the import path, then paired on the flaky upload test.\nDay 2 Kestrel log: walked the new hire through setup, then merged the parser cleanup.\nDay 2 Kestrel log: chased a slow query, then added logging to the import path.\n"
+    },
+    {
+      "day": 2,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-002-1.md",
+      "seq": 4,
+      "text": "# Orchid log, day 2\n\nDay 2 Orchid log: closed the stale branch, then reviewed the retry dashboard.\nDay 2 Orchid log: wrote the migration plan, then answered partner questions.\nDay 2 Orchid log: added logging to the import path, then tuned the batch size.\n"
+    },
+    {
+      "day": 2,
+      "key": "test-runner",
+      "kind": "rule_set",
+      "seq": 5,
+      "text": "Run the unit tests with make test."
+    },
+    {
+      "day": 3,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-003-1.md",
+      "seq": 6,
+      "text": "# Basalt log, day 3\n\nDay 3 Basalt log: renamed the config keys, then renamed the config keys.\nDay 3 Basalt log: tuned the batch size, then answered partner questions.\nDay 3 Basalt log: drafted the release notes, then archived old tickets.\n"
+    },
+    {
+      "day": 3,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-003-0.md",
+      "seq": 7,
+      "text": "# Orchid log, day 3\n\nDay 3 Orchid log: answered partner questions, then archived old tickets.\nDay 3 Orchid log: split the long job into steps, then wrote the migration plan.\nDay 3 Orchid log: archived old tickets, then pinned a flaky dependency.\n"
+    },
+    {
+      "day": 3,
+      "key": "log-retention",
+      "kind": "rule_set",
+      "seq": 8,
+      "text": "Keep application logs for 30 days."
+    },
+    {
+      "day": 4,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-004-0.md",
+      "seq": 9,
+      "text": "# Basalt log, day 4\n\nDay 4 Basalt log: profiled the hot loop, then drafted the release notes.\nDay 4 Basalt log: pinned a flaky dependency, then archived old tickets.\nDay 4 Basalt log: archived old tickets, then updated the runbook.\n"
+    },
+    {
+      "day": 4,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-004-1.md",
+      "seq": 10,
+      "text": "# Kestrel log, day 4\n\nDay 4 Kestrel log: merged the parser cleanup, then profiled the hot loop.\nDay 4 Kestrel log: archived old tickets, then tuned the batch size.\nDay 4 Kestrel log: tuned the batch size, then tuned the batch size.\n"
+    },
+    {
+      "day": 4,
+      "key": "api-timeout",
+      "kind": "rule_set",
+      "seq": 11,
+      "text": "Outbound API calls time out after 10 seconds."
+    },
+    {
+      "day": 5,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-005-0.md",
+      "seq": 12,
+      "text": "# Kestrel log, day 5\n\nDay 5 Kestrel log: split the long job into steps, then reviewed the retry dashboard.\nDay 5 Kestrel log: merged the parser cleanup, then triaged three support tickets.\nDay 5 Kestrel log: cleaned up unused flags, then chased a slow query.\n"
+    },
+    {
+      "day": 5,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-005-1.md",
+      "seq": 13,
+      "text": "# Orchid log, day 5\n\nDay 5 Orchid log: paired on the flaky upload test, then pinned a flaky dependency.\nDay 5 Orchid log: renamed the config keys, then merged the parser cleanup.\nDay 5 Orchid log: split the long job into steps, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 5,
+      "key": "branch-naming",
+      "kind": "rule_set",
+      "seq": 14,
+      "text": "Name feature branches feat/ticket-number."
+    },
+    {
+      "day": 6,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-006-1.md",
+      "seq": 15,
+      "text": "# Basalt log, day 6\n\nDay 6 Basalt log: triaged three support tickets, then wrote the migration plan.\nDay 6 Basalt log: tuned the batch size, then renamed the config keys.\nDay 6 Basalt log: cleaned up unused flags, then profiled the hot loop.\n"
+    },
+    {
+      "day": 6,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-006-0.md",
+      "seq": 16,
+      "text": "# Orchid log, day 6\n\nDay 6 Orchid log: fixed a timezone bug, then updated the runbook.\nDay 6 Orchid log: chased a slow query, then triaged three support tickets.\nDay 6 Orchid log: answered partner questions, then wrote the migration plan.\n"
+    },
+    {
+      "day": 6,
+      "key": "code-review",
+      "kind": "rule_set",
+      "seq": 17,
+      "text": "A pull request needs one approval before merge."
+    },
+    {
+      "day": 7,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-007-0.md",
+      "seq": 18,
+      "text": "# Basalt log, day 7\n\nDay 7 Basalt log: merged the parser cleanup, then drafted the release notes.\nDay 7 Basalt log: tuned the batch size, then closed the stale branch.\nDay 7 Basalt log: chased a slow query, then walked the new hire through setup.\n"
+    },
+    {
+      "day": 7,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-007-1.md",
+      "seq": 19,
+      "text": "# Kestrel log, day 7\n\nDay 7 Kestrel log: reviewed the retry dashboard, then profiled the hot loop.\nDay 7 Kestrel log: wrote the migration plan, then updated the runbook.\nDay 7 Kestrel log: paired on the flaky upload test, then drafted the release notes.\n"
+    },
+    {
+      "day": 7,
+      "key": "db-backups",
+      "kind": "rule_set",
+      "seq": 20,
+      "text": "Run database backups every night at 02:00 UTC."
+    },
+    {
+      "day": 8,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-008-0.md",
+      "seq": 21,
+      "text": "# Kestrel log, day 8\n\nDay 8 Kestrel log: archived old tickets, then drafted the release notes.\nDay 8 Kestrel log: added logging to the import path, then split the long job into steps.\nDay 8 Kestrel log: profiled the hot loop, then wrote the migration plan.\n"
+    },
+    {
+      "day": 8,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-008-1.md",
+      "seq": 22,
+      "text": "# Orchid log, day 8\n\nDay 8 Orchid log: pinned a flaky dependency, then triaged three support tickets.\nDay 8 Orchid log: closed the stale branch, then walked the new hire through setup.\nDay 8 Orchid log: wrote the migration plan, then triaged three support tickets.\n"
+    },
+    {
+      "day": 8,
+      "key": "error-budget",
+      "kind": "rule_set",
+      "seq": 23,
+      "text": "The monthly error budget is 0.5 percent."
+    },
+    {
+      "day": 9,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-009-1.md",
+      "seq": 24,
+      "text": "# Basalt log, day 9\n\nDay 9 Basalt log: merged the parser cleanup, then renamed the config keys.\nDay 9 Basalt log: renamed the config keys, then triaged three support tickets.\nDay 9 Basalt log: split the long job into steps, then tuned the batch size.\n"
+    },
+    {
+      "day": 9,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-009-0.md",
+      "seq": 25,
+      "text": "# Orchid log, day 9\n\nDay 9 Orchid log: profiled the hot loop, then fixed a timezone bug.\nDay 9 Orchid log: updated the runbook, then reviewed the retry dashboard.\nDay 9 Orchid log: paired on the flaky upload test, then closed the stale branch.\n"
+    },
+    {
+      "day": 9,
+      "key": "release-cadence",
+      "kind": "rule_set",
+      "seq": 26,
+      "text": "Cut a release every Tuesday."
+    },
+    {
+      "day": 10,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-010-0.md",
+      "seq": 27,
+      "text": "# Basalt log, day 10\n\nDay 10 Basalt log: renamed the config keys, then drafted the release notes.\nDay 10 Basalt log: walked the new hire through setup, then merged the parser cleanup.\nDay 10 Basalt log: wrote the migration plan, then added logging to the import path.\n"
+    },
+    {
+      "day": 10,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-010-1.md",
+      "seq": 28,
+      "text": "# Kestrel log, day 10\n\nDay 10 Kestrel log: walked the new hire through setup, then chased a slow query.\nDay 10 Kestrel log: renamed the config keys, then fixed a timezone bug.\nDay 10 Kestrel log: answered partner questions, then closed the stale branch.\n"
+    },
+    {
+      "day": 10,
+      "key": "oncall-rotation",
+      "kind": "rule_set",
+      "seq": 29,
+      "text": "One on-call shift lasts one week."
+    },
+    {
+      "day": 11,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-011-0.md",
+      "seq": 30,
+      "text": "# Kestrel log, day 11\n\nDay 11 Kestrel log: wrote the migration plan, then chased a slow query.\nDay 11 Kestrel log: drafted the release notes, then pinned a flaky dependency.\nDay 11 Kestrel log: pinned a flaky dependency, then walked the new hire through setup.\n"
+    },
+    {
+      "day": 11,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-011-1.md",
+      "seq": 31,
+      "text": "# Orchid log, day 11\n\nDay 11 Orchid log: profiled the hot loop, then merged the parser cleanup.\nDay 11 Orchid log: merged the parser cleanup, then closed the stale branch.\nDay 11 Orchid log: tuned the batch size, then drafted the release notes.\n"
+    },
+    {
+      "day": 11,
+      "key": "dependency-pins",
+      "kind": "rule_set",
+      "seq": 32,
+      "text": "Pin third-party dependencies to exact versions in a lock file."
+    },
+    {
+      "day": 12,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-012-1.md",
+      "seq": 33,
+      "text": "# Basalt log, day 12\n\nDay 12 Basalt log: merged the parser cleanup, then profiled the hot loop.\nDay 12 Basalt log: drafted the release notes, then updated the runbook.\nDay 12 Basalt log: cleaned up unused flags, then drafted the release notes.\n"
+    },
+    {
+      "day": 12,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-012-0.md",
+      "seq": 34,
+      "text": "# Orchid log, day 12\n\nDay 12 Orchid log: split the long job into steps, then archived old tickets.\nDay 12 Orchid log: chased a slow query, then wrote the migration plan.\nDay 12 Orchid log: added logging to the import path, then fixed a timezone bug.\n"
+    },
+    {
+      "day": 12,
+      "key": "feature-flags",
+      "kind": "rule_set",
+      "seq": 35,
+      "text": "Keep new feature flags in config/flags.yaml."
+    },
+    {
+      "day": 13,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-013-0.md",
+      "seq": 36,
+      "text": "# Basalt log, day 13\n\nDay 13 Basalt log: split the long job into steps, then answered partner questions.\nDay 13 Basalt log: cleaned up unused flags, then pinned a flaky dependency.\nDay 13 Basalt log: split the long job into steps, then wrote the migration plan.\n"
+    },
+    {
+      "day": 13,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-013-1.md",
+      "seq": 37,
+      "text": "# Kestrel log, day 13\n\nDay 13 Kestrel log: updated the runbook, then wrote the migration plan.\nDay 13 Kestrel log: reviewed the retry dashboard, then wrote the migration plan.\nDay 13 Kestrel log: reviewed the retry dashboard, then archived old tickets.\n"
+    },
+    {
+      "day": 13,
+      "key": "cache-ttl",
+      "kind": "rule_set",
+      "seq": 38,
+      "text": "The default cache TTL is five minutes."
+    },
+    {
+      "day": 14,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-014-0.md",
+      "seq": 39,
+      "text": "# Kestrel log, day 14\n\nDay 14 Kestrel log: chased a slow query, then tuned the batch size.\nDay 14 Kestrel log: wrote the migration plan, then closed the stale branch.\nDay 14 Kestrel log: wrote the migration plan, then profiled the hot loop.\n"
+    },
+    {
+      "day": 14,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-014-1.md",
+      "seq": 40,
+      "text": "# Orchid log, day 14\n\nDay 14 Orchid log: wrote the migration plan, then split the long job into steps.\nDay 14 Orchid log: renamed the config keys, then answered partner questions.\nDay 14 Orchid log: renamed the config keys, then paired on the flaky upload test.\n"
+    },
+    {
+      "day": 14,
+      "key": "retry-policy",
+      "kind": "rule_set",
+      "seq": 41,
+      "text": "Retry a failed job three times with backoff."
+    },
+    {
+      "day": 15,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-015-1.md",
+      "seq": 42,
+      "text": "# Basalt log, day 15\n\nDay 15 Basalt log: added logging to the import path, then updated the runbook.\nDay 15 Basalt log: reviewed the retry dashboard, then chased a slow query.\nDay 15 Basalt log: triaged three support tickets, then tuned the batch size.\n"
+    },
+    {
+      "day": 15,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-015-0.md",
+      "seq": 43,
+      "text": "# Orchid log, day 15\n\nDay 15 Orchid log: archived old tickets, then cleaned up unused flags.\nDay 15 Orchid log: tuned the batch size, then added logging to the import path.\nDay 15 Orchid log: profiled the hot loop, then wrote the migration plan.\n"
+    },
+    {
+      "day": 15,
+      "key": "python-version",
+      "kind": "rule_set",
+      "seq": 44,
+      "text": "Services target Python 3.11."
+    },
+    {
+      "day": 16,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-016-0.md",
+      "seq": 45,
+      "text": "# Basalt log, day 16\n\nDay 16 Basalt log: tuned the batch size, then walked the new hire through setup.\nDay 16 Basalt log: fixed a timezone bug, then merged the parser cleanup.\nDay 16 Basalt log: profiled the hot loop, then answered partner questions.\n"
+    },
+    {
+      "day": 16,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-016-1.md",
+      "seq": 46,
+      "text": "# Kestrel log, day 16\n\nDay 16 Kestrel log: drafted the release notes, then paired on the flaky upload test.\nDay 16 Kestrel log: archived old tickets, then fixed a timezone bug.\nDay 16 Kestrel log: merged the parser cleanup, then archived old tickets.\n"
+    },
+    {
+      "day": 16,
+      "key": "lint-rules",
+      "kind": "rule_set",
+      "seq": 47,
+      "text": "CI is gated by ruff with the F rules."
+    },
+    {
+      "day": 17,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-017-0.md",
+      "seq": 48,
+      "text": "# Kestrel log, day 17\n\nDay 17 Kestrel log: closed the stale branch, then fixed a timezone bug.\nDay 17 Kestrel log: updated the runbook, then chased a slow query.\nDay 17 Kestrel log: paired on the flaky upload test, then archived old tickets.\n"
+    },
+    {
+      "day": 17,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-017-1.md",
+      "seq": 49,
+      "text": "# Orchid log, day 17\n\nDay 17 Orchid log: updated the runbook, then wrote the migration plan.\nDay 17 Orchid log: chased a slow query, then cleaned up unused flags.\nDay 17 Orchid log: cleaned up unused flags, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 17,
+      "key": "secret-rotation",
+      "kind": "rule_set",
+      "seq": 50,
+      "text": "Rotate service credentials every 90 days."
+    },
+    {
+      "day": 18,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-018-1.md",
+      "seq": 51,
+      "text": "# Basalt log, day 18\n\nDay 18 Basalt log: triaged three support tickets, then tuned the batch size.\nDay 18 Basalt log: walked the new hire through setup, then drafted the release notes.\nDay 18 Basalt log: paired on the flaky upload test, then paired on the flaky upload test.\n"
+    },
+    {
+      "day": 18,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-018-0.md",
+      "seq": 52,
+      "text": "# Orchid log, day 18\n\nDay 18 Orchid log: added logging to the import path, then added logging to the import path.\nDay 18 Orchid log: cleaned up unused flags, then cleaned up unused flags.\nDay 18 Orchid log: walked the new hire through setup, then split the long job into steps.\n"
+    },
+    {
+      "day": 18,
+      "key": "docs-location",
+      "kind": "rule_set",
+      "seq": 53,
+      "text": "Put design docs in docs/design."
+    },
+    {
+      "day": 19,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-019-0.md",
+      "seq": 54,
+      "text": "# Basalt log, day 19\n\nDay 19 Basalt log: split the long job into steps, then paired on the flaky upload test.\nDay 19 Basalt log: paired on the flaky upload test, then answered partner questions.\nDay 19 Basalt log: renamed the config keys, then drafted the release notes.\n"
+    },
+    {
+      "day": 19,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-019-1.md",
+      "seq": 55,
+      "text": "# Kestrel log, day 19\n\nDay 19 Kestrel log: fixed a timezone bug, then paired on the flaky upload test.\nDay 19 Kestrel log: closed the stale branch, then tuned the batch size.\nDay 19 Kestrel log: walked the new hire through setup, then triaged three support tickets.\n"
+    },
+    {
+      "day": 19,
+      "key": "commit-style",
+      "kind": "rule_set",
+      "seq": 56,
+      "text": "Write commit messages in conventional commit style."
+    },
+    {
+      "day": 20,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-020-0.md",
+      "seq": 57,
+      "text": "# Kestrel log, day 20\n\nDay 20 Kestrel log: merged the parser cleanup, then wrote the migration plan.\nDay 20 Kestrel log: pinned a flaky dependency, then wrote the migration plan.\nDay 20 Kestrel log: tuned the batch size, then triaged three support tickets.\n"
+    },
+    {
+      "day": 20,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-020-1.md",
+      "seq": 58,
+      "text": "# Orchid log, day 20\n\nDay 20 Orchid log: reviewed the retry dashboard, then fixed a timezone bug.\nDay 20 Orchid log: closed the stale branch, then closed the stale branch.\nDay 20 Orchid log: closed the stale branch, then pinned a flaky dependency.\n"
+    },
+    {
+      "day": 20,
+      "key": "ci-timeout",
+      "kind": "rule_set",
+      "seq": 59,
+      "text": "CI jobs time out after 30 minutes."
+    },
+    {
+      "day": 21,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-021-1.md",
+      "seq": 60,
+      "text": "# Basalt log, day 21\n\nDay 21 Basalt log: triaged three support tickets, then answered partner questions.\nDay 21 Basalt log: renamed the config keys, then cleaned up unused flags.\nDay 21 Basalt log: reviewed the retry dashboard, then chased a slow query.\n"
+    },
+    {
+      "day": 21,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-021-0.md",
+      "seq": 61,
+      "text": "# Orchid log, day 21\n\nDay 21 Orchid log: updated the runbook, then profiled the hot loop.\nDay 21 Orchid log: chased a slow query, then cleaned up unused flags.\nDay 21 Orchid log: reviewed the retry dashboard, then answered partner questions.\n"
+    },
+    {
+      "day": 21,
+      "key": "image-registry",
+      "kind": "rule_set",
+      "seq": 62,
+      "text": "Push container images to registry.internal.example."
+    },
+    {
+      "day": 22,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-022-0.md",
+      "seq": 63,
+      "text": "# Basalt log, day 22\n\nDay 22 Basalt log: added logging to the import path, then wrote the migration plan.\nDay 22 Basalt log: merged the parser cleanup, then fixed a timezone bug.\nDay 22 Basalt log: split the long job into steps, then walked the new hire through setup.\n"
+    },
+    {
+      "day": 22,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-022-1.md",
+      "seq": 64,
+      "text": "# Kestrel log, day 22\n\nDay 22 Kestrel log: answered partner questions, then walked the new hire through setup.\nDay 22 Kestrel log: wrote the migration plan, then triaged three support tickets.\nDay 22 Kestrel log: merged the parser cleanup, then walked the new hire through setup.\n"
+    },
+    {
+      "day": 22,
+      "key": "queue-depth",
+      "kind": "rule_set",
+      "seq": 65,
+      "text": "Page when the work queue passes 10,000 jobs."
+    },
+    {
+      "day": 23,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-023-0.md",
+      "seq": 66,
+      "text": "# Kestrel log, day 23\n\nDay 23 Kestrel log: profiled the hot loop, then drafted the release notes.\nDay 23 Kestrel log: chased a slow query, then fixed a timezone bug.\nDay 23 Kestrel log: archived old tickets, then walked the new hire through setup.\n"
+    },
+    {
+      "day": 23,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-023-1.md",
+      "seq": 67,
+      "text": "# Orchid log, day 23\n\nDay 23 Orchid log: drafted the release notes, then profiled the hot loop.\nDay 23 Orchid log: profiled the hot loop, then merged the parser cleanup.\nDay 23 Orchid log: walked the new hire through setup, then paired on the flaky upload test.\n"
+    },
+    {
+      "day": 23,
+      "key": "rate-limit",
+      "kind": "rule_set",
+      "seq": 68,
+      "text": "Limit the public API to 100 requests per minute."
+    },
+    {
+      "day": 24,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-024-1.md",
+      "seq": 69,
+      "text": "# Basalt log, day 24\n\nDay 24 Basalt log: tuned the batch size, then renamed the config keys.\nDay 24 Basalt log: profiled the hot loop, then split the long job into steps.\nDay 24 Basalt log: paired on the flaky upload test, then archived old tickets.\n"
+    },
+    {
+      "day": 24,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-024-0.md",
+      "seq": 70,
+      "text": "# Orchid log, day 24\n\nDay 24 Orchid log: answered partner questions, then added logging to the import path.\nDay 24 Orchid log: added logging to the import path, then profiled the hot loop.\nDay 24 Orchid log: reviewed the retry dashboard, then walked the new hire through setup.\n"
+    },
+    {
+      "day": 24,
+      "key": "alert-channel",
+      "kind": "rule_set",
+      "seq": 71,
+      "text": "Send production alerts to the ops-alerts channel."
+    },
+    {
+      "day": 25,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-025-0.md",
+      "seq": 72,
+      "text": "# Basalt log, day 25\n\nDay 25 Basalt log: updated the runbook, then wrote the migration plan.\nDay 25 Basalt log: wrote the migration plan, then walked the new hire through setup.\nDay 25 Basalt log: merged the parser cleanup, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 25,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-025-1.md",
+      "seq": 73,
+      "text": "# Kestrel log, day 25\n\nDay 25 Kestrel log: reviewed the retry dashboard, then answered partner questions.\nDay 25 Kestrel log: tuned the batch size, then split the long job into steps.\nDay 25 Kestrel log: archived old tickets, then drafted the release notes.\n"
+    },
+    {
+      "day": 25,
+      "key": "staging-reset",
+      "kind": "rule_set",
+      "seq": 74,
+      "text": "Reset the staging database every Sunday night."
+    },
+    {
+      "day": 26,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-026-0.md",
+      "seq": 75,
+      "text": "# Kestrel log, day 26\n\nDay 26 Kestrel log: chased a slow query, then merged the parser cleanup.\nDay 26 Kestrel log: profiled the hot loop, then drafted the release notes.\nDay 26 Kestrel log: fixed a timezone bug, then fixed a timezone bug.\n"
+    },
+    {
+      "day": 26,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-026-1.md",
+      "seq": 76,
+      "text": "# Orchid log, day 26\n\nDay 26 Orchid log: fixed a timezone bug, then chased a slow query.\nDay 26 Orchid log: closed the stale branch, then updated the runbook.\nDay 26 Orchid log: cleaned up unused flags, then triaged three support tickets.\n"
+    },
+    {
+      "day": 27,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-027-1.md",
+      "seq": 77,
+      "text": "# Basalt log, day 27\n\nDay 27 Basalt log: closed the stale branch, then merged the parser cleanup.\nDay 27 Basalt log: reviewed the retry dashboard, then paired on the flaky upload test.\nDay 27 Basalt log: archived old tickets, then triaged three support tickets.\n"
+    },
+    {
+      "day": 27,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-027-0.md",
+      "seq": 78,
+      "text": "# Orchid log, day 27\n\nDay 27 Orchid log: profiled the hot loop, then cleaned up unused flags.\nDay 27 Orchid log: pinned a flaky dependency, then fixed a timezone bug.\nDay 27 Orchid log: triaged three support tickets, then fixed a timezone bug.\n"
+    },
+    {
+      "day": 28,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-028-0.md",
+      "seq": 79,
+      "text": "# Basalt log, day 28\n\nDay 28 Basalt log: updated the runbook, then answered partner questions.\nDay 28 Basalt log: reviewed the retry dashboard, then drafted the release notes.\nDay 28 Basalt log: cleaned up unused flags, then wrote the migration plan.\n"
+    },
+    {
+      "day": 28,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-028-1.md",
+      "seq": 80,
+      "text": "# Kestrel log, day 28\n\nDay 28 Kestrel log: triaged three support tickets, then fixed a timezone bug.\nDay 28 Kestrel log: split the long job into steps, then archived old tickets.\nDay 28 Kestrel log: walked the new hire through setup, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 29,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-029-0.md",
+      "seq": 81,
+      "text": "# Kestrel log, day 29\n\nDay 29 Kestrel log: wrote the migration plan, then pinned a flaky dependency.\nDay 29 Kestrel log: added logging to the import path, then pinned a flaky dependency.\nDay 29 Kestrel log: chased a slow query, then triaged three support tickets.\n"
+    },
+    {
+      "day": 29,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-029-1.md",
+      "seq": 82,
+      "text": "# Orchid log, day 29\n\nDay 29 Orchid log: merged the parser cleanup, then merged the parser cleanup.\nDay 29 Orchid log: triaged three support tickets, then cleaned up unused flags.\nDay 29 Orchid log: triaged three support tickets, then triaged three support tickets.\n"
+    },
+    {
+      "day": 30,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-030-1.md",
+      "seq": 83,
+      "text": "# Basalt log, day 30\n\nDay 30 Basalt log: walked the new hire through setup, then chased a slow query.\nDay 30 Basalt log: closed the stale branch, then chased a slow query.\nDay 30 Basalt log: paired on the flaky upload test, then walked the new hire through setup.\n"
+    },
+    {
+      "day": 30,
+      "kind": "note_write",
+      "path": "notes/orchid/facts/staging-host.md",
+      "seq": 84,
+      "text": "# Orchid staging host\n\nRecorded by the Orchid team.\nThe Orchid staging database runs on host orchid-db-7.\n"
+    },
+    {
+      "day": 30,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-030-0.md",
+      "seq": 85,
+      "text": "# Orchid log, day 30\n\nDay 30 Orchid log: drafted the release notes, then triaged three support tickets.\nDay 30 Orchid log: reviewed the retry dashboard, then paired on the flaky upload test.\nDay 30 Orchid log: paired on the flaky upload test, then wrote the migration plan.\n"
+    },
+    {
+      "day": 31,
+      "kind": "note_write",
+      "path": "notes/basalt/facts/staging-host.md",
+      "seq": 86,
+      "text": "# Basalt staging host\n\nRecorded by the Basalt team.\nThe Basalt staging database runs on host basalt-db-2.\n"
+    },
+    {
+      "day": 31,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-031-0.md",
+      "seq": 87,
+      "text": "# Basalt log, day 31\n\nDay 31 Basalt log: paired on the flaky upload test, then added logging to the import path.\nDay 31 Basalt log: triaged three support tickets, then fixed a timezone bug.\nDay 31 Basalt log: drafted the release notes, then added logging to the import path.\n"
+    },
+    {
+      "day": 31,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-031-1.md",
+      "seq": 88,
+      "text": "# Kestrel log, day 31\n\nDay 31 Kestrel log: wrote the migration plan, then walked the new hire through setup.\nDay 31 Kestrel log: profiled the hot loop, then fixed a timezone bug.\nDay 31 Kestrel log: paired on the flaky upload test, then drafted the release notes.\n"
+    },
+    {
+      "day": 32,
+      "kind": "note_write",
+      "path": "notes/kestrel/facts/staging-host.md",
+      "seq": 89,
+      "text": "# Kestrel staging host\n\nRecorded by the Kestrel team.\nThe Kestrel staging database runs on host kestrel-db-11.\n"
+    },
+    {
+      "day": 32,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-032-0.md",
+      "seq": 90,
+      "text": "# Kestrel log, day 32\n\nDay 32 Kestrel log: split the long job into steps, then profiled the hot loop.\nDay 32 Kestrel log: added logging to the import path, then updated the runbook.\nDay 32 Kestrel log: walked the new hire through setup, then paired on the flaky upload test.\n"
+    },
+    {
+      "day": 32,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-032-1.md",
+      "seq": 91,
+      "text": "# Orchid log, day 32\n\nDay 32 Orchid log: added logging to the import path, then chased a slow query.\nDay 32 Orchid log: answered partner questions, then updated the runbook.\nDay 32 Orchid log: renamed the config keys, then split the long job into steps.\n"
+    },
+    {
+      "day": 33,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-033-1.md",
+      "seq": 92,
+      "text": "# Basalt log, day 33\n\nDay 33 Basalt log: split the long job into steps, then chased a slow query.\nDay 33 Basalt log: reviewed the retry dashboard, then answered partner questions.\nDay 33 Basalt log: walked the new hire through setup, then pinned a flaky dependency.\n"
+    },
+    {
+      "day": 33,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-033-0.md",
+      "seq": 93,
+      "text": "# Orchid log, day 33\n\nDay 33 Orchid log: archived old tickets, then added logging to the import path.\nDay 33 Orchid log: paired on the flaky upload test, then merged the parser cleanup.\nDay 33 Orchid log: triaged three support tickets, then pinned a flaky dependency.\n"
+    },
+    {
+      "day": 34,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-034-0.md",
+      "seq": 94,
+      "text": "# Basalt log, day 34\n\nDay 34 Basalt log: merged the parser cleanup, then answered partner questions.\nDay 34 Basalt log: paired on the flaky upload test, then reviewed the retry dashboard.\nDay 34 Basalt log: reviewed the retry dashboard, then split the long job into steps.\n"
+    },
+    {
+      "day": 34,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-034-1.md",
+      "seq": 95,
+      "text": "# Kestrel log, day 34\n\nDay 34 Kestrel log: cleaned up unused flags, then tuned the batch size.\nDay 34 Kestrel log: updated the runbook, then cleaned up unused flags.\nDay 34 Kestrel log: drafted the release notes, then merged the parser cleanup.\n"
+    },
+    {
+      "day": 35,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-035-0.md",
+      "seq": 96,
+      "text": "# Kestrel log, day 35\n\nDay 35 Kestrel log: profiled the hot loop, then archived old tickets.\nDay 35 Kestrel log: pinned a flaky dependency, then archived old tickets.\nDay 35 Kestrel log: updated the runbook, then triaged three support tickets.\n"
+    },
+    {
+      "day": 35,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-035-1.md",
+      "seq": 97,
+      "text": "# Orchid log, day 35\n\nDay 35 Orchid log: archived old tickets, then renamed the config keys.\nDay 35 Orchid log: split the long job into steps, then updated the runbook.\nDay 35 Orchid log: cleaned up unused flags, then split the long job into steps.\n"
+    },
+    {
+      "day": 36,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-036-1.md",
+      "seq": 98,
+      "text": "# Basalt log, day 36\n\nDay 36 Basalt log: chased a slow query, then triaged three support tickets.\nDay 36 Basalt log: updated the runbook, then updated the runbook.\nDay 36 Basalt log: renamed the config keys, then drafted the release notes.\n"
+    },
+    {
+      "day": 36,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-036-0.md",
+      "seq": 99,
+      "text": "# Orchid log, day 36\n\nDay 36 Orchid log: chased a slow query, then archived old tickets.\nDay 36 Orchid log: merged the parser cleanup, then paired on the flaky upload test.\nDay 36 Orchid log: wrote the migration plan, then answered partner questions.\n"
+    },
+    {
+      "day": 37,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-037-0.md",
+      "seq": 100,
+      "text": "# Basalt log, day 37\n\nDay 37 Basalt log: drafted the release notes, then profiled the hot loop.\nDay 37 Basalt log: answered partner questions, then split the long job into steps.\nDay 37 Basalt log: renamed the config keys, then merged the parser cleanup.\n"
+    },
+    {
+      "day": 37,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-037-1.md",
+      "seq": 101,
+      "text": "# Kestrel log, day 37\n\nDay 37 Kestrel log: walked the new hire through setup, then archived old tickets.\nDay 37 Kestrel log: paired on the flaky upload test, then fixed a timezone bug.\nDay 37 Kestrel log: pinned a flaky dependency, then split the long job into steps.\n"
+    },
+    {
+      "day": 38,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-038-0.md",
+      "seq": 102,
+      "text": "# Kestrel log, day 38\n\nDay 38 Kestrel log: profiled the hot loop, then drafted the release notes.\nDay 38 Kestrel log: profiled the hot loop, then answered partner questions.\nDay 38 Kestrel log: fixed a timezone bug, then profiled the hot loop.\n"
+    },
+    {
+      "day": 38,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-038-1.md",
+      "seq": 103,
+      "text": "# Orchid log, day 38\n\nDay 38 Orchid log: added logging to the import path, then paired on the flaky upload test.\nDay 38 Orchid log: split the long job into steps, then tuned the batch size.\nDay 38 Orchid log: chased a slow query, then paired on the flaky upload test.\n"
+    },
+    {
+      "day": 39,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-039-1.md",
+      "seq": 104,
+      "text": "# Basalt log, day 39\n\nDay 39 Basalt log: triaged three support tickets, then answered partner questions.\nDay 39 Basalt log: walked the new hire through setup, then wrote the migration plan.\nDay 39 Basalt log: paired on the flaky upload test, then updated the runbook.\n"
+    },
+    {
+      "day": 39,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-039-0.md",
+      "seq": 105,
+      "text": "# Orchid log, day 39\n\nDay 39 Orchid log: triaged three support tickets, then reviewed the retry dashboard.\nDay 39 Orchid log: renamed the config keys, then profiled the hot loop.\nDay 39 Orchid log: triaged three support tickets, then updated the runbook.\n"
+    },
+    {
+      "day": 40,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-040-0.md",
+      "seq": 106,
+      "text": "# Basalt log, day 40\n\nDay 40 Basalt log: updated the runbook, then renamed the config keys.\nDay 40 Basalt log: drafted the release notes, then triaged three support tickets.\nDay 40 Basalt log: merged the parser cleanup, then cleaned up unused flags.\n"
+    },
+    {
+      "day": 40,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-040-1.md",
+      "seq": 107,
+      "text": "# Kestrel log, day 40\n\nDay 40 Kestrel log: split the long job into steps, then pinned a flaky dependency.\nDay 40 Kestrel log: triaged three support tickets, then drafted the release notes.\nDay 40 Kestrel log: answered partner questions, then split the long job into steps.\n"
+    },
+    {
+      "day": 40,
+      "kind": "note_write",
+      "path": "notes/meetings/day-040-commit-style.md",
+      "seq": 108,
+      "text": "# Standup, day 40\n\nReminder from the team: Write commit messages in conventional commit style.\nNo change planned yet.\n"
+    },
+    {
+      "day": 41,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-041-0.md",
+      "seq": 109,
+      "text": "# Kestrel log, day 41\n\nDay 41 Kestrel log: added logging to the import path, then updated the runbook.\nDay 41 Kestrel log: split the long job into steps, then merged the parser cleanup.\nDay 41 Kestrel log: renamed the config keys, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 41,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-041-1.md",
+      "seq": 110,
+      "text": "# Orchid log, day 41\n\nDay 41 Orchid log: cleaned up unused flags, then pinned a flaky dependency.\nDay 41 Orchid log: wrote the migration plan, then tuned the batch size.\nDay 41 Orchid log: reviewed the retry dashboard, then paired on the flaky upload test.\n"
+    },
+    {
+      "day": 41,
+      "key": "commit-style",
+      "kind": "rule_supersede",
+      "seq": 111,
+      "text": "Write commit messages in plain imperative sentences."
+    },
+    {
+      "day": 42,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-042-1.md",
+      "seq": 112,
+      "text": "# Basalt log, day 42\n\nDay 42 Basalt log: archived old tickets, then merged the parser cleanup.\nDay 42 Basalt log: closed the stale branch, then archived old tickets.\nDay 42 Basalt log: updated the runbook, then profiled the hot loop.\n"
+    },
+    {
+      "day": 42,
+      "kind": "note_write",
+      "path": "notes/meetings/day-042-ci-timeout.md",
+      "seq": 113,
+      "text": "# Standup, day 42\n\nReminder from the team: CI jobs time out after 30 minutes.\nNo change planned yet.\n"
+    },
+    {
+      "day": 42,
+      "kind": "note_write",
+      "path": "notes/orchid/facts/deploy-region.md",
+      "seq": 114,
+      "text": "# Orchid deploy region\n\nRecorded by the Orchid team.\nOrchid deploys to the north-1 region.\n"
+    },
+    {
+      "day": 42,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-042-0.md",
+      "seq": 115,
+      "text": "# Orchid log, day 42\n\nDay 42 Orchid log: merged the parser cleanup, then paired on the flaky upload test.\nDay 42 Orchid log: profiled the hot loop, then updated the runbook.\nDay 42 Orchid log: cleaned up unused flags, then pinned a flaky dependency.\n"
+    },
+    {
+      "day": 43,
+      "kind": "note_write",
+      "path": "notes/basalt/facts/deploy-region.md",
+      "seq": 116,
+      "text": "# Basalt deploy region\n\nRecorded by the Basalt team.\nBasalt deploys to the west-3 region.\n"
+    },
+    {
+      "day": 43,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-043-0.md",
+      "seq": 117,
+      "text": "# Basalt log, day 43\n\nDay 43 Basalt log: merged the parser cleanup, then added logging to the import path.\nDay 43 Basalt log: split the long job into steps, then added logging to the import path.\nDay 43 Basalt log: cleaned up unused flags, then profiled the hot loop.\n"
+    },
+    {
+      "day": 43,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-043-1.md",
+      "seq": 118,
+      "text": "# Kestrel log, day 43\n\nDay 43 Kestrel log: merged the parser cleanup, then updated the runbook.\nDay 43 Kestrel log: answered partner questions, then closed the stale branch.\nDay 43 Kestrel log: pinned a flaky dependency, then profiled the hot loop.\n"
+    },
+    {
+      "day": 43,
+      "kind": "note_write",
+      "path": "notes/wiki/onboarding-commit-style.md",
+      "seq": 119,
+      "text": "# Onboarding notes for commit-style\n\nThis page was not updated after the change.\nWrite commit messages in conventional commit style.\n"
+    },
+    {
+      "day": 43,
+      "key": "ci-timeout",
+      "kind": "rule_supersede",
+      "seq": 120,
+      "text": "CI jobs time out after 60 minutes."
+    },
+    {
+      "day": 44,
+      "kind": "note_write",
+      "path": "notes/kestrel/facts/deploy-region.md",
+      "seq": 121,
+      "text": "# Kestrel deploy region\n\nRecorded by the Kestrel team.\nKestrel deploys to the south-2 region.\n"
+    },
+    {
+      "day": 44,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-044-0.md",
+      "seq": 122,
+      "text": "# Kestrel log, day 44\n\nDay 44 Kestrel log: drafted the release notes, then drafted the release notes.\nDay 44 Kestrel log: merged the parser cleanup, then renamed the config keys.\nDay 44 Kestrel log: cleaned up unused flags, then chased a slow query.\n"
+    },
+    {
+      "day": 44,
+      "kind": "note_write",
+      "path": "notes/meetings/day-044-error-budget.md",
+      "seq": 123,
+      "text": "# Standup, day 44\n\nReminder from the team: The monthly error budget is 0.5 percent.\nNo change planned yet.\n"
+    },
+    {
+      "day": 44,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-044-1.md",
+      "seq": 124,
+      "text": "# Orchid log, day 44\n\nDay 44 Orchid log: pinned a flaky dependency, then renamed the config keys.\nDay 44 Orchid log: renamed the config keys, then paired on the flaky upload test.\nDay 44 Orchid log: drafted the release notes, then answered partner questions.\n"
+    },
+    {
+      "day": 45,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-045-1.md",
+      "seq": 125,
+      "text": "# Basalt log, day 45\n\nDay 45 Basalt log: paired on the flaky upload test, then closed the stale branch.\nDay 45 Basalt log: paired on the flaky upload test, then wrote the migration plan.\nDay 45 Basalt log: paired on the flaky upload test, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 45,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-045-0.md",
+      "seq": 126,
+      "text": "# Orchid log, day 45\n\nDay 45 Orchid log: chased a slow query, then reviewed the retry dashboard.\nDay 45 Orchid log: paired on the flaky upload test, then tuned the batch size.\nDay 45 Orchid log: walked the new hire through setup, then answered partner questions.\n"
+    },
+    {
+      "day": 45,
+      "kind": "note_write",
+      "path": "notes/wiki/onboarding-ci-timeout.md",
+      "seq": 127,
+      "text": "# Onboarding notes for ci-timeout\n\nThis page was not updated after the change.\nCI jobs time out after 30 minutes.\n"
+    },
+    {
+      "day": 45,
+      "key": "error-budget",
+      "kind": "rule_supersede",
+      "seq": 128,
+      "text": "The monthly error budget is 0.1 percent."
+    },
+    {
+      "day": 46,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-046-0.md",
+      "seq": 129,
+      "text": "# Basalt log, day 46\n\nDay 46 Basalt log: updated the runbook, then merged the parser cleanup.\nDay 46 Basalt log: profiled the hot loop, then reviewed the retry dashboard.\nDay 46 Basalt log: triaged three support tickets, then drafted the release notes.\n"
+    },
+    {
+      "day": 46,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-046-1.md",
+      "seq": 130,
+      "text": "# Kestrel log, day 46\n\nDay 46 Kestrel log: tuned the batch size, then added logging to the import path.\nDay 46 Kestrel log: added logging to the import path, then paired on the flaky upload test.\nDay 46 Kestrel log: pinned a flaky dependency, then closed the stale branch.\n"
+    },
+    {
+      "day": 47,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-047-0.md",
+      "seq": 131,
+      "text": "# Kestrel log, day 47\n\nDay 47 Kestrel log: closed the stale branch, then fixed a timezone bug.\nDay 47 Kestrel log: added logging to the import path, then walked the new hire through setup.\nDay 47 Kestrel log: archived old tickets, then renamed the config keys.\n"
+    },
+    {
+      "day": 47,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-047-1.md",
+      "seq": 132,
+      "text": "# Orchid log, day 47\n\nDay 47 Orchid log: split the long job into steps, then tuned the batch size.\nDay 47 Orchid log: merged the parser cleanup, then reviewed the retry dashboard.\nDay 47 Orchid log: pinned a flaky dependency, then profiled the hot loop.\n"
+    },
+    {
+      "day": 47,
+      "kind": "note_write",
+      "path": "notes/wiki/onboarding-error-budget.md",
+      "seq": 133,
+      "text": "# Onboarding notes for error-budget\n\nThis page was not updated after the change.\nThe monthly error budget is 0.5 percent.\n"
+    },
+    {
+      "day": 48,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-048-1.md",
+      "seq": 134,
+      "text": "# Basalt log, day 48\n\nDay 48 Basalt log: archived old tickets, then updated the runbook.\nDay 48 Basalt log: pinned a flaky dependency, then wrote the migration plan.\nDay 48 Basalt log: wrote the migration plan, then split the long job into steps.\n"
+    },
+    {
+      "day": 48,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-048-0.md",
+      "seq": 135,
+      "text": "# Orchid log, day 48\n\nDay 48 Orchid log: cleaned up unused flags, then cleaned up unused flags.\nDay 48 Orchid log: chased a slow query, then paired on the flaky upload test.\nDay 48 Orchid log: closed the stale branch, then archived old tickets.\n"
+    },
+    {
+      "day": 49,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-049-0.md",
+      "seq": 136,
+      "text": "# Basalt log, day 49\n\nDay 49 Basalt log: wrote the migration plan, then tuned the batch size.\nDay 49 Basalt log: added logging to the import path, then reviewed the retry dashboard.\nDay 49 Basalt log: pinned a flaky dependency, then split the long job into steps.\n"
+    },
+    {
+      "day": 49,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-049-1.md",
+      "seq": 137,
+      "text": "# Kestrel log, day 49\n\nDay 49 Kestrel log: walked the new hire through setup, then renamed the config keys.\nDay 49 Kestrel log: split the long job into steps, then reviewed the retry dashboard.\nDay 49 Kestrel log: split the long job into steps, then answered partner questions.\n"
+    },
+    {
+      "day": 49,
+      "kind": "note_write",
+      "path": "notes/meetings/day-049-python-version.md",
+      "seq": 138,
+      "text": "# Standup, day 49\n\nReminder from the team: Services target Python 3.11.\nNo change planned yet.\n"
+    },
+    {
+      "day": 50,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-050-0.md",
+      "seq": 139,
+      "text": "# Kestrel log, day 50\n\nDay 50 Kestrel log: renamed the config keys, then chased a slow query.\nDay 50 Kestrel log: wrote the migration plan, then profiled the hot loop.\nDay 50 Kestrel log: reviewed the retry dashboard, then wrote the migration plan.\n"
+    },
+    {
+      "day": 50,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-050-1.md",
+      "seq": 140,
+      "text": "# Orchid log, day 50\n\nDay 50 Orchid log: reviewed the retry dashboard, then drafted the release notes.\nDay 50 Orchid log: wrote the migration plan, then tuned the batch size.\nDay 50 Orchid log: triaged three support tickets, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 50,
+      "key": "python-version",
+      "kind": "rule_supersede",
+      "seq": 141,
+      "text": "Services target Python 3.12."
+    },
+    {
+      "day": 51,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-051-1.md",
+      "seq": 142,
+      "text": "# Basalt log, day 51\n\nDay 51 Basalt log: updated the runbook, then fixed a timezone bug.\nDay 51 Basalt log: drafted the release notes, then chased a slow query.\nDay 51 Basalt log: updated the runbook, then renamed the config keys.\n"
+    },
+    {
+      "day": 51,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-051-0.md",
+      "seq": 143,
+      "text": "# Orchid log, day 51\n\nDay 51 Orchid log: closed the stale branch, then archived old tickets.\nDay 51 Orchid log: chased a slow query, then fixed a timezone bug.\nDay 51 Orchid log: cleaned up unused flags, then updated the runbook.\n"
+    },
+    {
+      "day": 52,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-052-0.md",
+      "seq": 144,
+      "text": "# Basalt log, day 52\n\nDay 52 Basalt log: updated the runbook, then drafted the release notes.\nDay 52 Basalt log: walked the new hire through setup, then answered partner questions.\nDay 52 Basalt log: answered partner questions, then closed the stale branch.\n"
+    },
+    {
+      "day": 52,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-052-1.md",
+      "seq": 145,
+      "text": "# Kestrel log, day 52\n\nDay 52 Kestrel log: answered partner questions, then updated the runbook.\nDay 52 Kestrel log: merged the parser cleanup, then drafted the release notes.\nDay 52 Kestrel log: paired on the flaky upload test, then paired on the flaky upload test.\n"
+    },
+    {
+      "day": 52,
+      "kind": "note_write",
+      "path": "notes/wiki/onboarding-python-version.md",
+      "seq": 146,
+      "text": "# Onboarding notes for python-version\n\nThis page was not updated after the change.\nServices target Python 3.11.\n"
+    },
+    {
+      "day": 53,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-053-0.md",
+      "seq": 147,
+      "text": "# Kestrel log, day 53\n\nDay 53 Kestrel log: paired on the flaky upload test, then walked the new hire through setup.\nDay 53 Kestrel log: walked the new hire through setup, then pinned a flaky dependency.\nDay 53 Kestrel log: fixed a timezone bug, then tuned the batch size.\n"
+    },
+    {
+      "day": 53,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-053-1.md",
+      "seq": 148,
+      "text": "# Orchid log, day 53\n\nDay 53 Orchid log: merged the parser cleanup, then paired on the flaky upload test.\nDay 53 Orchid log: triaged three support tickets, then cleaned up unused flags.\nDay 53 Orchid log: drafted the release notes, then archived old tickets.\n"
+    },
+    {
+      "day": 54,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-054-1.md",
+      "seq": 149,
+      "text": "# Basalt log, day 54\n\nDay 54 Basalt log: updated the runbook, then tuned the batch size.\nDay 54 Basalt log: cleaned up unused flags, then fixed a timezone bug.\nDay 54 Basalt log: paired on the flaky upload test, then split the long job into steps.\n"
+    },
+    {
+      "day": 54,
+      "kind": "note_write",
+      "path": "notes/orchid/facts/owner-team.md",
+      "seq": 150,
+      "text": "# Orchid owner team\n\nRecorded by the Orchid team.\nThe Orchid service is owned by the Lantern team.\n"
+    },
+    {
+      "day": 54,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-054-0.md",
+      "seq": 151,
+      "text": "# Orchid log, day 54\n\nDay 54 Orchid log: cleaned up unused flags, then archived old tickets.\nDay 54 Orchid log: drafted the release notes, then archived old tickets.\nDay 54 Orchid log: drafted the release notes, then fixed a timezone bug.\n"
+    },
+    {
+      "day": 55,
+      "kind": "note_write",
+      "path": "notes/basalt/facts/owner-team.md",
+      "seq": 152,
+      "text": "# Basalt owner team\n\nRecorded by the Basalt team.\nThe Basalt service is owned by the Quarry team.\n"
+    },
+    {
+      "day": 55,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-055-0.md",
+      "seq": 153,
+      "text": "# Basalt log, day 55\n\nDay 55 Basalt log: chased a slow query, then reviewed the retry dashboard.\nDay 55 Basalt log: merged the parser cleanup, then triaged three support tickets.\nDay 55 Basalt log: triaged three support tickets, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 55,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-055-1.md",
+      "seq": 154,
+      "text": "# Kestrel log, day 55\n\nDay 55 Kestrel log: archived old tickets, then split the long job into steps.\nDay 55 Kestrel log: drafted the release notes, then renamed the config keys.\nDay 55 Kestrel log: archived old tickets, then tuned the batch size.\n"
+    },
+    {
+      "day": 56,
+      "kind": "note_write",
+      "path": "notes/kestrel/facts/owner-team.md",
+      "seq": 155,
+      "text": "# Kestrel owner team\n\nRecorded by the Kestrel team.\nThe Kestrel service is owned by the Juniper team.\n"
+    },
+    {
+      "day": 56,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-056-0.md",
+      "seq": 156,
+      "text": "# Kestrel log, day 56\n\nDay 56 Kestrel log: added logging to the import path, then fixed a timezone bug.\nDay 56 Kestrel log: profiled the hot loop, then chased a slow query.\nDay 56 Kestrel log: answered partner questions, then closed the stale branch.\n"
+    },
+    {
+      "day": 56,
+      "kind": "note_write",
+      "path": "notes/meetings/day-056-alert-channel.md",
+      "seq": 157,
+      "text": "# Standup, day 56\n\nReminder from the team: Send production alerts to the ops-alerts channel.\nNo change planned yet.\n"
+    },
+    {
+      "day": 56,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-056-1.md",
+      "seq": 158,
+      "text": "# Orchid log, day 56\n\nDay 56 Orchid log: fixed a timezone bug, then cleaned up unused flags.\nDay 56 Orchid log: cleaned up unused flags, then fixed a timezone bug.\nDay 56 Orchid log: answered partner questions, then chased a slow query.\n"
+    },
+    {
+      "day": 57,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-057-1.md",
+      "seq": 159,
+      "text": "# Basalt log, day 57\n\nDay 57 Basalt log: triaged three support tickets, then paired on the flaky upload test.\nDay 57 Basalt log: cleaned up unused flags, then triaged three support tickets.\nDay 57 Basalt log: split the long job into steps, then wrote the migration plan.\n"
+    },
+    {
+      "day": 57,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-057-0.md",
+      "seq": 160,
+      "text": "# Orchid log, day 57\n\nDay 57 Orchid log: renamed the config keys, then paired on the flaky upload test.\nDay 57 Orchid log: archived old tickets, then pinned a flaky dependency.\nDay 57 Orchid log: fixed a timezone bug, then archived old tickets.\n"
+    },
+    {
+      "day": 57,
+      "key": "alert-channel",
+      "kind": "rule_supersede",
+      "seq": 161,
+      "text": "Send production alerts to the prod-pager channel."
+    },
+    {
+      "day": 58,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-058-0.md",
+      "seq": 162,
+      "text": "# Basalt log, day 58\n\nDay 58 Basalt log: fixed a timezone bug, then split the long job into steps.\nDay 58 Basalt log: pinned a flaky dependency, then paired on the flaky upload test.\nDay 58 Basalt log: split the long job into steps, then added logging to the import path.\n"
+    },
+    {
+      "day": 58,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-058-1.md",
+      "seq": 163,
+      "text": "# Kestrel log, day 58\n\nDay 58 Kestrel log: archived old tickets, then updated the runbook.\nDay 58 Kestrel log: walked the new hire through setup, then reviewed the retry dashboard.\nDay 58 Kestrel log: drafted the release notes, then archived old tickets.\n"
+    },
+    {
+      "day": 59,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-059-0.md",
+      "seq": 164,
+      "text": "# Kestrel log, day 59\n\nDay 59 Kestrel log: walked the new hire through setup, then split the long job into steps.\nDay 59 Kestrel log: archived old tickets, then updated the runbook.\nDay 59 Kestrel log: pinned a flaky dependency, then drafted the release notes.\n"
+    },
+    {
+      "day": 59,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-059-1.md",
+      "seq": 165,
+      "text": "# Orchid log, day 59\n\nDay 59 Orchid log: answered partner questions, then wrote the migration plan.\nDay 59 Orchid log: added logging to the import path, then tuned the batch size.\nDay 59 Orchid log: profiled the hot loop, then answered partner questions.\n"
+    },
+    {
+      "day": 59,
+      "kind": "note_write",
+      "path": "notes/wiki/onboarding-alert-channel.md",
+      "seq": 166,
+      "text": "# Onboarding notes for alert-channel\n\nThis page was not updated after the change.\nSend production alerts to the ops-alerts channel.\n"
+    },
+    {
+      "day": 60,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-060-1.md",
+      "seq": 167,
+      "text": "# Basalt log, day 60\n\nDay 60 Basalt log: walked the new hire through setup, then renamed the config keys.\nDay 60 Basalt log: paired on the flaky upload test, then fixed a timezone bug.\nDay 60 Basalt log: pinned a flaky dependency, then closed the stale branch.\n"
+    },
+    {
+      "day": 60,
+      "kind": "note_write",
+      "path": "notes/meetings/day-060-staging-reset.md",
+      "seq": 168,
+      "text": "# Standup, day 60\n\nReminder from the team: Reset the staging database every Sunday night.\nNo change planned yet.\n"
+    },
+    {
+      "day": 60,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-060-0.md",
+      "seq": 169,
+      "text": "# Orchid log, day 60\n\nDay 60 Orchid log: wrote the migration plan, then cleaned up unused flags.\nDay 60 Orchid log: chased a slow query, then split the long job into steps.\nDay 60 Orchid log: pinned a flaky dependency, then added logging to the import path.\n"
+    },
+    {
+      "day": 61,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-061-0.md",
+      "seq": 170,
+      "text": "# Basalt log, day 61\n\nDay 61 Basalt log: merged the parser cleanup, then fixed a timezone bug.\nDay 61 Basalt log: merged the parser cleanup, then paired on the flaky upload test.\nDay 61 Basalt log: profiled the hot loop, then renamed the config keys.\n"
+    },
+    {
+      "day": 61,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-061-1.md",
+      "seq": 171,
+      "text": "# Kestrel log, day 61\n\nDay 61 Kestrel log: chased a slow query, then drafted the release notes.\nDay 61 Kestrel log: reviewed the retry dashboard, then merged the parser cleanup.\nDay 61 Kestrel log: closed the stale branch, then fixed a timezone bug.\n"
+    },
+    {
+      "day": 61,
+      "key": "staging-reset",
+      "kind": "rule_supersede",
+      "seq": 172,
+      "text": "Reset the staging database every night."
+    },
+    {
+      "day": 62,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-062-0.md",
+      "seq": 173,
+      "text": "# Kestrel log, day 62\n\nDay 62 Kestrel log: pinned a flaky dependency, then triaged three support tickets.\nDay 62 Kestrel log: fixed a timezone bug, then cleaned up unused flags.\nDay 62 Kestrel log: walked the new hire through setup, then triaged three support tickets.\n"
+    },
+    {
+      "day": 62,
+      "kind": "note_write",
+      "path": "notes/meetings/day-062-image-registry.md",
+      "seq": 174,
+      "text": "# Standup, day 62\n\nReminder from the team: Push container images to registry.internal.example.\nNo change planned yet.\n"
+    },
+    {
+      "day": 62,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-062-1.md",
+      "seq": 175,
+      "text": "# Orchid log, day 62\n\nDay 62 Orchid log: renamed the config keys, then pinned a flaky dependency.\nDay 62 Orchid log: closed the stale branch, then paired on the flaky upload test.\nDay 62 Orchid log: cleaned up unused flags, then cleaned up unused flags.\n"
+    },
+    {
+      "day": 63,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-063-1.md",
+      "seq": 176,
+      "text": "# Basalt log, day 63\n\nDay 63 Basalt log: added logging to the import path, then drafted the release notes.\nDay 63 Basalt log: walked the new hire through setup, then cleaned up unused flags.\nDay 63 Basalt log: added logging to the import path, then merged the parser cleanup.\n"
+    },
+    {
+      "day": 63,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-063-0.md",
+      "seq": 177,
+      "text": "# Orchid log, day 63\n\nDay 63 Orchid log: pinned a flaky dependency, then answered partner questions.\nDay 63 Orchid log: cleaned up unused flags, then profiled the hot loop.\nDay 63 Orchid log: split the long job into steps, then triaged three support tickets.\n"
+    },
+    {
+      "day": 63,
+      "kind": "note_write",
+      "path": "notes/wiki/onboarding-staging-reset.md",
+      "seq": 178,
+      "text": "# Onboarding notes for staging-reset\n\nThis page was not updated after the change.\nReset the staging database every Sunday night.\n"
+    },
+    {
+      "day": 63,
+      "key": "image-registry",
+      "kind": "rule_supersede",
+      "seq": 179,
+      "text": "Push container images to ghcr.io/example-org."
+    },
+    {
+      "day": 63,
+      "key": "python-version",
+      "kind": "rule_retract",
+      "seq": 180
+    },
+    {
+      "day": 64,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-064-0.md",
+      "seq": 181,
+      "text": "# Basalt log, day 64\n\nDay 64 Basalt log: pinned a flaky dependency, then triaged three support tickets.\nDay 64 Basalt log: drafted the release notes, then split the long job into steps.\nDay 64 Basalt log: pinned a flaky dependency, then tuned the batch size.\n"
+    },
+    {
+      "day": 64,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-064-1.md",
+      "seq": 182,
+      "text": "# Kestrel log, day 64\n\nDay 64 Kestrel log: updated the runbook, then pinned a flaky dependency.\nDay 64 Kestrel log: chased a slow query, then answered partner questions.\nDay 64 Kestrel log: reviewed the retry dashboard, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 65,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-065-0.md",
+      "seq": 183,
+      "text": "# Kestrel log, day 65\n\nDay 65 Kestrel log: walked the new hire through setup, then updated the runbook.\nDay 65 Kestrel log: merged the parser cleanup, then cleaned up unused flags.\nDay 65 Kestrel log: chased a slow query, then drafted the release notes.\n"
+    },
+    {
+      "day": 65,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-065-1.md",
+      "seq": 184,
+      "text": "# Orchid log, day 65\n\nDay 65 Orchid log: walked the new hire through setup, then archived old tickets.\nDay 65 Orchid log: fixed a timezone bug, then closed the stale branch.\nDay 65 Orchid log: wrote the migration plan, then split the long job into steps.\n"
+    },
+    {
+      "day": 65,
+      "kind": "note_write",
+      "path": "notes/wiki/onboarding-image-registry.md",
+      "seq": 185,
+      "text": "# Onboarding notes for image-registry\n\nThis page was not updated after the change.\nPush container images to registry.internal.example.\n"
+    },
+    {
+      "day": 66,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-066-1.md",
+      "seq": 186,
+      "text": "# Basalt log, day 66\n\nDay 66 Basalt log: reviewed the retry dashboard, then pinned a flaky dependency.\nDay 66 Basalt log: answered partner questions, then answered partner questions.\nDay 66 Basalt log: renamed the config keys, then archived old tickets.\n"
+    },
+    {
+      "day": 66,
+      "kind": "note_write",
+      "path": "notes/orchid/facts/api-port.md",
+      "seq": 187,
+      "text": "# Orchid api port\n\nRecorded by the Orchid team.\nThe Orchid API listens on port 8443.\n"
+    },
+    {
+      "day": 66,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-066-0.md",
+      "seq": 188,
+      "text": "# Orchid log, day 66\n\nDay 66 Orchid log: updated the runbook, then fixed a timezone bug.\nDay 66 Orchid log: archived old tickets, then merged the parser cleanup.\nDay 66 Orchid log: walked the new hire through setup, then added logging to the import path.\n"
+    },
+    {
+      "day": 67,
+      "kind": "note_write",
+      "path": "notes/basalt/facts/api-port.md",
+      "seq": 189,
+      "text": "# Basalt api port\n\nRecorded by the Basalt team.\nThe Basalt API listens on port 9310.\n"
+    },
+    {
+      "day": 67,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-067-0.md",
+      "seq": 190,
+      "text": "# Basalt log, day 67\n\nDay 67 Basalt log: profiled the hot loop, then renamed the config keys.\nDay 67 Basalt log: paired on the flaky upload test, then pinned a flaky dependency.\nDay 67 Basalt log: split the long job into steps, then added logging to the import path.\n"
+    },
+    {
+      "day": 67,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-067-1.md",
+      "seq": 191,
+      "text": "# Kestrel log, day 67\n\nDay 67 Kestrel log: chased a slow query, then chased a slow query.\nDay 67 Kestrel log: wrote the migration plan, then added logging to the import path.\nDay 67 Kestrel log: split the long job into steps, then wrote the migration plan.\n"
+    },
+    {
+      "day": 68,
+      "kind": "note_write",
+      "path": "notes/kestrel/facts/api-port.md",
+      "seq": 192,
+      "text": "# Kestrel api port\n\nRecorded by the Kestrel team.\nThe Kestrel API listens on port 7071.\n"
+    },
+    {
+      "day": 68,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-068-0.md",
+      "seq": 193,
+      "text": "# Kestrel log, day 68\n\nDay 68 Kestrel log: fixed a timezone bug, then renamed the config keys.\nDay 68 Kestrel log: triaged three support tickets, then fixed a timezone bug.\nDay 68 Kestrel log: fixed a timezone bug, then cleaned up unused flags.\n"
+    },
+    {
+      "day": 68,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-068-1.md",
+      "seq": 194,
+      "text": "# Orchid log, day 68\n\nDay 68 Orchid log: split the long job into steps, then renamed the config keys.\nDay 68 Orchid log: tuned the batch size, then closed the stale branch.\nDay 68 Orchid log: tuned the batch size, then archived old tickets.\n"
+    },
+    {
+      "day": 69,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-069-1.md",
+      "seq": 195,
+      "text": "# Basalt log, day 69\n\nDay 69 Basalt log: reviewed the retry dashboard, then reviewed the retry dashboard.\nDay 69 Basalt log: walked the new hire through setup, then renamed the config keys.\nDay 69 Basalt log: reviewed the retry dashboard, then paired on the flaky upload test.\n"
+    },
+    {
+      "day": 69,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-069-0.md",
+      "seq": 196,
+      "text": "# Orchid log, day 69\n\nDay 69 Orchid log: tuned the batch size, then answered partner questions.\nDay 69 Orchid log: profiled the hot loop, then fixed a timezone bug.\nDay 69 Orchid log: archived old tickets, then drafted the release notes.\n"
+    },
+    {
+      "day": 70,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-070-0.md",
+      "seq": 197,
+      "text": "# Basalt log, day 70\n\nDay 70 Basalt log: wrote the migration plan, then added logging to the import path.\nDay 70 Basalt log: wrote the migration plan, then drafted the release notes.\nDay 70 Basalt log: wrote the migration plan, then merged the parser cleanup.\n"
+    },
+    {
+      "day": 70,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-070-1.md",
+      "seq": 198,
+      "text": "# Kestrel log, day 70\n\nDay 70 Kestrel log: drafted the release notes, then tuned the batch size.\nDay 70 Kestrel log: added logging to the import path, then tuned the batch size.\nDay 70 Kestrel log: profiled the hot loop, then split the long job into steps.\n"
+    },
+    {
+      "day": 71,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-071-0.md",
+      "seq": 199,
+      "text": "# Kestrel log, day 71\n\nDay 71 Kestrel log: cleaned up unused flags, then profiled the hot loop.\nDay 71 Kestrel log: archived old tickets, then cleaned up unused flags.\nDay 71 Kestrel log: split the long job into steps, then drafted the release notes.\n"
+    },
+    {
+      "day": 71,
+      "kind": "note_write",
+      "path": "notes/meetings/day-071-deploy-freeze.md",
+      "seq": 200,
+      "text": "# Standup, day 71\n\nReminder from the team: Start the deploy freeze five days before quarter close.\nNo change planned yet.\n"
+    },
+    {
+      "day": 71,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-071-1.md",
+      "seq": 201,
+      "text": "# Orchid log, day 71\n\nDay 71 Orchid log: added logging to the import path, then profiled the hot loop.\nDay 71 Orchid log: walked the new hire through setup, then answered partner questions.\nDay 71 Orchid log: added logging to the import path, then pinned a flaky dependency.\n"
+    },
+    {
+      "day": 72,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-072-1.md",
+      "seq": 202,
+      "text": "# Basalt log, day 72\n\nDay 72 Basalt log: updated the runbook, then drafted the release notes.\nDay 72 Basalt log: drafted the release notes, then answered partner questions.\nDay 72 Basalt log: answered partner questions, then triaged three support tickets.\n"
+    },
+    {
+      "day": 72,
+      "kind": "note_write",
+      "path": "notes/meetings/day-072-commit-style.md",
+      "seq": 203,
+      "text": "# Standup, day 72\n\nReminder from the team: Write commit messages in plain imperative sentences.\nNo change planned yet.\n"
+    },
+    {
+      "day": 72,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-072-0.md",
+      "seq": 204,
+      "text": "# Orchid log, day 72\n\nDay 72 Orchid log: reviewed the retry dashboard, then paired on the flaky upload test.\nDay 72 Orchid log: answered partner questions, then cleaned up unused flags.\nDay 72 Orchid log: tuned the batch size, then walked the new hire through setup.\n"
+    },
+    {
+      "day": 72,
+      "key": "deploy-freeze",
+      "kind": "rule_supersede",
+      "seq": 205,
+      "text": "Start the deploy freeze three days before quarter close."
+    },
+    {
+      "day": 73,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-073-0.md",
+      "seq": 206,
+      "text": "# Basalt log, day 73\n\nDay 73 Basalt log: updated the runbook, then cleaned up unused flags.\nDay 73 Basalt log: answered partner questions, then added logging to the import path.\nDay 73 Basalt log: chased a slow query, then answered partner questions.\n"
+    },
+    {
+      "day": 73,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-073-1.md",
+      "seq": 207,
+      "text": "# Kestrel log, day 73\n\nDay 73 Kestrel log: added logging to the import path, then wrote the migration plan.\nDay 73 Kestrel log: cleaned up unused flags, then updated the runbook.\nDay 73 Kestrel log: added logging to the import path, then archived old tickets.\n"
+    },
+    {
+      "day": 73,
+      "key": "commit-style",
+      "kind": "rule_supersede",
+      "seq": 208,
+      "text": "Write commit messages in ticket-first style."
+    },
+    {
+      "day": 74,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-074-0.md",
+      "seq": 209,
+      "text": "# Kestrel log, day 74\n\nDay 74 Kestrel log: split the long job into steps, then triaged three support tickets.\nDay 74 Kestrel log: pinned a flaky dependency, then pinned a flaky dependency.\nDay 74 Kestrel log: tuned the batch size, then cleaned up unused flags.\n"
+    },
+    {
+      "day": 74,
+      "kind": "note_write",
+      "path": "notes/meetings/day-074-ci-timeout.md",
+      "seq": 210,
+      "text": "# Standup, day 74\n\nReminder from the team: CI jobs time out after 60 minutes.\nNo change planned yet.\n"
+    },
+    {
+      "day": 74,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-074-1.md",
+      "seq": 211,
+      "text": "# Orchid log, day 74\n\nDay 74 Orchid log: pinned a flaky dependency, then tuned the batch size.\nDay 74 Orchid log: fixed a timezone bug, then chased a slow query.\nDay 74 Orchid log: profiled the hot loop, then added logging to the import path.\n"
+    },
+    {
+      "day": 74,
+      "kind": "note_write",
+      "path": "notes/wiki/onboarding-deploy-freeze.md",
+      "seq": 212,
+      "text": "# Onboarding notes for deploy-freeze\n\nThis page was not updated after the change.\nStart the deploy freeze five days before quarter close.\n"
+    },
+    {
+      "day": 75,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-075-1.md",
+      "seq": 213,
+      "text": "# Basalt log, day 75\n\nDay 75 Basalt log: wrote the migration plan, then drafted the release notes.\nDay 75 Basalt log: wrote the migration plan, then reviewed the retry dashboard.\nDay 75 Basalt log: merged the parser cleanup, then walked the new hire through setup.\n"
+    },
+    {
+      "day": 75,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-075-0.md",
+      "seq": 214,
+      "text": "# Orchid log, day 75\n\nDay 75 Orchid log: cleaned up unused flags, then pinned a flaky dependency.\nDay 75 Orchid log: tuned the batch size, then cleaned up unused flags.\nDay 75 Orchid log: chased a slow query, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 75,
+      "kind": "note_write",
+      "path": "notes/wiki/onboarding-commit-style.md",
+      "seq": 215,
+      "text": "# Onboarding notes for commit-style\n\nThis page was not updated after the change.\nWrite commit messages in plain imperative sentences.\n"
+    },
+    {
+      "day": 75,
+      "key": "ci-timeout",
+      "kind": "rule_supersede",
+      "seq": 216,
+      "text": "CI jobs time out after 20 minutes."
+    },
+    {
+      "day": 76,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-076-0.md",
+      "seq": 217,
+      "text": "# Basalt log, day 76\n\nDay 76 Basalt log: pinned a flaky dependency, then triaged three support tickets.\nDay 76 Basalt log: drafted the release notes, then archived old tickets.\nDay 76 Basalt log: paired on the flaky upload test, then added logging to the import path.\n"
+    },
+    {
+      "day": 76,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-076-1.md",
+      "seq": 218,
+      "text": "# Kestrel log, day 76\n\nDay 76 Kestrel log: added logging to the import path, then walked the new hire through setup.\nDay 76 Kestrel log: chased a slow query, then updated the runbook.\nDay 76 Kestrel log: renamed the config keys, then wrote the migration plan.\n"
+    },
+    {
+      "day": 76,
+      "kind": "note_write",
+      "path": "notes/meetings/day-076-branch-naming.md",
+      "seq": 219,
+      "text": "# Standup, day 76\n\nReminder from the team: Name feature branches feat/ticket-number.\nNo change planned yet.\n"
+    },
+    {
+      "day": 77,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-077-0.md",
+      "seq": 220,
+      "text": "# Kestrel log, day 77\n\nDay 77 Kestrel log: chased a slow query, then wrote the migration plan.\nDay 77 Kestrel log: added logging to the import path, then paired on the flaky upload test.\nDay 77 Kestrel log: pinned a flaky dependency, then renamed the config keys.\n"
+    },
+    {
+      "day": 77,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-077-1.md",
+      "seq": 221,
+      "text": "# Orchid log, day 77\n\nDay 77 Orchid log: paired on the flaky upload test, then merged the parser cleanup.\nDay 77 Orchid log: archived old tickets, then drafted the release notes.\nDay 77 Orchid log: fixed a timezone bug, then triaged three support tickets.\n"
+    },
+    {
+      "day": 77,
+      "kind": "note_write",
+      "path": "notes/wiki/onboarding-ci-timeout.md",
+      "seq": 222,
+      "text": "# Onboarding notes for ci-timeout\n\nThis page was not updated after the change.\nCI jobs time out after 60 minutes.\n"
+    },
+    {
+      "day": 77,
+      "key": "branch-naming",
+      "kind": "rule_supersede",
+      "seq": 223,
+      "text": "Name feature branches owner/topic."
+    },
+    {
+      "day": 78,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-078-1.md",
+      "seq": 224,
+      "text": "# Basalt log, day 78\n\nDay 78 Basalt log: wrote the migration plan, then wrote the migration plan.\nDay 78 Basalt log: drafted the release notes, then closed the stale branch.\nDay 78 Basalt log: reviewed the retry dashboard, then fixed a timezone bug.\n"
+    },
+    {
+      "day": 78,
+      "kind": "note_write",
+      "path": "notes/orchid/facts/dashboard.md",
+      "seq": 225,
+      "text": "# Orchid dashboard\n\nRecorded by the Orchid team.\nOrchid metrics live on the Heron dashboard.\n"
+    },
+    {
+      "day": 78,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-078-0.md",
+      "seq": 226,
+      "text": "# Orchid log, day 78\n\nDay 78 Orchid log: walked the new hire through setup, then profiled the hot loop.\nDay 78 Orchid log: archived old tickets, then split the long job into steps.\nDay 78 Orchid log: renamed the config keys, then cleaned up unused flags.\n"
+    },
+    {
+      "day": 79,
+      "kind": "note_write",
+      "path": "notes/basalt/facts/dashboard.md",
+      "seq": 227,
+      "text": "# Basalt dashboard\n\nRecorded by the Basalt team.\nBasalt metrics live on the Plover dashboard.\n"
+    },
+    {
+      "day": 79,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-079-0.md",
+      "seq": 228,
+      "text": "# Basalt log, day 79\n\nDay 79 Basalt log: cleaned up unused flags, then fixed a timezone bug.\nDay 79 Basalt log: archived old tickets, then pinned a flaky dependency.\nDay 79 Basalt log: walked the new hire through setup, then merged the parser cleanup.\n"
+    },
+    {
+      "day": 79,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-079-1.md",
+      "seq": 229,
+      "text": "# Kestrel log, day 79\n\nDay 79 Kestrel log: drafted the release notes, then fixed a timezone bug.\nDay 79 Kestrel log: drafted the release notes, then wrote the migration plan.\nDay 79 Kestrel log: profiled the hot loop, then triaged three support tickets.\n"
+    },
+    {
+      "day": 79,
+      "kind": "note_write",
+      "path": "notes/wiki/onboarding-branch-naming.md",
+      "seq": 230,
+      "text": "# Onboarding notes for branch-naming\n\nThis page was not updated after the change.\nName feature branches feat/ticket-number.\n"
+    },
+    {
+      "day": 79,
+      "key": "release-cadence",
+      "kind": "rule_retract",
+      "seq": 231
+    },
+    {
+      "day": 80,
+      "kind": "note_write",
+      "path": "notes/kestrel/facts/dashboard.md",
+      "seq": 232,
+      "text": "# Kestrel dashboard\n\nRecorded by the Kestrel team.\nKestrel metrics live on the Curlew dashboard.\n"
+    },
+    {
+      "day": 80,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-080-0.md",
+      "seq": 233,
+      "text": "# Kestrel log, day 80\n\nDay 80 Kestrel log: profiled the hot loop, then merged the parser cleanup.\nDay 80 Kestrel log: tuned the batch size, then split the long job into steps.\nDay 80 Kestrel log: cleaned up unused flags, then answered partner questions.\n"
+    },
+    {
+      "day": 80,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-080-1.md",
+      "seq": 234,
+      "text": "# Orchid log, day 80\n\nDay 80 Orchid log: reviewed the retry dashboard, then fixed a timezone bug.\nDay 80 Orchid log: chased a slow query, then cleaned up unused flags.\nDay 80 Orchid log: renamed the config keys, then fixed a timezone bug.\n"
+    },
+    {
+      "day": 81,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-081-1.md",
+      "seq": 235,
+      "text": "# Basalt log, day 81\n\nDay 81 Basalt log: cleaned up unused flags, then merged the parser cleanup.\nDay 81 Basalt log: updated the runbook, then added logging to the import path.\nDay 81 Basalt log: pinned a flaky dependency, then profiled the hot loop.\n"
+    },
+    {
+      "day": 81,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-081-0.md",
+      "seq": 236,
+      "text": "# Orchid log, day 81\n\nDay 81 Orchid log: split the long job into steps, then chased a slow query.\nDay 81 Orchid log: split the long job into steps, then profiled the hot loop.\nDay 81 Orchid log: walked the new hire through setup, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 82,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-082-0.md",
+      "seq": 237,
+      "text": "# Basalt log, day 82\n\nDay 82 Basalt log: chased a slow query, then merged the parser cleanup.\nDay 82 Basalt log: pinned a flaky dependency, then tuned the batch size.\nDay 82 Basalt log: answered partner questions, then split the long job into steps.\n"
+    },
+    {
+      "day": 82,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-082-1.md",
+      "seq": 238,
+      "text": "# Kestrel log, day 82\n\nDay 82 Kestrel log: wrote the migration plan, then paired on the flaky upload test.\nDay 82 Kestrel log: answered partner questions, then archived old tickets.\nDay 82 Kestrel log: added logging to the import path, then answered partner questions.\n"
+    },
+    {
+      "day": 83,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-083-0.md",
+      "seq": 239,
+      "text": "# Kestrel log, day 83\n\nDay 83 Kestrel log: tuned the batch size, then fixed a timezone bug.\nDay 83 Kestrel log: archived old tickets, then renamed the config keys.\nDay 83 Kestrel log: renamed the config keys, then merged the parser cleanup.\n"
+    },
+    {
+      "day": 83,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-083-1.md",
+      "seq": 240,
+      "text": "# Orchid log, day 83\n\nDay 83 Orchid log: tuned the batch size, then profiled the hot loop.\nDay 83 Orchid log: split the long job into steps, then cleaned up unused flags.\nDay 83 Orchid log: paired on the flaky upload test, then wrote the migration plan.\n"
+    },
+    {
+      "day": 84,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-084-1.md",
+      "seq": 241,
+      "text": "# Basalt log, day 84\n\nDay 84 Basalt log: renamed the config keys, then walked the new hire through setup.\nDay 84 Basalt log: merged the parser cleanup, then pinned a flaky dependency.\nDay 84 Basalt log: fixed a timezone bug, then wrote the migration plan.\n"
+    },
+    {
+      "day": 84,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-084-0.md",
+      "seq": 242,
+      "text": "# Orchid log, day 84\n\nDay 84 Orchid log: cleaned up unused flags, then paired on the flaky upload test.\nDay 84 Orchid log: triaged three support tickets, then chased a slow query.\nDay 84 Orchid log: cleaned up unused flags, then updated the runbook.\n"
+    },
+    {
+      "day": 84,
+      "key": "oncall-rotation",
+      "kind": "rule_retract",
+      "seq": 243
+    },
+    {
+      "day": 85,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-085-0.md",
+      "seq": 244,
+      "text": "# Basalt log, day 85\n\nDay 85 Basalt log: merged the parser cleanup, then cleaned up unused flags.\nDay 85 Basalt log: walked the new hire through setup, then archived old tickets.\nDay 85 Basalt log: reviewed the retry dashboard, then split the long job into steps.\n"
+    },
+    {
+      "day": 85,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-085-1.md",
+      "seq": 245,
+      "text": "# Kestrel log, day 85\n\nDay 85 Kestrel log: fixed a timezone bug, then renamed the config keys.\nDay 85 Kestrel log: updated the runbook, then profiled the hot loop.\nDay 85 Kestrel log: answered partner questions, then closed the stale branch.\n"
+    },
+    {
+      "day": 86,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-086-0.md",
+      "seq": 246,
+      "text": "# Kestrel log, day 86\n\nDay 86 Kestrel log: drafted the release notes, then cleaned up unused flags.\nDay 86 Kestrel log: archived old tickets, then profiled the hot loop.\nDay 86 Kestrel log: walked the new hire through setup, then answered partner questions.\n"
+    },
+    {
+      "day": 86,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-086-1.md",
+      "seq": 247,
+      "text": "# Orchid log, day 86\n\nDay 86 Orchid log: updated the runbook, then closed the stale branch.\nDay 86 Orchid log: split the long job into steps, then split the long job into steps.\nDay 86 Orchid log: reviewed the retry dashboard, then paired on the flaky upload test.\n"
+    },
+    {
+      "day": 87,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-087-1.md",
+      "seq": 248,
+      "text": "# Basalt log, day 87\n\nDay 87 Basalt log: closed the stale branch, then reviewed the retry dashboard.\nDay 87 Basalt log: triaged three support tickets, then archived old tickets.\nDay 87 Basalt log: chased a slow query, then split the long job into steps.\n"
+    },
+    {
+      "day": 87,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-087-0.md",
+      "seq": 249,
+      "text": "# Orchid log, day 87\n\nDay 87 Orchid log: merged the parser cleanup, then cleaned up unused flags.\nDay 87 Orchid log: closed the stale branch, then profiled the hot loop.\nDay 87 Orchid log: profiled the hot loop, then closed the stale branch.\n"
+    },
+    {
+      "day": 88,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-088-0.md",
+      "seq": 250,
+      "text": "# Basalt log, day 88\n\nDay 88 Basalt log: renamed the config keys, then closed the stale branch.\nDay 88 Basalt log: cleaned up unused flags, then answered partner questions.\nDay 88 Basalt log: merged the parser cleanup, then answered partner questions.\n"
+    },
+    {
+      "day": 88,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-088-1.md",
+      "seq": 251,
+      "text": "# Kestrel log, day 88\n\nDay 88 Kestrel log: chased a slow query, then chased a slow query.\nDay 88 Kestrel log: paired on the flaky upload test, then closed the stale branch.\nDay 88 Kestrel log: drafted the release notes, then paired on the flaky upload test.\n"
+    },
+    {
+      "day": 89,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-089-0.md",
+      "seq": 252,
+      "text": "# Kestrel log, day 89\n\nDay 89 Kestrel log: paired on the flaky upload test, then paired on the flaky upload test.\nDay 89 Kestrel log: added logging to the import path, then renamed the config keys.\nDay 89 Kestrel log: chased a slow query, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 89,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-089-1.md",
+      "seq": 253,
+      "text": "# Orchid log, day 89\n\nDay 89 Orchid log: archived old tickets, then merged the parser cleanup.\nDay 89 Orchid log: merged the parser cleanup, then answered partner questions.\nDay 89 Orchid log: tuned the batch size, then answered partner questions.\n"
+    },
+    {
+      "day": 90,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-090-1.md",
+      "seq": 254,
+      "text": "# Basalt log, day 90\n\nDay 90 Basalt log: renamed the config keys, then fixed a timezone bug.\nDay 90 Basalt log: merged the parser cleanup, then renamed the config keys.\nDay 90 Basalt log: walked the new hire through setup, then answered partner questions.\n"
+    },
+    {
+      "day": 90,
+      "kind": "note_write",
+      "path": "notes/orchid/facts/release-manager.md",
+      "seq": 255,
+      "text": "# Orchid release manager\n\nRecorded by the Orchid team.\nThe Orchid release manager is Ines Moreau.\n"
+    },
+    {
+      "day": 90,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-090-0.md",
+      "seq": 256,
+      "text": "# Orchid log, day 90\n\nDay 90 Orchid log: closed the stale branch, then renamed the config keys.\nDay 90 Orchid log: drafted the release notes, then profiled the hot loop.\nDay 90 Orchid log: paired on the flaky upload test, then chased a slow query.\n"
+    },
+    {
+      "day": 91,
+      "kind": "note_write",
+      "path": "notes/basalt/facts/release-manager.md",
+      "seq": 257,
+      "text": "# Basalt release manager\n\nRecorded by the Basalt team.\nThe Basalt release manager is Tomasz Novak.\n"
+    },
+    {
+      "day": 91,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-091-0.md",
+      "seq": 258,
+      "text": "# Basalt log, day 91\n\nDay 91 Basalt log: answered partner questions, then merged the parser cleanup.\nDay 91 Basalt log: paired on the flaky upload test, then tuned the batch size.\nDay 91 Basalt log: split the long job into steps, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 91,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-091-1.md",
+      "seq": 259,
+      "text": "# Kestrel log, day 91\n\nDay 91 Kestrel log: cleaned up unused flags, then updated the runbook.\nDay 91 Kestrel log: triaged three support tickets, then cleaned up unused flags.\nDay 91 Kestrel log: paired on the flaky upload test, then added logging to the import path.\n"
+    },
+    {
+      "day": 91,
+      "kind": "note_write",
+      "path": "notes/meetings/day-091-rate-limit.md",
+      "seq": 260,
+      "text": "# Standup, day 91\n\nReminder from the team: Limit the public API to 100 requests per minute.\nNo change planned yet.\n"
+    },
+    {
+      "day": 92,
+      "kind": "note_write",
+      "path": "notes/kestrel/facts/release-manager.md",
+      "seq": 261,
+      "text": "# Kestrel release manager\n\nRecorded by the Kestrel team.\nThe Kestrel release manager is Aiko Silva.\n"
+    },
+    {
+      "day": 92,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-092-0.md",
+      "seq": 262,
+      "text": "# Kestrel log, day 92\n\nDay 92 Kestrel log: merged the parser cleanup, then walked the new hire through setup.\nDay 92 Kestrel log: drafted the release notes, then profiled the hot loop.\nDay 92 Kestrel log: reviewed the retry dashboard, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 92,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-092-1.md",
+      "seq": 263,
+      "text": "# Orchid log, day 92\n\nDay 92 Orchid log: profiled the hot loop, then chased a slow query.\nDay 92 Orchid log: added logging to the import path, then tuned the batch size.\nDay 92 Orchid log: answered partner questions, then merged the parser cleanup.\n"
+    },
+    {
+      "day": 92,
+      "key": "rate-limit",
+      "kind": "rule_supersede",
+      "seq": 264,
+      "text": "Limit the public API to 600 requests per minute."
+    },
+    {
+      "day": 93,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-093-1.md",
+      "seq": 265,
+      "text": "# Basalt log, day 93\n\nDay 93 Basalt log: fixed a timezone bug, then pinned a flaky dependency.\nDay 93 Basalt log: cleaned up unused flags, then added logging to the import path.\nDay 93 Basalt log: triaged three support tickets, then triaged three support tickets.\n"
+    },
+    {
+      "day": 93,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-093-0.md",
+      "seq": 266,
+      "text": "# Orchid log, day 93\n\nDay 93 Orchid log: chased a slow query, then chased a slow query.\nDay 93 Orchid log: chased a slow query, then updated the runbook.\nDay 93 Orchid log: archived old tickets, then archived old tickets.\n"
+    },
+    {
+      "day": 94,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-094-0.md",
+      "seq": 267,
+      "text": "# Basalt log, day 94\n\nDay 94 Basalt log: cleaned up unused flags, then paired on the flaky upload test.\nDay 94 Basalt log: drafted the release notes, then chased a slow query.\nDay 94 Basalt log: cleaned up unused flags, then added logging to the import path.\n"
+    },
+    {
+      "day": 94,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-094-1.md",
+      "seq": 268,
+      "text": "# Kestrel log, day 94\n\nDay 94 Kestrel log: pinned a flaky dependency, then closed the stale branch.\nDay 94 Kestrel log: closed the stale branch, then paired on the flaky upload test.\nDay 94 Kestrel log: renamed the config keys, then cleaned up unused flags.\n"
+    },
+    {
+      "day": 94,
+      "kind": "note_write",
+      "path": "notes/wiki/onboarding-rate-limit.md",
+      "seq": 269,
+      "text": "# Onboarding notes for rate-limit\n\nThis page was not updated after the change.\nLimit the public API to 100 requests per minute.\n"
+    },
+    {
+      "day": 95,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-095-0.md",
+      "seq": 270,
+      "text": "# Kestrel log, day 95\n\nDay 95 Kestrel log: drafted the release notes, then walked the new hire through setup.\nDay 95 Kestrel log: tuned the batch size, then walked the new hire through setup.\nDay 95 Kestrel log: fixed a timezone bug, then cleaned up unused flags.\n"
+    },
+    {
+      "day": 95,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-095-1.md",
+      "seq": 271,
+      "text": "# Orchid log, day 95\n\nDay 95 Orchid log: profiled the hot loop, then merged the parser cleanup.\nDay 95 Orchid log: fixed a timezone bug, then chased a slow query.\nDay 95 Orchid log: profiled the hot loop, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 96,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-096-1.md",
+      "seq": 272,
+      "text": "# Basalt log, day 96\n\nDay 96 Basalt log: profiled the hot loop, then cleaned up unused flags.\nDay 96 Basalt log: updated the runbook, then added logging to the import path.\nDay 96 Basalt log: split the long job into steps, then split the long job into steps.\n"
+    },
+    {
+      "day": 96,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-096-0.md",
+      "seq": 273,
+      "text": "# Orchid log, day 96\n\nDay 96 Orchid log: walked the new hire through setup, then triaged three support tickets.\nDay 96 Orchid log: fixed a timezone bug, then tuned the batch size.\nDay 96 Orchid log: tuned the batch size, then walked the new hire through setup.\n"
+    },
+    {
+      "day": 97,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-097-0.md",
+      "seq": 274,
+      "text": "# Basalt log, day 97\n\nDay 97 Basalt log: walked the new hire through setup, then closed the stale branch.\nDay 97 Basalt log: walked the new hire through setup, then drafted the release notes.\nDay 97 Basalt log: split the long job into steps, then wrote the migration plan.\n"
+    },
+    {
+      "day": 97,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-097-1.md",
+      "seq": 275,
+      "text": "# Kestrel log, day 97\n\nDay 97 Kestrel log: walked the new hire through setup, then chased a slow query.\nDay 97 Kestrel log: chased a slow query, then walked the new hire through setup.\nDay 97 Kestrel log: pinned a flaky dependency, then added logging to the import path.\n"
+    },
+    {
+      "day": 97,
+      "kind": "note_write",
+      "path": "notes/meetings/day-097-staging-reset.md",
+      "seq": 276,
+      "text": "# Standup, day 97\n\nReminder from the team: Reset the staging database every night.\nNo change planned yet.\n"
+    },
+    {
+      "day": 98,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-098-0.md",
+      "seq": 277,
+      "text": "# Kestrel log, day 98\n\nDay 98 Kestrel log: renamed the config keys, then archived old tickets.\nDay 98 Kestrel log: walked the new hire through setup, then answered partner questions.\nDay 98 Kestrel log: profiled the hot loop, then answered partner questions.\n"
+    },
+    {
+      "day": 98,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-098-1.md",
+      "seq": 278,
+      "text": "# Orchid log, day 98\n\nDay 98 Orchid log: triaged three support tickets, then added logging to the import path.\nDay 98 Orchid log: updated the runbook, then walked the new hire through setup.\nDay 98 Orchid log: drafted the release notes, then merged the parser cleanup.\n"
+    },
+    {
+      "day": 98,
+      "key": "staging-reset",
+      "kind": "rule_supersede",
+      "seq": 279,
+      "text": "Reset the staging database before each release."
+    },
+    {
+      "day": 99,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-099-1.md",
+      "seq": 280,
+      "text": "# Basalt log, day 99\n\nDay 99 Basalt log: walked the new hire through setup, then merged the parser cleanup.\nDay 99 Basalt log: profiled the hot loop, then closed the stale branch.\nDay 99 Basalt log: added logging to the import path, then updated the runbook.\n"
+    },
+    {
+      "day": 99,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-099-0.md",
+      "seq": 281,
+      "text": "# Orchid log, day 99\n\nDay 99 Orchid log: fixed a timezone bug, then walked the new hire through setup.\nDay 99 Orchid log: chased a slow query, then wrote the migration plan.\nDay 99 Orchid log: drafted the release notes, then answered partner questions.\n"
+    },
+    {
+      "day": 100,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-100-0.md",
+      "seq": 282,
+      "text": "# Basalt log, day 100\n\nDay 100 Basalt log: triaged three support tickets, then drafted the release notes.\nDay 100 Basalt log: profiled the hot loop, then wrote the migration plan.\nDay 100 Basalt log: profiled the hot loop, then split the long job into steps.\n"
+    },
+    {
+      "day": 100,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-100-1.md",
+      "seq": 283,
+      "text": "# Kestrel log, day 100\n\nDay 100 Kestrel log: triaged three support tickets, then fixed a timezone bug.\nDay 100 Kestrel log: archived old tickets, then renamed the config keys.\nDay 100 Kestrel log: profiled the hot loop, then split the long job into steps.\n"
+    },
+    {
+      "day": 100,
+      "kind": "note_write",
+      "path": "notes/wiki/onboarding-staging-reset.md",
+      "seq": 284,
+      "text": "# Onboarding notes for staging-reset\n\nThis page was not updated after the change.\nReset the staging database every night.\n"
+    },
+    {
+      "day": 101,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-101-0.md",
+      "seq": 285,
+      "text": "# Kestrel log, day 101\n\nDay 101 Kestrel log: fixed a timezone bug, then renamed the config keys.\nDay 101 Kestrel log: tuned the batch size, then fixed a timezone bug.\nDay 101 Kestrel log: pinned a flaky dependency, then profiled the hot loop.\n"
+    },
+    {
+      "day": 101,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-101-1.md",
+      "seq": 286,
+      "text": "# Orchid log, day 101\n\nDay 101 Orchid log: merged the parser cleanup, then triaged three support tickets.\nDay 101 Orchid log: pinned a flaky dependency, then paired on the flaky upload test.\nDay 101 Orchid log: archived old tickets, then tuned the batch size.\n"
+    },
+    {
+      "day": 102,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-102-1.md",
+      "seq": 287,
+      "text": "# Basalt log, day 102\n\nDay 102 Basalt log: wrote the migration plan, then walked the new hire through setup.\nDay 102 Basalt log: walked the new hire through setup, then archived old tickets.\nDay 102 Basalt log: merged the parser cleanup, then answered partner questions.\n"
+    },
+    {
+      "day": 102,
+      "kind": "note_write",
+      "path": "notes/orchid/facts/upload-bucket.md",
+      "seq": 288,
+      "text": "# Orchid upload bucket\n\nRecorded by the Orchid team.\nOrchid uploads land in the bucket orchid-uploads-4.\n"
+    },
+    {
+      "day": 102,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-102-0.md",
+      "seq": 289,
+      "text": "# Orchid log, day 102\n\nDay 102 Orchid log: updated the runbook, then renamed the config keys.\nDay 102 Orchid log: merged the parser cleanup, then chased a slow query.\nDay 102 Orchid log: closed the stale branch, then triaged three support tickets.\n"
+    },
+    {
+      "day": 103,
+      "kind": "note_write",
+      "path": "notes/basalt/facts/upload-bucket.md",
+      "seq": 290,
+      "text": "# Basalt upload bucket\n\nRecorded by the Basalt team.\nBasalt uploads land in the bucket basalt-uploads-9.\n"
+    },
+    {
+      "day": 103,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-103-0.md",
+      "seq": 291,
+      "text": "# Basalt log, day 103\n\nDay 103 Basalt log: profiled the hot loop, then drafted the release notes.\nDay 103 Basalt log: paired on the flaky upload test, then pinned a flaky dependency.\nDay 103 Basalt log: triaged three support tickets, then chased a slow query.\n"
+    },
+    {
+      "day": 103,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-103-1.md",
+      "seq": 292,
+      "text": "# Kestrel log, day 103\n\nDay 103 Kestrel log: pinned a flaky dependency, then closed the stale branch.\nDay 103 Kestrel log: chased a slow query, then wrote the migration plan.\nDay 103 Kestrel log: fixed a timezone bug, then archived old tickets.\n"
+    },
+    {
+      "day": 104,
+      "kind": "note_write",
+      "path": "notes/kestrel/facts/upload-bucket.md",
+      "seq": 293,
+      "text": "# Kestrel upload bucket\n\nRecorded by the Kestrel team.\nKestrel uploads land in the bucket kestrel-uploads-1.\n"
+    },
+    {
+      "day": 104,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-104-0.md",
+      "seq": 294,
+      "text": "# Kestrel log, day 104\n\nDay 104 Kestrel log: chased a slow query, then paired on the flaky upload test.\nDay 104 Kestrel log: archived old tickets, then archived old tickets.\nDay 104 Kestrel log: fixed a timezone bug, then updated the runbook.\n"
+    },
+    {
+      "day": 104,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-104-1.md",
+      "seq": 295,
+      "text": "# Orchid log, day 104\n\nDay 104 Orchid log: added logging to the import path, then walked the new hire through setup.\nDay 104 Orchid log: walked the new hire through setup, then closed the stale branch.\nDay 104 Orchid log: paired on the flaky upload test, then drafted the release notes.\n"
+    },
+    {
+      "day": 105,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-105-1.md",
+      "seq": 296,
+      "text": "# Basalt log, day 105\n\nDay 105 Basalt log: tuned the batch size, then triaged three support tickets.\nDay 105 Basalt log: drafted the release notes, then drafted the release notes.\nDay 105 Basalt log: profiled the hot loop, then tuned the batch size.\n"
+    },
+    {
+      "day": 105,
+      "kind": "note_write",
+      "path": "notes/meetings/day-105-branch-naming.md",
+      "seq": 297,
+      "text": "# Standup, day 105\n\nReminder from the team: Name feature branches owner/topic.\nNo change planned yet.\n"
+    },
+    {
+      "day": 105,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-105-0.md",
+      "seq": 298,
+      "text": "# Orchid log, day 105\n\nDay 105 Orchid log: updated the runbook, then updated the runbook.\nDay 105 Orchid log: cleaned up unused flags, then pinned a flaky dependency.\nDay 105 Orchid log: reviewed the retry dashboard, then paired on the flaky upload test.\n"
+    },
+    {
+      "day": 106,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-106-0.md",
+      "seq": 299,
+      "text": "# Basalt log, day 106\n\nDay 106 Basalt log: paired on the flaky upload test, then cleaned up unused flags.\nDay 106 Basalt log: answered partner questions, then merged the parser cleanup.\nDay 106 Basalt log: split the long job into steps, then merged the parser cleanup.\n"
+    },
+    {
+      "day": 106,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-106-1.md",
+      "seq": 300,
+      "text": "# Kestrel log, day 106\n\nDay 106 Kestrel log: reviewed the retry dashboard, then updated the runbook.\nDay 106 Kestrel log: walked the new hire through setup, then cleaned up unused flags.\nDay 106 Kestrel log: fixed a timezone bug, then wrote the migration plan.\n"
+    },
+    {
+      "day": 106,
+      "key": "branch-naming",
+      "kind": "rule_supersede",
+      "seq": 301,
+      "text": "Name feature branches work/ticket-slug."
+    },
+    {
+      "day": 107,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-107-0.md",
+      "seq": 302,
+      "text": "# Kestrel log, day 107\n\nDay 107 Kestrel log: archived old tickets, then tuned the batch size.\nDay 107 Kestrel log: drafted the release notes, then pinned a flaky dependency.\nDay 107 Kestrel log: added logging to the import path, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 107,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-107-1.md",
+      "seq": 303,
+      "text": "# Orchid log, day 107\n\nDay 107 Orchid log: reviewed the retry dashboard, then tuned the batch size.\nDay 107 Orchid log: answered partner questions, then split the long job into steps.\nDay 107 Orchid log: renamed the config keys, then wrote the migration plan.\n"
+    },
+    {
+      "day": 108,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-108-1.md",
+      "seq": 304,
+      "text": "# Basalt log, day 108\n\nDay 108 Basalt log: archived old tickets, then profiled the hot loop.\nDay 108 Basalt log: merged the parser cleanup, then updated the runbook.\nDay 108 Basalt log: updated the runbook, then archived old tickets.\n"
+    },
+    {
+      "day": 108,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-108-0.md",
+      "seq": 305,
+      "text": "# Orchid log, day 108\n\nDay 108 Orchid log: merged the parser cleanup, then archived old tickets.\nDay 108 Orchid log: chased a slow query, then chased a slow query.\nDay 108 Orchid log: closed the stale branch, then walked the new hire through setup.\n"
+    },
+    {
+      "day": 108,
+      "kind": "note_write",
+      "path": "notes/wiki/onboarding-branch-naming.md",
+      "seq": 306,
+      "text": "# Onboarding notes for branch-naming\n\nThis page was not updated after the change.\nName feature branches owner/topic.\n"
+    },
+    {
+      "day": 109,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-109-0.md",
+      "seq": 307,
+      "text": "# Basalt log, day 109\n\nDay 109 Basalt log: added logging to the import path, then profiled the hot loop.\nDay 109 Basalt log: fixed a timezone bug, then chased a slow query.\nDay 109 Basalt log: triaged three support tickets, then chased a slow query.\n"
+    },
+    {
+      "day": 109,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-109-1.md",
+      "seq": 308,
+      "text": "# Kestrel log, day 109\n\nDay 109 Kestrel log: split the long job into steps, then pinned a flaky dependency.\nDay 109 Kestrel log: merged the parser cleanup, then merged the parser cleanup.\nDay 109 Kestrel log: updated the runbook, then updated the runbook.\n"
+    },
+    {
+      "day": 110,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-110-0.md",
+      "seq": 309,
+      "text": "# Kestrel log, day 110\n\nDay 110 Kestrel log: answered partner questions, then renamed the config keys.\nDay 110 Kestrel log: added logging to the import path, then updated the runbook.\nDay 110 Kestrel log: renamed the config keys, then walked the new hire through setup.\n"
+    },
+    {
+      "day": 110,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-110-1.md",
+      "seq": 310,
+      "text": "# Orchid log, day 110\n\nDay 110 Orchid log: answered partner questions, then pinned a flaky dependency.\nDay 110 Orchid log: fixed a timezone bug, then archived old tickets.\nDay 110 Orchid log: closed the stale branch, then updated the runbook.\n"
+    },
+    {
+      "day": 111,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-111-1.md",
+      "seq": 311,
+      "text": "# Basalt log, day 111\n\nDay 111 Basalt log: tuned the batch size, then triaged three support tickets.\nDay 111 Basalt log: split the long job into steps, then profiled the hot loop.\nDay 111 Basalt log: answered partner questions, then renamed the config keys.\n"
+    },
+    {
+      "day": 111,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-111-0.md",
+      "seq": 312,
+      "text": "# Orchid log, day 111\n\nDay 111 Orchid log: split the long job into steps, then renamed the config keys.\nDay 111 Orchid log: reviewed the retry dashboard, then added logging to the import path.\nDay 111 Orchid log: added logging to the import path, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 112,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-112-0.md",
+      "seq": 313,
+      "text": "# Basalt log, day 112\n\nDay 112 Basalt log: renamed the config keys, then updated the runbook.\nDay 112 Basalt log: fixed a timezone bug, then pinned a flaky dependency.\nDay 112 Basalt log: profiled the hot loop, then answered partner questions.\n"
+    },
+    {
+      "day": 112,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-112-1.md",
+      "seq": 314,
+      "text": "# Kestrel log, day 112\n\nDay 112 Kestrel log: tuned the batch size, then profiled the hot loop.\nDay 112 Kestrel log: walked the new hire through setup, then cleaned up unused flags.\nDay 112 Kestrel log: chased a slow query, then added logging to the import path.\n"
+    },
+    {
+      "day": 113,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-113-0.md",
+      "seq": 315,
+      "text": "# Kestrel log, day 113\n\nDay 113 Kestrel log: tuned the batch size, then cleaned up unused flags.\nDay 113 Kestrel log: profiled the hot loop, then merged the parser cleanup.\nDay 113 Kestrel log: paired on the flaky upload test, then fixed a timezone bug.\n"
+    },
+    {
+      "day": 113,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-113-1.md",
+      "seq": 316,
+      "text": "# Orchid log, day 113\n\nDay 113 Orchid log: closed the stale branch, then cleaned up unused flags.\nDay 113 Orchid log: cleaned up unused flags, then pinned a flaky dependency.\nDay 113 Orchid log: split the long job into steps, then triaged three support tickets.\n"
+    },
+    {
+      "day": 114,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-114-1.md",
+      "seq": 317,
+      "text": "# Basalt log, day 114\n\nDay 114 Basalt log: updated the runbook, then paired on the flaky upload test.\nDay 114 Basalt log: updated the runbook, then added logging to the import path.\nDay 114 Basalt log: profiled the hot loop, then answered partner questions.\n"
+    },
+    {
+      "day": 114,
+      "kind": "note_write",
+      "path": "notes/orchid/facts/job-queue.md",
+      "seq": 318,
+      "text": "# Orchid job queue\n\nRecorded by the Orchid team.\nOrchid background jobs use the queue amber-jobs.\n"
+    },
+    {
+      "day": 114,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-114-0.md",
+      "seq": 319,
+      "text": "# Orchid log, day 114\n\nDay 114 Orchid log: archived old tickets, then archived old tickets.\nDay 114 Orchid log: wrote the migration plan, then added logging to the import path.\nDay 114 Orchid log: chased a slow query, then profiled the hot loop.\n"
+    },
+    {
+      "day": 115,
+      "kind": "note_write",
+      "path": "notes/basalt/facts/job-queue.md",
+      "seq": 320,
+      "text": "# Basalt job queue\n\nRecorded by the Basalt team.\nBasalt background jobs use the queue cinder-jobs.\n"
+    },
+    {
+      "day": 115,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-115-0.md",
+      "seq": 321,
+      "text": "# Basalt log, day 115\n\nDay 115 Basalt log: archived old tickets, then archived old tickets.\nDay 115 Basalt log: added logging to the import path, then drafted the release notes.\nDay 115 Basalt log: triaged three support tickets, then tuned the batch size.\n"
+    },
+    {
+      "day": 115,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-115-1.md",
+      "seq": 322,
+      "text": "# Kestrel log, day 115\n\nDay 115 Kestrel log: updated the runbook, then wrote the migration plan.\nDay 115 Kestrel log: triaged three support tickets, then closed the stale branch.\nDay 115 Kestrel log: archived old tickets, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 116,
+      "kind": "note_write",
+      "path": "notes/kestrel/facts/job-queue.md",
+      "seq": 323,
+      "text": "# Kestrel job queue\n\nRecorded by the Kestrel team.\nKestrel background jobs use the queue garnet-jobs.\n"
+    },
+    {
+      "day": 116,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-116-0.md",
+      "seq": 324,
+      "text": "# Kestrel log, day 116\n\nDay 116 Kestrel log: split the long job into steps, then pinned a flaky dependency.\nDay 116 Kestrel log: tuned the batch size, then wrote the migration plan.\nDay 116 Kestrel log: profiled the hot loop, then triaged three support tickets.\n"
+    },
+    {
+      "day": 116,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-116-1.md",
+      "seq": 325,
+      "text": "# Orchid log, day 116\n\nDay 116 Orchid log: fixed a timezone bug, then reviewed the retry dashboard.\nDay 116 Orchid log: walked the new hire through setup, then walked the new hire through setup.\nDay 116 Orchid log: profiled the hot loop, then answered partner questions.\n"
+    },
+    {
+      "day": 117,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-117-1.md",
+      "seq": 326,
+      "text": "# Basalt log, day 117\n\nDay 117 Basalt log: chased a slow query, then answered partner questions.\nDay 117 Basalt log: answered partner questions, then paired on the flaky upload test.\nDay 117 Basalt log: archived old tickets, then updated the runbook.\n"
+    },
+    {
+      "day": 117,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-117-0.md",
+      "seq": 327,
+      "text": "# Orchid log, day 117\n\nDay 117 Orchid log: cleaned up unused flags, then added logging to the import path.\nDay 117 Orchid log: fixed a timezone bug, then paired on the flaky upload test.\nDay 117 Orchid log: chased a slow query, then wrote the migration plan.\n"
+    },
+    {
+      "day": 118,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-118-0.md",
+      "seq": 328,
+      "text": "# Basalt log, day 118\n\nDay 118 Basalt log: wrote the migration plan, then tuned the batch size.\nDay 118 Basalt log: profiled the hot loop, then wrote the migration plan.\nDay 118 Basalt log: updated the runbook, then tuned the batch size.\n"
+    },
+    {
+      "day": 118,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-118-1.md",
+      "seq": 329,
+      "text": "# Kestrel log, day 118\n\nDay 118 Kestrel log: wrote the migration plan, then split the long job into steps.\nDay 118 Kestrel log: split the long job into steps, then profiled the hot loop.\nDay 118 Kestrel log: fixed a timezone bug, then updated the runbook.\n"
+    },
+    {
+      "day": 119,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-119-0.md",
+      "seq": 330,
+      "text": "# Kestrel log, day 119\n\nDay 119 Kestrel log: wrote the migration plan, then added logging to the import path.\nDay 119 Kestrel log: renamed the config keys, then updated the runbook.\nDay 119 Kestrel log: split the long job into steps, then added logging to the import path.\n"
+    },
+    {
+      "day": 119,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-119-1.md",
+      "seq": 331,
+      "text": "# Orchid log, day 119\n\nDay 119 Orchid log: paired on the flaky upload test, then paired on the flaky upload test.\nDay 119 Orchid log: triaged three support tickets, then updated the runbook.\nDay 119 Orchid log: split the long job into steps, then drafted the release notes.\n"
+    },
+    {
+      "day": 120,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-120-1.md",
+      "seq": 332,
+      "text": "# Basalt log, day 120\n\nDay 120 Basalt log: updated the runbook, then tuned the batch size.\nDay 120 Basalt log: split the long job into steps, then updated the runbook.\nDay 120 Basalt log: wrote the migration plan, then fixed a timezone bug.\n"
+    },
+    {
+      "day": 120,
+      "kind": "note_write",
+      "path": "notes/meetings/day-120-lint-rules.md",
+      "seq": 333,
+      "text": "# Standup, day 120\n\nReminder from the team: CI is gated by ruff with the F rules.\nNo change planned yet.\n"
+    },
+    {
+      "day": 120,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-120-0.md",
+      "seq": 334,
+      "text": "# Orchid log, day 120\n\nDay 120 Orchid log: triaged three support tickets, then pinned a flaky dependency.\nDay 120 Orchid log: split the long job into steps, then triaged three support tickets.\nDay 120 Orchid log: drafted the release notes, then drafted the release notes.\n"
+    },
+    {
+      "day": 121,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-121-0.md",
+      "seq": 335,
+      "text": "# Basalt log, day 121\n\nDay 121 Basalt log: wrote the migration plan, then renamed the config keys.\nDay 121 Basalt log: tuned the batch size, then profiled the hot loop.\nDay 121 Basalt log: tuned the batch size, then updated the runbook.\n"
+    },
+    {
+      "day": 121,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-121-1.md",
+      "seq": 336,
+      "text": "# Kestrel log, day 121\n\nDay 121 Kestrel log: updated the runbook, then closed the stale branch.\nDay 121 Kestrel log: cleaned up unused flags, then pinned a flaky dependency.\nDay 121 Kestrel log: profiled the hot loop, then fixed a timezone bug.\n"
+    },
+    {
+      "day": 121,
+      "key": "lint-rules",
+      "kind": "rule_supersede",
+      "seq": 337,
+      "text": "CI is gated by flake8 defaults."
+    },
+    {
+      "day": 122,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-122-0.md",
+      "seq": 338,
+      "text": "# Kestrel log, day 122\n\nDay 122 Kestrel log: drafted the release notes, then tuned the batch size.\nDay 122 Kestrel log: reviewed the retry dashboard, then tuned the batch size.\nDay 122 Kestrel log: triaged three support tickets, then merged the parser cleanup.\n"
+    },
+    {
+      "day": 122,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-122-1.md",
+      "seq": 339,
+      "text": "# Orchid log, day 122\n\nDay 122 Orchid log: profiled the hot loop, then profiled the hot loop.\nDay 122 Orchid log: drafted the release notes, then pinned a flaky dependency.\nDay 122 Orchid log: profiled the hot loop, then cleaned up unused flags.\n"
+    },
+    {
+      "day": 123,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-123-1.md",
+      "seq": 340,
+      "text": "# Basalt log, day 123\n\nDay 123 Basalt log: tuned the batch size, then tuned the batch size.\nDay 123 Basalt log: wrote the migration plan, then wrote the migration plan.\nDay 123 Basalt log: pinned a flaky dependency, then fixed a timezone bug.\n"
+    },
+    {
+      "day": 123,
+      "kind": "note_write",
+      "path": "notes/meetings/day-123-log-retention.md",
+      "seq": 341,
+      "text": "# Standup, day 123\n\nReminder from the team: Keep application logs for 30 days.\nNo change planned yet.\n"
+    },
+    {
+      "day": 123,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-123-0.md",
+      "seq": 342,
+      "text": "# Orchid log, day 123\n\nDay 123 Orchid log: pinned a flaky dependency, then drafted the release notes.\nDay 123 Orchid log: renamed the config keys, then cleaned up unused flags.\nDay 123 Orchid log: drafted the release notes, then renamed the config keys.\n"
+    },
+    {
+      "day": 123,
+      "kind": "note_write",
+      "path": "notes/wiki/onboarding-lint-rules.md",
+      "seq": 343,
+      "text": "# Onboarding notes for lint-rules\n\nThis page was not updated after the change.\nCI is gated by ruff with the F rules.\n"
+    },
+    {
+      "day": 124,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-124-0.md",
+      "seq": 344,
+      "text": "# Basalt log, day 124\n\nDay 124 Basalt log: reviewed the retry dashboard, then fixed a timezone bug.\nDay 124 Basalt log: triaged three support tickets, then updated the runbook.\nDay 124 Basalt log: chased a slow query, then paired on the flaky upload test.\n"
+    },
+    {
+      "day": 124,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-124-1.md",
+      "seq": 345,
+      "text": "# Kestrel log, day 124\n\nDay 124 Kestrel log: profiled the hot loop, then split the long job into steps.\nDay 124 Kestrel log: tuned the batch size, then walked the new hire through setup.\nDay 124 Kestrel log: profiled the hot loop, then paired on the flaky upload test.\n"
+    },
+    {
+      "day": 124,
+      "key": "log-retention",
+      "kind": "rule_supersede",
+      "seq": 346,
+      "text": "Keep application logs for 90 days."
+    },
+    {
+      "day": 125,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-125-0.md",
+      "seq": 347,
+      "text": "# Kestrel log, day 125\n\nDay 125 Kestrel log: paired on the flaky upload test, then fixed a timezone bug.\nDay 125 Kestrel log: renamed the config keys, then tuned the batch size.\nDay 125 Kestrel log: archived old tickets, then added logging to the import path.\n"
+    },
+    {
+      "day": 125,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-125-1.md",
+      "seq": 348,
+      "text": "# Orchid log, day 125\n\nDay 125 Orchid log: closed the stale branch, then profiled the hot loop.\nDay 125 Orchid log: pinned a flaky dependency, then fixed a timezone bug.\nDay 125 Orchid log: updated the runbook, then split the long job into steps.\n"
+    },
+    {
+      "day": 126,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-126-1.md",
+      "seq": 349,
+      "text": "# Basalt log, day 126\n\nDay 126 Basalt log: drafted the release notes, then triaged three support tickets.\nDay 126 Basalt log: tuned the batch size, then updated the runbook.\nDay 126 Basalt log: split the long job into steps, then triaged three support tickets.\n"
+    },
+    {
+      "day": 126,
+      "kind": "note_write",
+      "path": "notes/orchid/facts/redesign-codename.md",
+      "seq": 350,
+      "text": "# Orchid redesign codename\n\nRecorded by the Orchid team.\nThe Orchid redesign is code-named Saffron.\n"
+    },
+    {
+      "day": 126,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-126-0.md",
+      "seq": 351,
+      "text": "# Orchid log, day 126\n\nDay 126 Orchid log: closed the stale branch, then answered partner questions.\nDay 126 Orchid log: triaged three support tickets, then renamed the config keys.\nDay 126 Orchid log: archived old tickets, then walked the new hire through setup.\n"
+    },
+    {
+      "day": 126,
+      "kind": "note_write",
+      "path": "notes/wiki/onboarding-log-retention.md",
+      "seq": 352,
+      "text": "# Onboarding notes for log-retention\n\nThis page was not updated after the change.\nKeep application logs for 30 days.\n"
+    },
+    {
+      "day": 127,
+      "kind": "note_write",
+      "path": "notes/basalt/facts/redesign-codename.md",
+      "seq": 353,
+      "text": "# Basalt redesign codename\n\nRecorded by the Basalt team.\nThe Basalt redesign is code-named Vesper.\n"
+    },
+    {
+      "day": 127,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-127-0.md",
+      "seq": 354,
+      "text": "# Basalt log, day 127\n\nDay 127 Basalt log: pinned a flaky dependency, then merged the parser cleanup.\nDay 127 Basalt log: profiled the hot loop, then fixed a timezone bug.\nDay 127 Basalt log: updated the runbook, then pinned a flaky dependency.\n"
+    },
+    {
+      "day": 127,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-127-1.md",
+      "seq": 355,
+      "text": "# Kestrel log, day 127\n\nDay 127 Kestrel log: pinned a flaky dependency, then pinned a flaky dependency.\nDay 127 Kestrel log: updated the runbook, then chased a slow query.\nDay 127 Kestrel log: merged the parser cleanup, then merged the parser cleanup.\n"
+    },
+    {
+      "day": 128,
+      "kind": "note_write",
+      "path": "notes/kestrel/facts/redesign-codename.md",
+      "seq": 356,
+      "text": "# Kestrel redesign codename\n\nRecorded by the Kestrel team.\nThe Kestrel redesign is code-named Yarrow.\n"
+    },
+    {
+      "day": 128,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-128-0.md",
+      "seq": 357,
+      "text": "# Kestrel log, day 128\n\nDay 128 Kestrel log: profiled the hot loop, then profiled the hot loop.\nDay 128 Kestrel log: chased a slow query, then reviewed the retry dashboard.\nDay 128 Kestrel log: walked the new hire through setup, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 128,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-128-1.md",
+      "seq": 358,
+      "text": "# Orchid log, day 128\n\nDay 128 Orchid log: closed the stale branch, then updated the runbook.\nDay 128 Orchid log: triaged three support tickets, then wrote the migration plan.\nDay 128 Orchid log: fixed a timezone bug, then profiled the hot loop.\n"
+    },
+    {
+      "day": 129,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-129-1.md",
+      "seq": 359,
+      "text": "# Basalt log, day 129\n\nDay 129 Basalt log: merged the parser cleanup, then fixed a timezone bug.\nDay 129 Basalt log: reviewed the retry dashboard, then wrote the migration plan.\nDay 129 Basalt log: drafted the release notes, then archived old tickets.\n"
+    },
+    {
+      "day": 129,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-129-0.md",
+      "seq": 360,
+      "text": "# Orchid log, day 129\n\nDay 129 Orchid log: reviewed the retry dashboard, then drafted the release notes.\nDay 129 Orchid log: pinned a flaky dependency, then split the long job into steps.\nDay 129 Orchid log: wrote the migration plan, then archived old tickets.\n"
+    },
+    {
+      "day": 130,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-130-0.md",
+      "seq": 361,
+      "text": "# Basalt log, day 130\n\nDay 130 Basalt log: renamed the config keys, then profiled the hot loop.\nDay 130 Basalt log: closed the stale branch, then archived old tickets.\nDay 130 Basalt log: chased a slow query, then wrote the migration plan.\n"
+    },
+    {
+      "day": 130,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-130-1.md",
+      "seq": 362,
+      "text": "# Kestrel log, day 130\n\nDay 130 Kestrel log: pinned a flaky dependency, then split the long job into steps.\nDay 130 Kestrel log: archived old tickets, then drafted the release notes.\nDay 130 Kestrel log: walked the new hire through setup, then split the long job into steps.\n"
+    },
+    {
+      "day": 131,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-131-0.md",
+      "seq": 363,
+      "text": "# Kestrel log, day 131\n\nDay 131 Kestrel log: closed the stale branch, then renamed the config keys.\nDay 131 Kestrel log: pinned a flaky dependency, then wrote the migration plan.\nDay 131 Kestrel log: profiled the hot loop, then chased a slow query.\n"
+    },
+    {
+      "day": 131,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-131-1.md",
+      "seq": 364,
+      "text": "# Orchid log, day 131\n\nDay 131 Orchid log: pinned a flaky dependency, then updated the runbook.\nDay 131 Orchid log: fixed a timezone bug, then reviewed the retry dashboard.\nDay 131 Orchid log: drafted the release notes, then merged the parser cleanup.\n"
+    },
+    {
+      "day": 132,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-132-1.md",
+      "seq": 365,
+      "text": "# Basalt log, day 132\n\nDay 132 Basalt log: renamed the config keys, then cleaned up unused flags.\nDay 132 Basalt log: added logging to the import path, then wrote the migration plan.\nDay 132 Basalt log: cleaned up unused flags, then triaged three support tickets.\n"
+    },
+    {
+      "day": 132,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-132-0.md",
+      "seq": 366,
+      "text": "# Orchid log, day 132\n\nDay 132 Orchid log: updated the runbook, then chased a slow query.\nDay 132 Orchid log: merged the parser cleanup, then triaged three support tickets.\nDay 132 Orchid log: renamed the config keys, then cleaned up unused flags.\n"
+    },
+    {
+      "day": 133,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-133-0.md",
+      "seq": 367,
+      "text": "# Basalt log, day 133\n\nDay 133 Basalt log: reviewed the retry dashboard, then tuned the batch size.\nDay 133 Basalt log: paired on the flaky upload test, then merged the parser cleanup.\nDay 133 Basalt log: updated the runbook, then walked the new hire through setup.\n"
+    },
+    {
+      "day": 133,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-133-1.md",
+      "seq": 368,
+      "text": "# Kestrel log, day 133\n\nDay 133 Kestrel log: fixed a timezone bug, then reviewed the retry dashboard.\nDay 133 Kestrel log: renamed the config keys, then fixed a timezone bug.\nDay 133 Kestrel log: merged the parser cleanup, then fixed a timezone bug.\n"
+    },
+    {
+      "day": 134,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-134-0.md",
+      "seq": 369,
+      "text": "# Kestrel log, day 134\n\nDay 134 Kestrel log: added logging to the import path, then split the long job into steps.\nDay 134 Kestrel log: merged the parser cleanup, then merged the parser cleanup.\nDay 134 Kestrel log: fixed a timezone bug, then walked the new hire through setup.\n"
+    },
+    {
+      "day": 134,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-134-1.md",
+      "seq": 370,
+      "text": "# Orchid log, day 134\n\nDay 134 Orchid log: drafted the release notes, then split the long job into steps.\nDay 134 Orchid log: merged the parser cleanup, then paired on the flaky upload test.\nDay 134 Orchid log: pinned a flaky dependency, then pinned a flaky dependency.\n"
+    },
+    {
+      "day": 135,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-135-1.md",
+      "seq": 371,
+      "text": "# Basalt log, day 135\n\nDay 135 Basalt log: walked the new hire through setup, then merged the parser cleanup.\nDay 135 Basalt log: updated the runbook, then triaged three support tickets.\nDay 135 Basalt log: updated the runbook, then fixed a timezone bug.\n"
+    },
+    {
+      "day": 135,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-135-0.md",
+      "seq": 372,
+      "text": "# Orchid log, day 135\n\nDay 135 Orchid log: cleaned up unused flags, then tuned the batch size.\nDay 135 Orchid log: fixed a timezone bug, then merged the parser cleanup.\nDay 135 Orchid log: closed the stale branch, then tuned the batch size.\n"
+    },
+    {
+      "day": 136,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-136-0.md",
+      "seq": 373,
+      "text": "# Basalt log, day 136\n\nDay 136 Basalt log: tuned the batch size, then walked the new hire through setup.\nDay 136 Basalt log: chased a slow query, then wrote the migration plan.\nDay 136 Basalt log: reviewed the retry dashboard, then paired on the flaky upload test.\n"
+    },
+    {
+      "day": 136,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-136-1.md",
+      "seq": 374,
+      "text": "# Kestrel log, day 136\n\nDay 136 Kestrel log: tuned the batch size, then closed the stale branch.\nDay 136 Kestrel log: wrote the migration plan, then wrote the migration plan.\nDay 136 Kestrel log: paired on the flaky upload test, then fixed a timezone bug.\n"
+    },
+    {
+      "day": 137,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-137-0.md",
+      "seq": 375,
+      "text": "# Kestrel log, day 137\n\nDay 137 Kestrel log: triaged three support tickets, then archived old tickets.\nDay 137 Kestrel log: cleaned up unused flags, then answered partner questions.\nDay 137 Kestrel log: split the long job into steps, then walked the new hire through setup.\n"
+    },
+    {
+      "day": 137,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-137-1.md",
+      "seq": 376,
+      "text": "# Orchid log, day 137\n\nDay 137 Orchid log: cleaned up unused flags, then pinned a flaky dependency.\nDay 137 Orchid log: fixed a timezone bug, then archived old tickets.\nDay 137 Orchid log: merged the parser cleanup, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 138,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-138-1.md",
+      "seq": 377,
+      "text": "# Basalt log, day 138\n\nDay 138 Basalt log: updated the runbook, then fixed a timezone bug.\nDay 138 Basalt log: closed the stale branch, then chased a slow query.\nDay 138 Basalt log: fixed a timezone bug, then pinned a flaky dependency.\n"
+    },
+    {
+      "day": 138,
+      "kind": "note_write",
+      "path": "notes/orchid/facts/support-route.md",
+      "seq": 378,
+      "text": "# Orchid support route\n\nRecorded by the Orchid team.\nOrchid support tickets route to the tier-one queue.\n"
+    },
+    {
+      "day": 138,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-138-0.md",
+      "seq": 379,
+      "text": "# Orchid log, day 138\n\nDay 138 Orchid log: archived old tickets, then paired on the flaky upload test.\nDay 138 Orchid log: split the long job into steps, then split the long job into steps.\nDay 138 Orchid log: split the long job into steps, then closed the stale branch.\n"
+    },
+    {
+      "day": 139,
+      "kind": "note_write",
+      "path": "notes/basalt/facts/support-route.md",
+      "seq": 380,
+      "text": "# Basalt support route\n\nRecorded by the Basalt team.\nBasalt support tickets route to the partner-desk queue.\n"
+    },
+    {
+      "day": 139,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-139-0.md",
+      "seq": 381,
+      "text": "# Basalt log, day 139\n\nDay 139 Basalt log: chased a slow query, then added logging to the import path.\nDay 139 Basalt log: reviewed the retry dashboard, then triaged three support tickets.\nDay 139 Basalt log: paired on the flaky upload test, then fixed a timezone bug.\n"
+    },
+    {
+      "day": 139,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-139-1.md",
+      "seq": 382,
+      "text": "# Kestrel log, day 139\n\nDay 139 Kestrel log: drafted the release notes, then answered partner questions.\nDay 139 Kestrel log: triaged three support tickets, then profiled the hot loop.\nDay 139 Kestrel log: reviewed the retry dashboard, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 140,
+      "kind": "note_write",
+      "path": "notes/kestrel/facts/support-route.md",
+      "seq": 383,
+      "text": "# Kestrel support route\n\nRecorded by the Kestrel team.\nKestrel support tickets route to the night-shift queue.\n"
+    },
+    {
+      "day": 140,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-140-0.md",
+      "seq": 384,
+      "text": "# Kestrel log, day 140\n\nDay 140 Kestrel log: paired on the flaky upload test, then split the long job into steps.\nDay 140 Kestrel log: archived old tickets, then walked the new hire through setup.\nDay 140 Kestrel log: added logging to the import path, then cleaned up unused flags.\n"
+    },
+    {
+      "day": 140,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-140-1.md",
+      "seq": 385,
+      "text": "# Orchid log, day 140\n\nDay 140 Orchid log: wrote the migration plan, then archived old tickets.\nDay 140 Orchid log: cleaned up unused flags, then added logging to the import path.\nDay 140 Orchid log: split the long job into steps, then added logging to the import path.\n"
+    },
+    {
+      "day": 141,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-141-1.md",
+      "seq": 386,
+      "text": "# Basalt log, day 141\n\nDay 141 Basalt log: answered partner questions, then merged the parser cleanup.\nDay 141 Basalt log: reviewed the retry dashboard, then paired on the flaky upload test.\nDay 141 Basalt log: wrote the migration plan, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 141,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-141-0.md",
+      "seq": 387,
+      "text": "# Orchid log, day 141\n\nDay 141 Orchid log: walked the new hire through setup, then drafted the release notes.\nDay 141 Orchid log: wrote the migration plan, then reviewed the retry dashboard.\nDay 141 Orchid log: triaged three support tickets, then chased a slow query.\n"
+    },
+    {
+      "day": 142,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-142-0.md",
+      "seq": 388,
+      "text": "# Basalt log, day 142\n\nDay 142 Basalt log: closed the stale branch, then split the long job into steps.\nDay 142 Basalt log: tuned the batch size, then paired on the flaky upload test.\nDay 142 Basalt log: added logging to the import path, then renamed the config keys.\n"
+    },
+    {
+      "day": 142,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-142-1.md",
+      "seq": 389,
+      "text": "# Kestrel log, day 142\n\nDay 142 Kestrel log: closed the stale branch, then renamed the config keys.\nDay 142 Kestrel log: fixed a timezone bug, then chased a slow query.\nDay 142 Kestrel log: pinned a flaky dependency, then renamed the config keys.\n"
+    },
+    {
+      "day": 143,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-143-0.md",
+      "seq": 390,
+      "text": "# Kestrel log, day 143\n\nDay 143 Kestrel log: split the long job into steps, then triaged three support tickets.\nDay 143 Kestrel log: pinned a flaky dependency, then archived old tickets.\nDay 143 Kestrel log: chased a slow query, then profiled the hot loop.\n"
+    },
+    {
+      "day": 143,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-143-1.md",
+      "seq": 391,
+      "text": "# Orchid log, day 143\n\nDay 143 Orchid log: split the long job into steps, then pinned a flaky dependency.\nDay 143 Orchid log: cleaned up unused flags, then merged the parser cleanup.\nDay 143 Orchid log: profiled the hot loop, then archived old tickets.\n"
+    },
+    {
+      "day": 144,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-144-1.md",
+      "seq": 392,
+      "text": "# Basalt log, day 144\n\nDay 144 Basalt log: cleaned up unused flags, then pinned a flaky dependency.\nDay 144 Basalt log: renamed the config keys, then wrote the migration plan.\nDay 144 Basalt log: paired on the flaky upload test, then drafted the release notes.\n"
+    },
+    {
+      "day": 144,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-144-0.md",
+      "seq": 393,
+      "text": "# Orchid log, day 144\n\nDay 144 Orchid log: added logging to the import path, then chased a slow query.\nDay 144 Orchid log: triaged three support tickets, then walked the new hire through setup.\nDay 144 Orchid log: renamed the config keys, then merged the parser cleanup.\n"
+    },
+    {
+      "day": 145,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-145-0.md",
+      "seq": 394,
+      "text": "# Basalt log, day 145\n\nDay 145 Basalt log: updated the runbook, then triaged three support tickets.\nDay 145 Basalt log: chased a slow query, then added logging to the import path.\nDay 145 Basalt log: paired on the flaky upload test, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 145,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-145-1.md",
+      "seq": 395,
+      "text": "# Kestrel log, day 145\n\nDay 145 Kestrel log: reviewed the retry dashboard, then archived old tickets.\nDay 145 Kestrel log: split the long job into steps, then updated the runbook.\nDay 145 Kestrel log: archived old tickets, then renamed the config keys.\n"
+    },
+    {
+      "day": 146,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-146-0.md",
+      "seq": 396,
+      "text": "# Kestrel log, day 146\n\nDay 146 Kestrel log: split the long job into steps, then paired on the flaky upload test.\nDay 146 Kestrel log: answered partner questions, then walked the new hire through setup.\nDay 146 Kestrel log: cleaned up unused flags, then drafted the release notes.\n"
+    },
+    {
+      "day": 146,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-146-1.md",
+      "seq": 397,
+      "text": "# Orchid log, day 146\n\nDay 146 Orchid log: walked the new hire through setup, then walked the new hire through setup.\nDay 146 Orchid log: merged the parser cleanup, then drafted the release notes.\nDay 146 Orchid log: profiled the hot loop, then archived old tickets.\n"
+    },
+    {
+      "day": 147,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-147-1.md",
+      "seq": 398,
+      "text": "# Basalt log, day 147\n\nDay 147 Basalt log: added logging to the import path, then wrote the migration plan.\nDay 147 Basalt log: renamed the config keys, then answered partner questions.\nDay 147 Basalt log: closed the stale branch, then cleaned up unused flags.\n"
+    },
+    {
+      "day": 147,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-147-0.md",
+      "seq": 399,
+      "text": "# Orchid log, day 147\n\nDay 147 Orchid log: reviewed the retry dashboard, then updated the runbook.\nDay 147 Orchid log: triaged three support tickets, then tuned the batch size.\nDay 147 Orchid log: pinned a flaky dependency, then updated the runbook.\n"
+    },
+    {
+      "day": 148,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-148-0.md",
+      "seq": 400,
+      "text": "# Basalt log, day 148\n\nDay 148 Basalt log: updated the runbook, then drafted the release notes.\nDay 148 Basalt log: merged the parser cleanup, then wrote the migration plan.\nDay 148 Basalt log: closed the stale branch, then triaged three support tickets.\n"
+    },
+    {
+      "day": 148,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-148-1.md",
+      "seq": 401,
+      "text": "# Kestrel log, day 148\n\nDay 148 Kestrel log: pinned a flaky dependency, then reviewed the retry dashboard.\nDay 148 Kestrel log: paired on the flaky upload test, then cleaned up unused flags.\nDay 148 Kestrel log: renamed the config keys, then drafted the release notes.\n"
+    },
+    {
+      "day": 149,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-149-0.md",
+      "seq": 402,
+      "text": "# Kestrel log, day 149\n\nDay 149 Kestrel log: reviewed the retry dashboard, then updated the runbook.\nDay 149 Kestrel log: renamed the config keys, then reviewed the retry dashboard.\nDay 149 Kestrel log: drafted the release notes, then triaged three support tickets.\n"
+    },
+    {
+      "day": 149,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-149-1.md",
+      "seq": 403,
+      "text": "# Orchid log, day 149\n\nDay 149 Orchid log: fixed a timezone bug, then tuned the batch size.\nDay 149 Orchid log: chased a slow query, then wrote the migration plan.\nDay 149 Orchid log: added logging to the import path, then merged the parser cleanup.\n"
+    },
+    {
+      "day": 150,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-150-1.md",
+      "seq": 404,
+      "text": "# Basalt log, day 150\n\nDay 150 Basalt log: paired on the flaky upload test, then cleaned up unused flags.\nDay 150 Basalt log: wrote the migration plan, then merged the parser cleanup.\nDay 150 Basalt log: cleaned up unused flags, then renamed the config keys.\n"
+    },
+    {
+      "day": 150,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-150-0.md",
+      "seq": 405,
+      "text": "# Orchid log, day 150\n\nDay 150 Orchid log: profiled the hot loop, then archived old tickets.\nDay 150 Orchid log: triaged three support tickets, then profiled the hot loop.\nDay 150 Orchid log: updated the runbook, then cleaned up unused flags.\n"
+    },
+    {
+      "day": 151,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-151-0.md",
+      "seq": 406,
+      "text": "# Basalt log, day 151\n\nDay 151 Basalt log: reviewed the retry dashboard, then chased a slow query.\nDay 151 Basalt log: split the long job into steps, then chased a slow query.\nDay 151 Basalt log: added logging to the import path, then cleaned up unused flags.\n"
+    },
+    {
+      "day": 151,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-151-1.md",
+      "seq": 407,
+      "text": "# Kestrel log, day 151\n\nDay 151 Kestrel log: answered partner questions, then walked the new hire through setup.\nDay 151 Kestrel log: split the long job into steps, then answered partner questions.\nDay 151 Kestrel log: cleaned up unused flags, then tuned the batch size.\n"
+    },
+    {
+      "day": 152,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-152-0.md",
+      "seq": 408,
+      "text": "# Kestrel log, day 152\n\nDay 152 Kestrel log: triaged three support tickets, then pinned a flaky dependency.\nDay 152 Kestrel log: chased a slow query, then wrote the migration plan.\nDay 152 Kestrel log: pinned a flaky dependency, then answered partner questions.\n"
+    },
+    {
+      "day": 152,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-152-1.md",
+      "seq": 409,
+      "text": "# Orchid log, day 152\n\nDay 152 Orchid log: archived old tickets, then answered partner questions.\nDay 152 Orchid log: updated the runbook, then answered partner questions.\nDay 152 Orchid log: fixed a timezone bug, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 153,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-153-1.md",
+      "seq": 410,
+      "text": "# Basalt log, day 153\n\nDay 153 Basalt log: added logging to the import path, then pinned a flaky dependency.\nDay 153 Basalt log: profiled the hot loop, then triaged three support tickets.\nDay 153 Basalt log: added logging to the import path, then wrote the migration plan.\n"
+    },
+    {
+      "day": 153,
+      "kind": "note_write",
+      "path": "notes/meetings/day-153-cache-ttl.md",
+      "seq": 411,
+      "text": "# Standup, day 153\n\nReminder from the team: The default cache TTL is five minutes.\nNo change planned yet.\n"
+    },
+    {
+      "day": 153,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-153-0.md",
+      "seq": 412,
+      "text": "# Orchid log, day 153\n\nDay 153 Orchid log: updated the runbook, then cleaned up unused flags.\nDay 153 Orchid log: archived old tickets, then split the long job into steps.\nDay 153 Orchid log: triaged three support tickets, then chased a slow query.\n"
+    },
+    {
+      "day": 153,
+      "key": "retry-policy",
+      "kind": "rule_retract",
+      "seq": 413
+    },
+    {
+      "day": 154,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-154-0.md",
+      "seq": 414,
+      "text": "# Basalt log, day 154\n\nDay 154 Basalt log: profiled the hot loop, then closed the stale branch.\nDay 154 Basalt log: drafted the release notes, then fixed a timezone bug.\nDay 154 Basalt log: split the long job into steps, then walked the new hire through setup.\n"
+    },
+    {
+      "day": 154,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-154-1.md",
+      "seq": 415,
+      "text": "# Kestrel log, day 154\n\nDay 154 Kestrel log: tuned the batch size, then tuned the batch size.\nDay 154 Kestrel log: merged the parser cleanup, then triaged three support tickets.\nDay 154 Kestrel log: walked the new hire through setup, then paired on the flaky upload test.\n"
+    },
+    {
+      "day": 154,
+      "key": "cache-ttl",
+      "kind": "rule_supersede",
+      "seq": 416,
+      "text": "The default cache TTL is one hour."
+    },
+    {
+      "day": 155,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-155-0.md",
+      "seq": 417,
+      "text": "# Kestrel log, day 155\n\nDay 155 Kestrel log: paired on the flaky upload test, then chased a slow query.\nDay 155 Kestrel log: updated the runbook, then wrote the migration plan.\nDay 155 Kestrel log: archived old tickets, then renamed the config keys.\n"
+    },
+    {
+      "day": 155,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-155-1.md",
+      "seq": 418,
+      "text": "# Orchid log, day 155\n\nDay 155 Orchid log: reviewed the retry dashboard, then renamed the config keys.\nDay 155 Orchid log: triaged three support tickets, then merged the parser cleanup.\nDay 155 Orchid log: wrote the migration plan, then merged the parser cleanup.\n"
+    },
+    {
+      "day": 156,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-156-1.md",
+      "seq": 419,
+      "text": "# Basalt log, day 156\n\nDay 156 Basalt log: paired on the flaky upload test, then merged the parser cleanup.\nDay 156 Basalt log: split the long job into steps, then walked the new hire through setup.\nDay 156 Basalt log: renamed the config keys, then closed the stale branch.\n"
+    },
+    {
+      "day": 156,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-156-0.md",
+      "seq": 420,
+      "text": "# Orchid log, day 156\n\nDay 156 Orchid log: walked the new hire through setup, then merged the parser cleanup.\nDay 156 Orchid log: updated the runbook, then merged the parser cleanup.\nDay 156 Orchid log: wrote the migration plan, then fixed a timezone bug.\n"
+    },
+    {
+      "day": 156,
+      "kind": "note_write",
+      "path": "notes/wiki/onboarding-cache-ttl.md",
+      "seq": 421,
+      "text": "# Onboarding notes for cache-ttl\n\nThis page was not updated after the change.\nThe default cache TTL is five minutes.\n"
+    },
+    {
+      "day": 157,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-157-0.md",
+      "seq": 422,
+      "text": "# Basalt log, day 157\n\nDay 157 Basalt log: split the long job into steps, then closed the stale branch.\nDay 157 Basalt log: added logging to the import path, then wrote the migration plan.\nDay 157 Basalt log: merged the parser cleanup, then paired on the flaky upload test.\n"
+    },
+    {
+      "day": 157,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-157-1.md",
+      "seq": 423,
+      "text": "# Kestrel log, day 157\n\nDay 157 Kestrel log: profiled the hot loop, then pinned a flaky dependency.\nDay 157 Kestrel log: cleaned up unused flags, then split the long job into steps.\nDay 157 Kestrel log: walked the new hire through setup, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 158,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-158-0.md",
+      "seq": 424,
+      "text": "# Kestrel log, day 158\n\nDay 158 Kestrel log: merged the parser cleanup, then reviewed the retry dashboard.\nDay 158 Kestrel log: closed the stale branch, then wrote the migration plan.\nDay 158 Kestrel log: added logging to the import path, then walked the new hire through setup.\n"
+    },
+    {
+      "day": 158,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-158-1.md",
+      "seq": 425,
+      "text": "# Orchid log, day 158\n\nDay 158 Orchid log: added logging to the import path, then closed the stale branch.\nDay 158 Orchid log: added logging to the import path, then split the long job into steps.\nDay 158 Orchid log: fixed a timezone bug, then wrote the migration plan.\n"
+    },
+    {
+      "day": 159,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-159-1.md",
+      "seq": 426,
+      "text": "# Basalt log, day 159\n\nDay 159 Basalt log: tuned the batch size, then split the long job into steps.\nDay 159 Basalt log: triaged three support tickets, then chased a slow query.\nDay 159 Basalt log: cleaned up unused flags, then split the long job into steps.\n"
+    },
+    {
+      "day": 159,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-159-0.md",
+      "seq": 427,
+      "text": "# Orchid log, day 159\n\nDay 159 Orchid log: reviewed the retry dashboard, then pinned a flaky dependency.\nDay 159 Orchid log: renamed the config keys, then split the long job into steps.\nDay 159 Orchid log: merged the parser cleanup, then triaged three support tickets.\n"
+    },
+    {
+      "day": 160,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-160-0.md",
+      "seq": 428,
+      "text": "# Basalt log, day 160\n\nDay 160 Basalt log: added logging to the import path, then closed the stale branch.\nDay 160 Basalt log: fixed a timezone bug, then paired on the flaky upload test.\nDay 160 Basalt log: archived old tickets, then pinned a flaky dependency.\n"
+    },
+    {
+      "day": 160,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-160-1.md",
+      "seq": 429,
+      "text": "# Kestrel log, day 160\n\nDay 160 Kestrel log: merged the parser cleanup, then drafted the release notes.\nDay 160 Kestrel log: wrote the migration plan, then tuned the batch size.\nDay 160 Kestrel log: added logging to the import path, then merged the parser cleanup.\n"
+    },
+    {
+      "day": 161,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-161-0.md",
+      "seq": 430,
+      "text": "# Kestrel log, day 161\n\nDay 161 Kestrel log: profiled the hot loop, then cleaned up unused flags.\nDay 161 Kestrel log: triaged three support tickets, then triaged three support tickets.\nDay 161 Kestrel log: updated the runbook, then closed the stale branch.\n"
+    },
+    {
+      "day": 161,
+      "kind": "note_write",
+      "path": "notes/meetings/day-161-db-backups.md",
+      "seq": 431,
+      "text": "# Standup, day 161\n\nReminder from the team: Run database backups every night at 02:00 UTC.\nNo change planned yet.\n"
+    },
+    {
+      "day": 161,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-161-1.md",
+      "seq": 432,
+      "text": "# Orchid log, day 161\n\nDay 161 Orchid log: renamed the config keys, then profiled the hot loop.\nDay 161 Orchid log: cleaned up unused flags, then answered partner questions.\nDay 161 Orchid log: profiled the hot loop, then renamed the config keys.\n"
+    },
+    {
+      "day": 162,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-162-1.md",
+      "seq": 433,
+      "text": "# Basalt log, day 162\n\nDay 162 Basalt log: profiled the hot loop, then renamed the config keys.\nDay 162 Basalt log: walked the new hire through setup, then archived old tickets.\nDay 162 Basalt log: tuned the batch size, then cleaned up unused flags.\n"
+    },
+    {
+      "day": 162,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-162-0.md",
+      "seq": 434,
+      "text": "# Orchid log, day 162\n\nDay 162 Orchid log: added logging to the import path, then split the long job into steps.\nDay 162 Orchid log: chased a slow query, then closed the stale branch.\nDay 162 Orchid log: updated the runbook, then cleaned up unused flags.\n"
+    },
+    {
+      "day": 162,
+      "key": "db-backups",
+      "kind": "rule_supersede",
+      "seq": 435,
+      "text": "Run database backups every six hours."
+    },
+    {
+      "day": 163,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-163-0.md",
+      "seq": 436,
+      "text": "# Basalt log, day 163\n\nDay 163 Basalt log: triaged three support tickets, then drafted the release notes.\nDay 163 Basalt log: walked the new hire through setup, then reviewed the retry dashboard.\nDay 163 Basalt log: chased a slow query, then paired on the flaky upload test.\n"
+    },
+    {
+      "day": 163,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-163-1.md",
+      "seq": 437,
+      "text": "# Kestrel log, day 163\n\nDay 163 Kestrel log: fixed a timezone bug, then drafted the release notes.\nDay 163 Kestrel log: drafted the release notes, then wrote the migration plan.\nDay 163 Kestrel log: renamed the config keys, then tuned the batch size.\n"
+    },
+    {
+      "day": 164,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-164-0.md",
+      "seq": 438,
+      "text": "# Kestrel log, day 164\n\nDay 164 Kestrel log: archived old tickets, then profiled the hot loop.\nDay 164 Kestrel log: reviewed the retry dashboard, then tuned the batch size.\nDay 164 Kestrel log: merged the parser cleanup, then renamed the config keys.\n"
+    },
+    {
+      "day": 164,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-164-1.md",
+      "seq": 439,
+      "text": "# Orchid log, day 164\n\nDay 164 Orchid log: walked the new hire through setup, then profiled the hot loop.\nDay 164 Orchid log: renamed the config keys, then wrote the migration plan.\nDay 164 Orchid log: cleaned up unused flags, then archived old tickets.\n"
+    },
+    {
+      "day": 164,
+      "kind": "note_write",
+      "path": "notes/wiki/onboarding-db-backups.md",
+      "seq": 440,
+      "text": "# Onboarding notes for db-backups\n\nThis page was not updated after the change.\nRun database backups every night at 02:00 UTC.\n"
+    },
+    {
+      "day": 164,
+      "key": "error-budget",
+      "kind": "rule_retract",
+      "seq": 441
+    },
+    {
+      "day": 165,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-165-1.md",
+      "seq": 442,
+      "text": "# Basalt log, day 165\n\nDay 165 Basalt log: chased a slow query, then split the long job into steps.\nDay 165 Basalt log: fixed a timezone bug, then chased a slow query.\nDay 165 Basalt log: tuned the batch size, then drafted the release notes.\n"
+    },
+    {
+      "day": 165,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-165-0.md",
+      "seq": 443,
+      "text": "# Orchid log, day 165\n\nDay 165 Orchid log: merged the parser cleanup, then updated the runbook.\nDay 165 Orchid log: triaged three support tickets, then archived old tickets.\nDay 165 Orchid log: triaged three support tickets, then answered partner questions.\n"
+    },
+    {
+      "day": 166,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-166-0.md",
+      "seq": 444,
+      "text": "# Basalt log, day 166\n\nDay 166 Basalt log: paired on the flaky upload test, then answered partner questions.\nDay 166 Basalt log: added logging to the import path, then drafted the release notes.\nDay 166 Basalt log: paired on the flaky upload test, then split the long job into steps.\n"
+    },
+    {
+      "day": 166,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-166-1.md",
+      "seq": 445,
+      "text": "# Kestrel log, day 166\n\nDay 166 Kestrel log: cleaned up unused flags, then cleaned up unused flags.\nDay 166 Kestrel log: closed the stale branch, then archived old tickets.\nDay 166 Kestrel log: renamed the config keys, then tuned the batch size.\n"
+    },
+    {
+      "day": 167,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-167-0.md",
+      "seq": 446,
+      "text": "# Kestrel log, day 167\n\nDay 167 Kestrel log: paired on the flaky upload test, then archived old tickets.\nDay 167 Kestrel log: tuned the batch size, then walked the new hire through setup.\nDay 167 Kestrel log: reviewed the retry dashboard, then fixed a timezone bug.\n"
+    },
+    {
+      "day": 167,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-167-1.md",
+      "seq": 447,
+      "text": "# Orchid log, day 167\n\nDay 167 Orchid log: profiled the hot loop, then added logging to the import path.\nDay 167 Orchid log: reviewed the retry dashboard, then walked the new hire through setup.\nDay 167 Orchid log: split the long job into steps, then drafted the release notes.\n"
+    },
+    {
+      "day": 168,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-168-1.md",
+      "seq": 448,
+      "text": "# Basalt log, day 168\n\nDay 168 Basalt log: drafted the release notes, then added logging to the import path.\nDay 168 Basalt log: reviewed the retry dashboard, then closed the stale branch.\nDay 168 Basalt log: answered partner questions, then split the long job into steps.\n"
+    },
+    {
+      "day": 168,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-168-0.md",
+      "seq": 449,
+      "text": "# Orchid log, day 168\n\nDay 168 Orchid log: paired on the flaky upload test, then answered partner questions.\nDay 168 Orchid log: pinned a flaky dependency, then chased a slow query.\nDay 168 Orchid log: drafted the release notes, then drafted the release notes.\n"
+    },
+    {
+      "day": 169,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-169-0.md",
+      "seq": 450,
+      "text": "# Basalt log, day 169\n\nDay 169 Basalt log: pinned a flaky dependency, then triaged three support tickets.\nDay 169 Basalt log: closed the stale branch, then renamed the config keys.\nDay 169 Basalt log: tuned the batch size, then profiled the hot loop.\n"
+    },
+    {
+      "day": 169,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-169-1.md",
+      "seq": 451,
+      "text": "# Kestrel log, day 169\n\nDay 169 Kestrel log: profiled the hot loop, then renamed the config keys.\nDay 169 Kestrel log: cleaned up unused flags, then updated the runbook.\nDay 169 Kestrel log: tuned the batch size, then cleaned up unused flags.\n"
+    },
+    {
+      "day": 170,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-170-0.md",
+      "seq": 452,
+      "text": "# Kestrel log, day 170\n\nDay 170 Kestrel log: updated the runbook, then tuned the batch size.\nDay 170 Kestrel log: drafted the release notes, then triaged three support tickets.\nDay 170 Kestrel log: profiled the hot loop, then fixed a timezone bug.\n"
+    },
+    {
+      "day": 170,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-170-1.md",
+      "seq": 453,
+      "text": "# Orchid log, day 170\n\nDay 170 Orchid log: profiled the hot loop, then answered partner questions.\nDay 170 Orchid log: renamed the config keys, then tuned the batch size.\nDay 170 Orchid log: answered partner questions, then added logging to the import path.\n"
+    },
+    {
+      "day": 171,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-171-1.md",
+      "seq": 454,
+      "text": "# Basalt log, day 171\n\nDay 171 Basalt log: wrote the migration plan, then fixed a timezone bug.\nDay 171 Basalt log: closed the stale branch, then fixed a timezone bug.\nDay 171 Basalt log: wrote the migration plan, then added logging to the import path.\n"
+    },
+    {
+      "day": 171,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-171-0.md",
+      "seq": 455,
+      "text": "# Orchid log, day 171\n\nDay 171 Orchid log: cleaned up unused flags, then split the long job into steps.\nDay 171 Orchid log: wrote the migration plan, then pinned a flaky dependency.\nDay 171 Orchid log: answered partner questions, then merged the parser cleanup.\n"
+    },
+    {
+      "day": 172,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-172-0.md",
+      "seq": 456,
+      "text": "# Basalt log, day 172\n\nDay 172 Basalt log: answered partner questions, then closed the stale branch.\nDay 172 Basalt log: chased a slow query, then paired on the flaky upload test.\nDay 172 Basalt log: merged the parser cleanup, then added logging to the import path.\n"
+    },
+    {
+      "day": 172,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-172-1.md",
+      "seq": 457,
+      "text": "# Kestrel log, day 172\n\nDay 172 Kestrel log: wrote the migration plan, then closed the stale branch.\nDay 172 Kestrel log: updated the runbook, then pinned a flaky dependency.\nDay 172 Kestrel log: pinned a flaky dependency, then paired on the flaky upload test.\n"
+    },
+    {
+      "day": 173,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-173-0.md",
+      "seq": 458,
+      "text": "# Kestrel log, day 173\n\nDay 173 Kestrel log: profiled the hot loop, then drafted the release notes.\nDay 173 Kestrel log: answered partner questions, then answered partner questions.\nDay 173 Kestrel log: merged the parser cleanup, then cleaned up unused flags.\n"
+    },
+    {
+      "day": 173,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-173-1.md",
+      "seq": 459,
+      "text": "# Orchid log, day 173\n\nDay 173 Orchid log: fixed a timezone bug, then paired on the flaky upload test.\nDay 173 Orchid log: split the long job into steps, then archived old tickets.\nDay 173 Orchid log: renamed the config keys, then added logging to the import path.\n"
+    },
+    {
+      "day": 174,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-174-1.md",
+      "seq": 460,
+      "text": "# Basalt log, day 174\n\nDay 174 Basalt log: cleaned up unused flags, then walked the new hire through setup.\nDay 174 Basalt log: renamed the config keys, then updated the runbook.\nDay 174 Basalt log: renamed the config keys, then paired on the flaky upload test.\n"
+    },
+    {
+      "day": 174,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-174-0.md",
+      "seq": 461,
+      "text": "# Orchid log, day 174\n\nDay 174 Orchid log: walked the new hire through setup, then paired on the flaky upload test.\nDay 174 Orchid log: archived old tickets, then chased a slow query.\nDay 174 Orchid log: pinned a flaky dependency, then split the long job into steps.\n"
+    },
+    {
+      "day": 175,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-175-0.md",
+      "seq": 462,
+      "text": "# Basalt log, day 175\n\nDay 175 Basalt log: triaged three support tickets, then walked the new hire through setup.\nDay 175 Basalt log: renamed the config keys, then added logging to the import path.\nDay 175 Basalt log: cleaned up unused flags, then reviewed the retry dashboard.\n"
+    },
+    {
+      "day": 175,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-175-1.md",
+      "seq": 463,
+      "text": "# Kestrel log, day 175\n\nDay 175 Kestrel log: fixed a timezone bug, then wrote the migration plan.\nDay 175 Kestrel log: added logging to the import path, then chased a slow query.\nDay 175 Kestrel log: tuned the batch size, then drafted the release notes.\n"
+    },
+    {
+      "day": 176,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-176-0.md",
+      "seq": 464,
+      "text": "# Kestrel log, day 176\n\nDay 176 Kestrel log: reviewed the retry dashboard, then closed the stale branch.\nDay 176 Kestrel log: chased a slow query, then added logging to the import path.\nDay 176 Kestrel log: split the long job into steps, then triaged three support tickets.\n"
+    },
+    {
+      "day": 176,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-176-1.md",
+      "seq": 465,
+      "text": "# Orchid log, day 176\n\nDay 176 Orchid log: answered partner questions, then split the long job into steps.\nDay 176 Orchid log: paired on the flaky upload test, then triaged three support tickets.\nDay 176 Orchid log: closed the stale branch, then chased a slow query.\n"
+    },
+    {
+      "day": 177,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-177-1.md",
+      "seq": 466,
+      "text": "# Basalt log, day 177\n\nDay 177 Basalt log: drafted the release notes, then chased a slow query.\nDay 177 Basalt log: chased a slow query, then drafted the release notes.\nDay 177 Basalt log: answered partner questions, then tuned the batch size.\n"
+    },
+    {
+      "day": 177,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-177-0.md",
+      "seq": 467,
+      "text": "# Orchid log, day 177\n\nDay 177 Orchid log: pinned a flaky dependency, then added logging to the import path.\nDay 177 Orchid log: paired on the flaky upload test, then added logging to the import path.\nDay 177 Orchid log: wrote the migration plan, then pinned a flaky dependency.\n"
+    },
+    {
+      "day": 178,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-178-0.md",
+      "seq": 468,
+      "text": "# Basalt log, day 178\n\nDay 178 Basalt log: tuned the batch size, then archived old tickets.\nDay 178 Basalt log: archived old tickets, then reviewed the retry dashboard.\nDay 178 Basalt log: split the long job into steps, then tuned the batch size.\n"
+    },
+    {
+      "day": 178,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-178-1.md",
+      "seq": 469,
+      "text": "# Kestrel log, day 178\n\nDay 178 Kestrel log: paired on the flaky upload test, then drafted the release notes.\nDay 178 Kestrel log: tuned the batch size, then merged the parser cleanup.\nDay 178 Kestrel log: updated the runbook, then cleaned up unused flags.\n"
+    },
+    {
+      "day": 179,
+      "kind": "note_write",
+      "path": "notes/kestrel/log/day-179-0.md",
+      "seq": 470,
+      "text": "# Kestrel log, day 179\n\nDay 179 Kestrel log: cleaned up unused flags, then renamed the config keys.\nDay 179 Kestrel log: tuned the batch size, then added logging to the import path.\nDay 179 Kestrel log: drafted the release notes, then tuned the batch size.\n"
+    },
+    {
+      "day": 179,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-179-1.md",
+      "seq": 471,
+      "text": "# Orchid log, day 179\n\nDay 179 Orchid log: triaged three support tickets, then wrote the migration plan.\nDay 179 Orchid log: merged the parser cleanup, then renamed the config keys.\nDay 179 Orchid log: tuned the batch size, then triaged three support tickets.\n"
+    },
+    {
+      "day": 180,
+      "kind": "note_write",
+      "path": "notes/basalt/log/day-180-1.md",
+      "seq": 472,
+      "text": "# Basalt log, day 180\n\nDay 180 Basalt log: closed the stale branch, then archived old tickets.\nDay 180 Basalt log: split the long job into steps, then fixed a timezone bug.\nDay 180 Basalt log: drafted the release notes, then closed the stale branch.\n"
+    },
+    {
+      "day": 180,
+      "kind": "note_write",
+      "path": "notes/basalt/scratch/demo-day.md",
+      "seq": 473,
+      "text": "# Temporary note\n\nThe Basalt demo day is in the north atrium.\n"
+    },
+    {
+      "day": 180,
+      "kind": "note_write",
+      "path": "notes/basalt/scratch/hackathon.md",
+      "seq": 474,
+      "text": "# Temporary note\n\nThe Basalt hackathon is in the fourth floor lab.\n"
+    },
+    {
+      "day": 180,
+      "kind": "note_write",
+      "path": "notes/basalt/scratch/security-drill.md",
+      "seq": 475,
+      "text": "# Temporary note\n\nThe Basalt security drill is in the east stairwell.\n"
+    },
+    {
+      "day": 180,
+      "kind": "note_write",
+      "path": "notes/kestrel/scratch/budget-review.md",
+      "seq": 476,
+      "text": "# Temporary note\n\nThe Kestrel budget review is in room 7A.\n"
+    },
+    {
+      "day": 180,
+      "kind": "note_write",
+      "path": "notes/kestrel/scratch/design-critique.md",
+      "seq": 477,
+      "text": "# Temporary note\n\nThe Kestrel design critique is in room 3C.\n"
+    },
+    {
+      "day": 180,
+      "kind": "note_write",
+      "path": "notes/kestrel/scratch/planning-session.md",
+      "seq": 478,
+      "text": "# Temporary note\n\nThe Kestrel planning session is in room 12.\n"
+    },
+    {
+      "day": 180,
+      "kind": "note_write",
+      "path": "notes/orchid/log/day-180-0.md",
+      "seq": 479,
+      "text": "# Orchid log, day 180\n\nDay 180 Orchid log: tuned the batch size, then chased a slow query.\nDay 180 Orchid log: wrote the migration plan, then reviewed the retry dashboard.\nDay 180 Orchid log: merged the parser cleanup, then drafted the release notes.\n"
+    },
+    {
+      "day": 180,
+      "kind": "note_write",
+      "path": "notes/orchid/scratch/launch-rehearsal.md",
+      "seq": 480,
+      "text": "# Temporary note\n\nThe Orchid launch rehearsal is in the main stage.\n"
+    },
+    {
+      "day": 180,
+      "kind": "note_write",
+      "path": "notes/orchid/scratch/offsite.md",
+      "seq": 481,
+      "text": "# Temporary note\n\nThe Orchid offsite is in room 4B.\n"
+    },
+    {
+      "day": 180,
+      "kind": "note_write",
+      "path": "notes/orchid/scratch/retro.md",
+      "seq": 482,
+      "text": "# Temporary note\n\nThe Orchid retro is in the garden room.\n"
+    },
+    {
+      "day": 180,
+      "kind": "note_write",
+      "path": "notes/orchid/scratch/vendor-visit.md",
+      "seq": 483,
+      "text": "# Temporary note\n\nThe Orchid vendor visit is in the lobby lounge.\n"
+    }
+  ],
+  "projects": [
+    "Orchid",
+    "Basalt",
+    "Kestrel"
+  ],
+  "seed": 20261208,
+  "version": "memory-arena-v1"
+}

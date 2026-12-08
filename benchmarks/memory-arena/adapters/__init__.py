@@ -1,0 +1,83 @@
+"""Memory Arena adapters. Each one takes corpus events, has an optional indexing step and answers prompts."""
+
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parents[3]
+REPO = _ROOT / "memory" if (_ROOT / "memory" / "coldmemory").is_dir() else _ROOT
+
+
+LIVE = "live_local"
+NEEDS_PAID_API = "requires_external_llm_api"
+
+
+class Adapter:
+    name = "base"
+    mode = LIVE
+
+    def __init__(self, work):
+        self.work = Path(work)
+        self.work.mkdir(parents=True, exist_ok=True)
+
+    def apply(self, event):
+        kind = event["kind"]
+        if kind == "note_write":
+            path = self.work / event["path"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(event["text"], encoding="utf-8")
+        elif kind == "note_delete":
+            (self.work / event["path"]).unlink()
+        else:
+            self.rule(event)
+
+    def rule(self, event):
+        raise NotImplementedError
+
+    def sync(self):
+        pass
+
+    def query(self, prompt, kind):
+        """(text, citations). kind is "rule" or "note": which tool an agent would reach for. Baselines ignore it."""
+        raise NotImplementedError
+
+    def after_compaction(self, prompt):
+        """What the model sees on its first question after a context compaction."""
+        return self.query(prompt, "rule")
+
+    def cold_query(self, prompt, kind):
+        raise NotImplementedError
+
+    def roots(self):
+        return [self.work]
+
+    def schema_tokens(self):
+        return 0
+
+    def close(self):
+        pass
+
+
+def run_fresh(code, *args):
+    """Run code in a fresh Python process; return (stdout JSON, milliseconds)."""
+    started = time.perf_counter()
+    done = subprocess.run([sys.executable, "-I", "-c", code, str(REPO), *map(str, args)],
+                          capture_output=True, text=True, timeout=120, check=True)
+    return json.loads(done.stdout), (time.perf_counter() - started) * 1000
+
+
+def system_class(name):
+    if name == "coldmemory":
+        from .coldmemory_live import ColdMemory as cls
+    elif name == "markdown-dump":
+        from .markdown_dump import MarkdownDump as cls
+    elif name == "bm25":
+        from .bm25_baseline import NaiveBm25 as cls
+    else:
+        raise ValueError(f"unknown system {name!r}")
+    return cls
+
+
+SYSTEMS = ("coldmemory", "markdown-dump", "bm25")

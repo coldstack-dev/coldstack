@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "checksums": {
+      "required": [
+        "corpus_sha256",
+        "tasks_sha256",
+        "runner_sha256",
+        "results_sha256"
+      ],
+      "type": "object"
+    },
+    "rows": {
+      "items": {
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "source": {
+                  "const": "published_citation"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "citation_url"
+              ]
+            }
+          }
+        ],
+        "properties": {
+          "category": {
+            "enum": [
+              "past_chat_and_note_recall",
+              "decisions_and_dropped_rules",
+              "source_trail_and_zero_hallucinations",
+              "unhobbled_speed_size_and_cost"
+            ]
+          },
+          "citation_url": {
+            "type": "string"
+          },
+          "metric": {
+            "enum": [
+              "fact_recall_pct",
+              "endurance_retention_pct",
+              "active_rule_accuracy_pct",
+              "stale_rule_bleed_pct",
+              "endurance_stale_bleed_pct",
+              "citations_verified_pct",
+              "rm_forget_pct",
+              "distractor_resistance_pct",
+              "never_recorded_bad_citations",
+              "tool_schema_tokens",
+              "injected_tokens_per_turn_mean",
+              "injected_tokens_per_turn_max",
+              "endurance_token_growth_ratio",
+              "warm_latency_ms_p50",
+              "warm_latency_ms_p95",
+              "warm_latency_ms_p99",
+              "cold_latency_ms_p50",
+              "cold_latency_ms_p95",
+              "cold_latency_ms_p99",
+              "endurance_latency_drift_ratio",
+              "ingest_to_searchable_ms_p50",
+              "ingest_to_searchable_ms_max",
+              "cash_cost_usd",
+              "context_cost_usd_per_10k_turns"
+            ]
+          },
+          "n": {
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "locally_reproduced",
+              "published_citation"
+            ]
+          },
+          "system": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "system",
+          "category",
+          "metric",
+          "value",
+          "unit",
+          "source"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "spec_version": {
+      "const": "memory-arena-v1"
+    },
+    "systems": {
+      "items": {
+        "properties": {
+          "mode": {
+            "enum": [
+              "live_local",
+              "requires_external_llm_api"
+            ]
+          },
+          "system": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "system",
+          "mode"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "spec_version",
+    "checksums",
+    "systems",
+    "rows"
+  ],
+  "title": "Memory Arena v1 leaderboard",
+  "type": "object"
+}

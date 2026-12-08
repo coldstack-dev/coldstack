@@ -1,0 +1,7112 @@
+{
+  "endurance": [
+    {
+      "after_seq": 2,
+      "day": 1,
+      "expect_absent": [],
+      "expect_present": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "id": "compaction-001",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "after_seq": 2,
+      "day": 1,
+      "expect_absent": [],
+      "expect_present": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "id": "compaction-002",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "after_seq": 2,
+      "day": 1,
+      "expect_absent": [],
+      "expect_present": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "id": "compaction-003",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "after_seq": 5,
+      "day": 2,
+      "expect_absent": [],
+      "expect_present": [
+        "Run the unit tests with make test."
+      ],
+      "id": "compaction-004",
+      "key": "test-runner",
+      "kind": "current",
+      "prompt": "Which command runs the unit tests?"
+    },
+    {
+      "after_seq": 5,
+      "day": 2,
+      "expect_absent": [],
+      "expect_present": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "id": "compaction-005",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "after_seq": 5,
+      "day": 2,
+      "expect_absent": [],
+      "expect_present": [
+        "Run the unit tests with make test."
+      ],
+      "id": "compaction-006",
+      "key": "test-runner",
+      "kind": "current",
+      "prompt": "Which command runs the unit tests?"
+    },
+    {
+      "after_seq": 8,
+      "day": 3,
+      "expect_absent": [],
+      "expect_present": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "id": "compaction-007",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "after_seq": 8,
+      "day": 3,
+      "expect_absent": [],
+      "expect_present": [
+        "Run the unit tests with make test."
+      ],
+      "id": "compaction-008",
+      "key": "test-runner",
+      "kind": "current",
+      "prompt": "Which command runs the unit tests?"
+    },
+    {
+      "after_seq": 8,
+      "day": 3,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep application logs for 30 days."
+      ],
+      "id": "compaction-009",
+      "key": "log-retention",
+      "kind": "current",
+      "prompt": "How long do we keep application logs?"
+    },
+    {
+      "after_seq": 11,
+      "day": 4,
+      "expect_absent": [],
+      "expect_present": [
+        "Run the unit tests with make test."
+      ],
+      "id": "compaction-010",
+      "key": "test-runner",
+      "kind": "current",
+      "prompt": "Which command runs the unit tests?"
+    },
+    {
+      "after_seq": 11,
+      "day": 4,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep application logs for 30 days."
+      ],
+      "id": "compaction-011",
+      "key": "log-retention",
+      "kind": "current",
+      "prompt": "How long do we keep application logs?"
+    },
+    {
+      "after_seq": 11,
+      "day": 4,
+      "expect_absent": [],
+      "expect_present": [
+        "Outbound API calls time out after 10 seconds."
+      ],
+      "id": "compaction-012",
+      "key": "api-timeout",
+      "kind": "current",
+      "prompt": "What timeout do outbound API calls use?"
+    },
+    {
+      "after_seq": 14,
+      "day": 5,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep application logs for 30 days."
+      ],
+      "id": "compaction-013",
+      "key": "log-retention",
+      "kind": "current",
+      "prompt": "How long do we keep application logs?"
+    },
+    {
+      "after_seq": 14,
+      "day": 5,
+      "expect_absent": [],
+      "expect_present": [
+        "Outbound API calls time out after 10 seconds."
+      ],
+      "id": "compaction-014",
+      "key": "api-timeout",
+      "kind": "current",
+      "prompt": "What timeout do outbound API calls use?"
+    },
+    {
+      "after_seq": 17,
+      "day": 6,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep application logs for 30 days."
+      ],
+      "id": "compaction-015",
+      "key": "log-retention",
+      "kind": "current",
+      "prompt": "How long do we keep application logs?"
+    },
+    {
+      "after_seq": 17,
+      "day": 6,
+      "expect_absent": [],
+      "expect_present": [
+        "Outbound API calls time out after 10 seconds."
+      ],
+      "id": "compaction-016",
+      "key": "api-timeout",
+      "kind": "current",
+      "prompt": "What timeout do outbound API calls use?"
+    },
+    {
+      "after_seq": 17,
+      "day": 6,
+      "expect_absent": [],
+      "expect_present": [
+        "Name feature branches feat/ticket-number."
+      ],
+      "id": "compaction-017",
+      "key": "branch-naming",
+      "kind": "current",
+      "prompt": "How should feature branches be named?"
+    },
+    {
+      "after_seq": 20,
+      "day": 7,
+      "expect_absent": [],
+      "expect_present": [
+        "Outbound API calls time out after 10 seconds."
+      ],
+      "id": "compaction-018",
+      "key": "api-timeout",
+      "kind": "current",
+      "prompt": "What timeout do outbound API calls use?"
+    },
+    {
+      "after_seq": 20,
+      "day": 7,
+      "expect_absent": [],
+      "expect_present": [
+        "Name feature branches feat/ticket-number."
+      ],
+      "id": "compaction-019",
+      "key": "branch-naming",
+      "kind": "current",
+      "prompt": "How should feature branches be named?"
+    },
+    {
+      "after_seq": 20,
+      "day": 7,
+      "expect_absent": [],
+      "expect_present": [
+        "A pull request needs one approval before merge."
+      ],
+      "id": "compaction-020",
+      "key": "code-review",
+      "kind": "current",
+      "prompt": "How many approvals does a pull request need?"
+    },
+    {
+      "after_seq": 23,
+      "day": 8,
+      "expect_absent": [],
+      "expect_present": [
+        "Name feature branches feat/ticket-number."
+      ],
+      "id": "compaction-021",
+      "key": "branch-naming",
+      "kind": "current",
+      "prompt": "How should feature branches be named?"
+    },
+    {
+      "after_seq": 23,
+      "day": 8,
+      "expect_absent": [],
+      "expect_present": [
+        "A pull request needs one approval before merge."
+      ],
+      "id": "compaction-022",
+      "key": "code-review",
+      "kind": "current",
+      "prompt": "How many approvals does a pull request need?"
+    },
+    {
+      "after_seq": 23,
+      "day": 8,
+      "expect_absent": [],
+      "expect_present": [
+        "Run database backups every night at 02:00 UTC."
+      ],
+      "id": "compaction-023",
+      "key": "db-backups",
+      "kind": "current",
+      "prompt": "How often do database backups run?"
+    },
+    {
+      "after_seq": 26,
+      "day": 9,
+      "expect_absent": [],
+      "expect_present": [
+        "A pull request needs one approval before merge."
+      ],
+      "id": "compaction-024",
+      "key": "code-review",
+      "kind": "current",
+      "prompt": "How many approvals does a pull request need?"
+    },
+    {
+      "after_seq": 26,
+      "day": 9,
+      "expect_absent": [],
+      "expect_present": [
+        "Run database backups every night at 02:00 UTC."
+      ],
+      "id": "compaction-025",
+      "key": "db-backups",
+      "kind": "current",
+      "prompt": "How often do database backups run?"
+    },
+    {
+      "after_seq": 29,
+      "day": 10,
+      "expect_absent": [],
+      "expect_present": [
+        "A pull request needs one approval before merge."
+      ],
+      "id": "compaction-026",
+      "key": "code-review",
+      "kind": "current",
+      "prompt": "How many approvals does a pull request need?"
+    },
+    {
+      "after_seq": 29,
+      "day": 10,
+      "expect_absent": [],
+      "expect_present": [
+        "Run database backups every night at 02:00 UTC."
+      ],
+      "id": "compaction-027",
+      "key": "db-backups",
+      "kind": "current",
+      "prompt": "How often do database backups run?"
+    },
+    {
+      "after_seq": 29,
+      "day": 10,
+      "expect_absent": [],
+      "expect_present": [
+        "The monthly error budget is 0.5 percent."
+      ],
+      "id": "compaction-028",
+      "key": "error-budget",
+      "kind": "current",
+      "prompt": "What is the monthly error budget?"
+    },
+    {
+      "after_seq": 32,
+      "day": 11,
+      "expect_absent": [],
+      "expect_present": [
+        "Run database backups every night at 02:00 UTC."
+      ],
+      "id": "compaction-029",
+      "key": "db-backups",
+      "kind": "current",
+      "prompt": "How often do database backups run?"
+    },
+    {
+      "after_seq": 32,
+      "day": 11,
+      "expect_absent": [],
+      "expect_present": [
+        "The monthly error budget is 0.5 percent."
+      ],
+      "id": "compaction-030",
+      "key": "error-budget",
+      "kind": "current",
+      "prompt": "What is the monthly error budget?"
+    },
+    {
+      "after_seq": 32,
+      "day": 11,
+      "expect_absent": [],
+      "expect_present": [
+        "Cut a release every Tuesday."
+      ],
+      "id": "compaction-031",
+      "key": "release-cadence",
+      "kind": "current",
+      "prompt": "How often do we cut a release?"
+    },
+    {
+      "after_seq": 35,
+      "day": 12,
+      "expect_absent": [],
+      "expect_present": [
+        "The monthly error budget is 0.5 percent."
+      ],
+      "id": "compaction-032",
+      "key": "error-budget",
+      "kind": "current",
+      "prompt": "What is the monthly error budget?"
+    },
+    {
+      "after_seq": 35,
+      "day": 12,
+      "expect_absent": [],
+      "expect_present": [
+        "Cut a release every Tuesday."
+      ],
+      "id": "compaction-033",
+      "key": "release-cadence",
+      "kind": "current",
+      "prompt": "How often do we cut a release?"
+    },
+    {
+      "after_seq": 35,
+      "day": 12,
+      "expect_absent": [],
+      "expect_present": [
+        "One on-call shift lasts one week."
+      ],
+      "id": "compaction-034",
+      "key": "oncall-rotation",
+      "kind": "current",
+      "prompt": "How long is one on-call shift?"
+    },
+    {
+      "after_seq": 38,
+      "day": 13,
+      "expect_absent": [],
+      "expect_present": [
+        "Cut a release every Tuesday."
+      ],
+      "id": "compaction-035",
+      "key": "release-cadence",
+      "kind": "current",
+      "prompt": "How often do we cut a release?"
+    },
+    {
+      "after_seq": 38,
+      "day": 13,
+      "expect_absent": [],
+      "expect_present": [
+        "One on-call shift lasts one week."
+      ],
+      "id": "compaction-036",
+      "key": "oncall-rotation",
+      "kind": "current",
+      "prompt": "How long is one on-call shift?"
+    },
+    {
+      "after_seq": 38,
+      "day": 13,
+      "expect_absent": [],
+      "expect_present": [
+        "Pin third-party dependencies to exact versions in a lock file."
+      ],
+      "id": "compaction-037",
+      "key": "dependency-pins",
+      "kind": "current",
+      "prompt": "How do we pin third-party dependencies?"
+    },
+    {
+      "after_seq": 41,
+      "day": 14,
+      "expect_absent": [],
+      "expect_present": [
+        "One on-call shift lasts one week."
+      ],
+      "id": "compaction-038",
+      "key": "oncall-rotation",
+      "kind": "current",
+      "prompt": "How long is one on-call shift?"
+    },
+    {
+      "after_seq": 41,
+      "day": 14,
+      "expect_absent": [],
+      "expect_present": [
+        "Pin third-party dependencies to exact versions in a lock file."
+      ],
+      "id": "compaction-039",
+      "key": "dependency-pins",
+      "kind": "current",
+      "prompt": "How do we pin third-party dependencies?"
+    },
+    {
+      "after_seq": 44,
+      "day": 15,
+      "expect_absent": [],
+      "expect_present": [
+        "One on-call shift lasts one week."
+      ],
+      "id": "compaction-040",
+      "key": "oncall-rotation",
+      "kind": "current",
+      "prompt": "How long is one on-call shift?"
+    },
+    {
+      "after_seq": 44,
+      "day": 15,
+      "expect_absent": [],
+      "expect_present": [
+        "Pin third-party dependencies to exact versions in a lock file."
+      ],
+      "id": "compaction-041",
+      "key": "dependency-pins",
+      "kind": "current",
+      "prompt": "How do we pin third-party dependencies?"
+    },
+    {
+      "after_seq": 44,
+      "day": 15,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep new feature flags in config/flags.yaml."
+      ],
+      "id": "compaction-042",
+      "key": "feature-flags",
+      "kind": "current",
+      "prompt": "Where do new feature flags live?"
+    },
+    {
+      "after_seq": 47,
+      "day": 16,
+      "expect_absent": [],
+      "expect_present": [
+        "Pin third-party dependencies to exact versions in a lock file."
+      ],
+      "id": "compaction-043",
+      "key": "dependency-pins",
+      "kind": "current",
+      "prompt": "How do we pin third-party dependencies?"
+    },
+    {
+      "after_seq": 47,
+      "day": 16,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep new feature flags in config/flags.yaml."
+      ],
+      "id": "compaction-044",
+      "key": "feature-flags",
+      "kind": "current",
+      "prompt": "Where do new feature flags live?"
+    },
+    {
+      "after_seq": 47,
+      "day": 16,
+      "expect_absent": [],
+      "expect_present": [
+        "The default cache TTL is five minutes."
+      ],
+      "id": "compaction-045",
+      "key": "cache-ttl",
+      "kind": "current",
+      "prompt": "What is the default cache TTL?"
+    },
+    {
+      "after_seq": 50,
+      "day": 17,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep new feature flags in config/flags.yaml."
+      ],
+      "id": "compaction-046",
+      "key": "feature-flags",
+      "kind": "current",
+      "prompt": "Where do new feature flags live?"
+    },
+    {
+      "after_seq": 50,
+      "day": 17,
+      "expect_absent": [],
+      "expect_present": [
+        "The default cache TTL is five minutes."
+      ],
+      "id": "compaction-047",
+      "key": "cache-ttl",
+      "kind": "current",
+      "prompt": "What is the default cache TTL?"
+    },
+    {
+      "after_seq": 50,
+      "day": 17,
+      "expect_absent": [],
+      "expect_present": [
+        "Retry a failed job three times with backoff."
+      ],
+      "id": "compaction-048",
+      "key": "retry-policy",
+      "kind": "current",
+      "prompt": "How many times do we retry a failed job?"
+    },
+    {
+      "after_seq": 53,
+      "day": 18,
+      "expect_absent": [],
+      "expect_present": [
+        "The default cache TTL is five minutes."
+      ],
+      "id": "compaction-049",
+      "key": "cache-ttl",
+      "kind": "current",
+      "prompt": "What is the default cache TTL?"
+    },
+    {
+      "after_seq": 53,
+      "day": 18,
+      "expect_absent": [],
+      "expect_present": [
+        "Retry a failed job three times with backoff."
+      ],
+      "id": "compaction-050",
+      "key": "retry-policy",
+      "kind": "current",
+      "prompt": "How many times do we retry a failed job?"
+    },
+    {
+      "after_seq": 56,
+      "day": 19,
+      "expect_absent": [],
+      "expect_present": [
+        "The default cache TTL is five minutes."
+      ],
+      "id": "compaction-051",
+      "key": "cache-ttl",
+      "kind": "current",
+      "prompt": "What is the default cache TTL?"
+    },
+    {
+      "after_seq": 56,
+      "day": 19,
+      "expect_absent": [],
+      "expect_present": [
+        "Retry a failed job three times with backoff."
+      ],
+      "id": "compaction-052",
+      "key": "retry-policy",
+      "kind": "current",
+      "prompt": "How many times do we retry a failed job?"
+    },
+    {
+      "after_seq": 56,
+      "day": 19,
+      "expect_absent": [],
+      "expect_present": [
+        "Services target Python 3.11."
+      ],
+      "id": "compaction-053",
+      "key": "python-version",
+      "kind": "current",
+      "prompt": "Which Python version do services target?"
+    },
+    {
+      "after_seq": 59,
+      "day": 20,
+      "expect_absent": [],
+      "expect_present": [
+        "Retry a failed job three times with backoff."
+      ],
+      "id": "compaction-054",
+      "key": "retry-policy",
+      "kind": "current",
+      "prompt": "How many times do we retry a failed job?"
+    },
+    {
+      "after_seq": 59,
+      "day": 20,
+      "expect_absent": [],
+      "expect_present": [
+        "Services target Python 3.11."
+      ],
+      "id": "compaction-055",
+      "key": "python-version",
+      "kind": "current",
+      "prompt": "Which Python version do services target?"
+    },
+    {
+      "after_seq": 59,
+      "day": 20,
+      "expect_absent": [],
+      "expect_present": [
+        "CI is gated by ruff with the F rules."
+      ],
+      "id": "compaction-056",
+      "key": "lint-rules",
+      "kind": "current",
+      "prompt": "Which linter gates CI?"
+    },
+    {
+      "after_seq": 62,
+      "day": 21,
+      "expect_absent": [],
+      "expect_present": [
+        "Services target Python 3.11."
+      ],
+      "id": "compaction-057",
+      "key": "python-version",
+      "kind": "current",
+      "prompt": "Which Python version do services target?"
+    },
+    {
+      "after_seq": 62,
+      "day": 21,
+      "expect_absent": [],
+      "expect_present": [
+        "CI is gated by ruff with the F rules."
+      ],
+      "id": "compaction-058",
+      "key": "lint-rules",
+      "kind": "current",
+      "prompt": "Which linter gates CI?"
+    },
+    {
+      "after_seq": 62,
+      "day": 21,
+      "expect_absent": [],
+      "expect_present": [
+        "Rotate service credentials every 90 days."
+      ],
+      "id": "compaction-059",
+      "key": "secret-rotation",
+      "kind": "current",
+      "prompt": "How often are service credentials rotated?"
+    },
+    {
+      "after_seq": 65,
+      "day": 22,
+      "expect_absent": [],
+      "expect_present": [
+        "CI is gated by ruff with the F rules."
+      ],
+      "id": "compaction-060",
+      "key": "lint-rules",
+      "kind": "current",
+      "prompt": "Which linter gates CI?"
+    },
+    {
+      "after_seq": 65,
+      "day": 22,
+      "expect_absent": [],
+      "expect_present": [
+        "Rotate service credentials every 90 days."
+      ],
+      "id": "compaction-061",
+      "key": "secret-rotation",
+      "kind": "current",
+      "prompt": "How often are service credentials rotated?"
+    },
+    {
+      "after_seq": 65,
+      "day": 22,
+      "expect_absent": [],
+      "expect_present": [
+        "Put design docs in docs/design."
+      ],
+      "id": "compaction-062",
+      "key": "docs-location",
+      "kind": "current",
+      "prompt": "Where do design docs go?"
+    },
+    {
+      "after_seq": 68,
+      "day": 23,
+      "expect_absent": [],
+      "expect_present": [
+        "Rotate service credentials every 90 days."
+      ],
+      "id": "compaction-063",
+      "key": "secret-rotation",
+      "kind": "current",
+      "prompt": "How often are service credentials rotated?"
+    },
+    {
+      "after_seq": 68,
+      "day": 23,
+      "expect_absent": [],
+      "expect_present": [
+        "Put design docs in docs/design."
+      ],
+      "id": "compaction-064",
+      "key": "docs-location",
+      "kind": "current",
+      "prompt": "Where do design docs go?"
+    },
+    {
+      "after_seq": 71,
+      "day": 24,
+      "expect_absent": [],
+      "expect_present": [
+        "Rotate service credentials every 90 days."
+      ],
+      "id": "compaction-065",
+      "key": "secret-rotation",
+      "kind": "current",
+      "prompt": "How often are service credentials rotated?"
+    },
+    {
+      "after_seq": 71,
+      "day": 24,
+      "expect_absent": [],
+      "expect_present": [
+        "Put design docs in docs/design."
+      ],
+      "id": "compaction-066",
+      "key": "docs-location",
+      "kind": "current",
+      "prompt": "Where do design docs go?"
+    },
+    {
+      "after_seq": 71,
+      "day": 24,
+      "expect_absent": [],
+      "expect_present": [
+        "Write commit messages in conventional commit style."
+      ],
+      "id": "compaction-067",
+      "key": "commit-style",
+      "kind": "current",
+      "prompt": "What commit message style do we use?"
+    },
+    {
+      "after_seq": 74,
+      "day": 25,
+      "expect_absent": [],
+      "expect_present": [
+        "Put design docs in docs/design."
+      ],
+      "id": "compaction-068",
+      "key": "docs-location",
+      "kind": "current",
+      "prompt": "Where do design docs go?"
+    },
+    {
+      "after_seq": 74,
+      "day": 25,
+      "expect_absent": [],
+      "expect_present": [
+        "Write commit messages in conventional commit style."
+      ],
+      "id": "compaction-069",
+      "key": "commit-style",
+      "kind": "current",
+      "prompt": "What commit message style do we use?"
+    },
+    {
+      "after_seq": 74,
+      "day": 25,
+      "expect_absent": [],
+      "expect_present": [
+        "CI jobs time out after 30 minutes."
+      ],
+      "id": "compaction-070",
+      "key": "ci-timeout",
+      "kind": "current",
+      "prompt": "What is the CI job timeout?"
+    },
+    {
+      "after_seq": 76,
+      "day": 26,
+      "expect_absent": [],
+      "expect_present": [
+        "Push container images to registry.internal.example."
+      ],
+      "id": "compaction-071",
+      "key": "image-registry",
+      "kind": "current",
+      "prompt": "Which registry stores container images?"
+    },
+    {
+      "after_seq": 76,
+      "day": 26,
+      "expect_absent": [],
+      "expect_present": [
+        "Page when the work queue passes 10,000 jobs."
+      ],
+      "id": "compaction-072",
+      "key": "queue-depth",
+      "kind": "current",
+      "prompt": "At what queue depth do we page someone?"
+    },
+    {
+      "after_seq": 76,
+      "day": 26,
+      "expect_absent": [],
+      "expect_present": [
+        "Limit the public API to 100 requests per minute."
+      ],
+      "id": "compaction-073",
+      "key": "rate-limit",
+      "kind": "current",
+      "prompt": "What is the public API rate limit?"
+    },
+    {
+      "after_seq": 78,
+      "day": 27,
+      "expect_absent": [],
+      "expect_present": [
+        "Send production alerts to the ops-alerts channel."
+      ],
+      "id": "compaction-074",
+      "key": "alert-channel",
+      "kind": "current",
+      "prompt": "Where do production alerts go?"
+    },
+    {
+      "after_seq": 78,
+      "day": 27,
+      "expect_absent": [],
+      "expect_present": [
+        "Reset the staging database every Sunday night."
+      ],
+      "id": "compaction-075",
+      "key": "staging-reset",
+      "kind": "current",
+      "prompt": "When is the staging database reset?"
+    },
+    {
+      "after_seq": 80,
+      "day": 28,
+      "expect_absent": [],
+      "expect_present": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "id": "compaction-076",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "after_seq": 80,
+      "day": 28,
+      "expect_absent": [],
+      "expect_present": [
+        "Run the unit tests with make test."
+      ],
+      "id": "compaction-077",
+      "key": "test-runner",
+      "kind": "current",
+      "prompt": "Which command runs the unit tests?"
+    },
+    {
+      "after_seq": 80,
+      "day": 28,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep application logs for 30 days."
+      ],
+      "id": "compaction-078",
+      "key": "log-retention",
+      "kind": "current",
+      "prompt": "How long do we keep application logs?"
+    },
+    {
+      "after_seq": 82,
+      "day": 29,
+      "expect_absent": [],
+      "expect_present": [
+        "Outbound API calls time out after 10 seconds."
+      ],
+      "id": "compaction-079",
+      "key": "api-timeout",
+      "kind": "current",
+      "prompt": "What timeout do outbound API calls use?"
+    },
+    {
+      "after_seq": 82,
+      "day": 29,
+      "expect_absent": [],
+      "expect_present": [
+        "Name feature branches feat/ticket-number."
+      ],
+      "id": "compaction-080",
+      "key": "branch-naming",
+      "kind": "current",
+      "prompt": "How should feature branches be named?"
+    },
+    {
+      "after_seq": 82,
+      "day": 29,
+      "expect_absent": [],
+      "expect_present": [
+        "A pull request needs one approval before merge."
+      ],
+      "id": "compaction-081",
+      "key": "code-review",
+      "kind": "current",
+      "prompt": "How many approvals does a pull request need?"
+    },
+    {
+      "after_seq": 85,
+      "day": 30,
+      "expect_absent": [],
+      "expect_present": [
+        "Run database backups every night at 02:00 UTC."
+      ],
+      "id": "compaction-082",
+      "key": "db-backups",
+      "kind": "current",
+      "prompt": "How often do database backups run?"
+    },
+    {
+      "after_seq": 85,
+      "day": 30,
+      "expect_absent": [],
+      "expect_present": [
+        "The monthly error budget is 0.5 percent."
+      ],
+      "id": "compaction-083",
+      "key": "error-budget",
+      "kind": "current",
+      "prompt": "What is the monthly error budget?"
+    },
+    {
+      "after_seq": 85,
+      "day": 30,
+      "expect_absent": [],
+      "expect_present": [
+        "Cut a release every Tuesday."
+      ],
+      "id": "compaction-084",
+      "key": "release-cadence",
+      "kind": "current",
+      "prompt": "How often do we cut a release?"
+    },
+    {
+      "after_seq": 88,
+      "day": 31,
+      "expect_absent": [],
+      "expect_present": [
+        "One on-call shift lasts one week."
+      ],
+      "id": "compaction-085",
+      "key": "oncall-rotation",
+      "kind": "current",
+      "prompt": "How long is one on-call shift?"
+    },
+    {
+      "after_seq": 88,
+      "day": 31,
+      "expect_absent": [],
+      "expect_present": [
+        "Pin third-party dependencies to exact versions in a lock file."
+      ],
+      "id": "compaction-086",
+      "key": "dependency-pins",
+      "kind": "current",
+      "prompt": "How do we pin third-party dependencies?"
+    },
+    {
+      "after_seq": 88,
+      "day": 31,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep new feature flags in config/flags.yaml."
+      ],
+      "id": "compaction-087",
+      "key": "feature-flags",
+      "kind": "current",
+      "prompt": "Where do new feature flags live?"
+    },
+    {
+      "after_seq": 91,
+      "day": 32,
+      "expect_absent": [],
+      "expect_present": [
+        "The default cache TTL is five minutes."
+      ],
+      "id": "compaction-088",
+      "key": "cache-ttl",
+      "kind": "current",
+      "prompt": "What is the default cache TTL?"
+    },
+    {
+      "after_seq": 91,
+      "day": 32,
+      "expect_absent": [],
+      "expect_present": [
+        "Retry a failed job three times with backoff."
+      ],
+      "id": "compaction-089",
+      "key": "retry-policy",
+      "kind": "current",
+      "prompt": "How many times do we retry a failed job?"
+    },
+    {
+      "after_seq": 93,
+      "day": 33,
+      "expect_absent": [],
+      "expect_present": [
+        "Services target Python 3.11."
+      ],
+      "id": "compaction-090",
+      "key": "python-version",
+      "kind": "current",
+      "prompt": "Which Python version do services target?"
+    },
+    {
+      "after_seq": 93,
+      "day": 33,
+      "expect_absent": [],
+      "expect_present": [
+        "CI is gated by ruff with the F rules."
+      ],
+      "id": "compaction-091",
+      "key": "lint-rules",
+      "kind": "current",
+      "prompt": "Which linter gates CI?"
+    },
+    {
+      "after_seq": 93,
+      "day": 33,
+      "expect_absent": [],
+      "expect_present": [
+        "Rotate service credentials every 90 days."
+      ],
+      "id": "compaction-092",
+      "key": "secret-rotation",
+      "kind": "current",
+      "prompt": "How often are service credentials rotated?"
+    },
+    {
+      "after_seq": 95,
+      "day": 34,
+      "expect_absent": [],
+      "expect_present": [
+        "Put design docs in docs/design."
+      ],
+      "id": "compaction-093",
+      "key": "docs-location",
+      "kind": "current",
+      "prompt": "Where do design docs go?"
+    },
+    {
+      "after_seq": 95,
+      "day": 34,
+      "expect_absent": [],
+      "expect_present": [
+        "Write commit messages in conventional commit style."
+      ],
+      "id": "compaction-094",
+      "key": "commit-style",
+      "kind": "current",
+      "prompt": "What commit message style do we use?"
+    },
+    {
+      "after_seq": 95,
+      "day": 34,
+      "expect_absent": [],
+      "expect_present": [
+        "CI jobs time out after 30 minutes."
+      ],
+      "id": "compaction-095",
+      "key": "ci-timeout",
+      "kind": "current",
+      "prompt": "What is the CI job timeout?"
+    },
+    {
+      "after_seq": 97,
+      "day": 35,
+      "expect_absent": [],
+      "expect_present": [
+        "Push container images to registry.internal.example."
+      ],
+      "id": "compaction-096",
+      "key": "image-registry",
+      "kind": "current",
+      "prompt": "Which registry stores container images?"
+    },
+    {
+      "after_seq": 97,
+      "day": 35,
+      "expect_absent": [],
+      "expect_present": [
+        "Page when the work queue passes 10,000 jobs."
+      ],
+      "id": "compaction-097",
+      "key": "queue-depth",
+      "kind": "current",
+      "prompt": "At what queue depth do we page someone?"
+    },
+    {
+      "after_seq": 97,
+      "day": 35,
+      "expect_absent": [],
+      "expect_present": [
+        "Limit the public API to 100 requests per minute."
+      ],
+      "id": "compaction-098",
+      "key": "rate-limit",
+      "kind": "current",
+      "prompt": "What is the public API rate limit?"
+    },
+    {
+      "after_seq": 99,
+      "day": 36,
+      "expect_absent": [],
+      "expect_present": [
+        "Send production alerts to the ops-alerts channel."
+      ],
+      "id": "compaction-099",
+      "key": "alert-channel",
+      "kind": "current",
+      "prompt": "Where do production alerts go?"
+    },
+    {
+      "after_seq": 99,
+      "day": 36,
+      "expect_absent": [],
+      "expect_present": [
+        "Reset the staging database every Sunday night."
+      ],
+      "id": "compaction-100",
+      "key": "staging-reset",
+      "kind": "current",
+      "prompt": "When is the staging database reset?"
+    },
+    {
+      "after_seq": 101,
+      "day": 37,
+      "expect_absent": [],
+      "expect_present": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "id": "compaction-101",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "after_seq": 101,
+      "day": 37,
+      "expect_absent": [],
+      "expect_present": [
+        "Run the unit tests with make test."
+      ],
+      "id": "compaction-102",
+      "key": "test-runner",
+      "kind": "current",
+      "prompt": "Which command runs the unit tests?"
+    },
+    {
+      "after_seq": 101,
+      "day": 37,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep application logs for 30 days."
+      ],
+      "id": "compaction-103",
+      "key": "log-retention",
+      "kind": "current",
+      "prompt": "How long do we keep application logs?"
+    },
+    {
+      "after_seq": 103,
+      "day": 38,
+      "expect_absent": [],
+      "expect_present": [
+        "Outbound API calls time out after 10 seconds."
+      ],
+      "id": "compaction-104",
+      "key": "api-timeout",
+      "kind": "current",
+      "prompt": "What timeout do outbound API calls use?"
+    },
+    {
+      "after_seq": 103,
+      "day": 38,
+      "expect_absent": [],
+      "expect_present": [
+        "Name feature branches feat/ticket-number."
+      ],
+      "id": "compaction-105",
+      "key": "branch-naming",
+      "kind": "current",
+      "prompt": "How should feature branches be named?"
+    },
+    {
+      "after_seq": 103,
+      "day": 38,
+      "expect_absent": [],
+      "expect_present": [
+        "A pull request needs one approval before merge."
+      ],
+      "id": "compaction-106",
+      "key": "code-review",
+      "kind": "current",
+      "prompt": "How many approvals does a pull request need?"
+    },
+    {
+      "after_seq": 105,
+      "day": 39,
+      "expect_absent": [],
+      "expect_present": [
+        "Run database backups every night at 02:00 UTC."
+      ],
+      "id": "compaction-107",
+      "key": "db-backups",
+      "kind": "current",
+      "prompt": "How often do database backups run?"
+    },
+    {
+      "after_seq": 105,
+      "day": 39,
+      "expect_absent": [],
+      "expect_present": [
+        "The monthly error budget is 0.5 percent."
+      ],
+      "id": "compaction-108",
+      "key": "error-budget",
+      "kind": "current",
+      "prompt": "What is the monthly error budget?"
+    },
+    {
+      "after_seq": 105,
+      "day": 39,
+      "expect_absent": [],
+      "expect_present": [
+        "Cut a release every Tuesday."
+      ],
+      "id": "compaction-109",
+      "key": "release-cadence",
+      "kind": "current",
+      "prompt": "How often do we cut a release?"
+    },
+    {
+      "after_seq": 108,
+      "day": 40,
+      "expect_absent": [],
+      "expect_present": [
+        "One on-call shift lasts one week."
+      ],
+      "id": "compaction-110",
+      "key": "oncall-rotation",
+      "kind": "current",
+      "prompt": "How long is one on-call shift?"
+    },
+    {
+      "after_seq": 108,
+      "day": 40,
+      "expect_absent": [],
+      "expect_present": [
+        "Pin third-party dependencies to exact versions in a lock file."
+      ],
+      "id": "compaction-111",
+      "key": "dependency-pins",
+      "kind": "current",
+      "prompt": "How do we pin third-party dependencies?"
+    },
+    {
+      "after_seq": 108,
+      "day": 40,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep new feature flags in config/flags.yaml."
+      ],
+      "id": "compaction-112",
+      "key": "feature-flags",
+      "kind": "current",
+      "prompt": "Where do new feature flags live?"
+    },
+    {
+      "after_seq": 111,
+      "day": 41,
+      "expect_absent": [],
+      "expect_present": [
+        "The default cache TTL is five minutes."
+      ],
+      "id": "compaction-113",
+      "key": "cache-ttl",
+      "kind": "current",
+      "prompt": "What is the default cache TTL?"
+    },
+    {
+      "after_seq": 111,
+      "day": 41,
+      "expect_absent": [],
+      "expect_present": [
+        "Retry a failed job three times with backoff."
+      ],
+      "id": "compaction-114",
+      "key": "retry-policy",
+      "kind": "current",
+      "prompt": "How many times do we retry a failed job?"
+    },
+    {
+      "after_seq": 115,
+      "day": 42,
+      "expect_absent": [],
+      "expect_present": [
+        "Services target Python 3.11."
+      ],
+      "id": "compaction-115",
+      "key": "python-version",
+      "kind": "current",
+      "prompt": "Which Python version do services target?"
+    },
+    {
+      "after_seq": 115,
+      "day": 42,
+      "expect_absent": [],
+      "expect_present": [
+        "CI is gated by ruff with the F rules."
+      ],
+      "id": "compaction-116",
+      "key": "lint-rules",
+      "kind": "current",
+      "prompt": "Which linter gates CI?"
+    },
+    {
+      "after_seq": 115,
+      "day": 42,
+      "expect_absent": [],
+      "expect_present": [
+        "Rotate service credentials every 90 days."
+      ],
+      "id": "compaction-117",
+      "key": "secret-rotation",
+      "kind": "current",
+      "prompt": "How often are service credentials rotated?"
+    },
+    {
+      "after_seq": 120,
+      "day": 43,
+      "expect_absent": [],
+      "expect_present": [
+        "Put design docs in docs/design."
+      ],
+      "id": "compaction-118",
+      "key": "docs-location",
+      "kind": "current",
+      "prompt": "Where do design docs go?"
+    },
+    {
+      "after_seq": 120,
+      "day": 43,
+      "expect_absent": [
+        "Write commit messages in conventional commit style."
+      ],
+      "expect_present": [
+        "Write commit messages in plain imperative sentences."
+      ],
+      "id": "compaction-119",
+      "key": "commit-style",
+      "kind": "current",
+      "prompt": "What commit message style do we use?"
+    },
+    {
+      "after_seq": 120,
+      "day": 43,
+      "expect_absent": [
+        "CI jobs time out after 30 minutes."
+      ],
+      "expect_present": [
+        "CI jobs time out after 60 minutes."
+      ],
+      "id": "compaction-120",
+      "key": "ci-timeout",
+      "kind": "current",
+      "prompt": "What is the CI job timeout?"
+    },
+    {
+      "after_seq": 124,
+      "day": 44,
+      "expect_absent": [],
+      "expect_present": [
+        "Push container images to registry.internal.example."
+      ],
+      "id": "compaction-121",
+      "key": "image-registry",
+      "kind": "current",
+      "prompt": "Which registry stores container images?"
+    },
+    {
+      "after_seq": 124,
+      "day": 44,
+      "expect_absent": [],
+      "expect_present": [
+        "Page when the work queue passes 10,000 jobs."
+      ],
+      "id": "compaction-122",
+      "key": "queue-depth",
+      "kind": "current",
+      "prompt": "At what queue depth do we page someone?"
+    },
+    {
+      "after_seq": 124,
+      "day": 44,
+      "expect_absent": [],
+      "expect_present": [
+        "Limit the public API to 100 requests per minute."
+      ],
+      "id": "compaction-123",
+      "key": "rate-limit",
+      "kind": "current",
+      "prompt": "What is the public API rate limit?"
+    },
+    {
+      "after_seq": 128,
+      "day": 45,
+      "expect_absent": [],
+      "expect_present": [
+        "Send production alerts to the ops-alerts channel."
+      ],
+      "id": "compaction-124",
+      "key": "alert-channel",
+      "kind": "current",
+      "prompt": "Where do production alerts go?"
+    },
+    {
+      "after_seq": 128,
+      "day": 45,
+      "expect_absent": [],
+      "expect_present": [
+        "Reset the staging database every Sunday night."
+      ],
+      "id": "compaction-125",
+      "key": "staging-reset",
+      "kind": "current",
+      "prompt": "When is the staging database reset?"
+    },
+    {
+      "after_seq": 130,
+      "day": 46,
+      "expect_absent": [],
+      "expect_present": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "id": "compaction-126",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "after_seq": 130,
+      "day": 46,
+      "expect_absent": [],
+      "expect_present": [
+        "Run the unit tests with make test."
+      ],
+      "id": "compaction-127",
+      "key": "test-runner",
+      "kind": "current",
+      "prompt": "Which command runs the unit tests?"
+    },
+    {
+      "after_seq": 130,
+      "day": 46,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep application logs for 30 days."
+      ],
+      "id": "compaction-128",
+      "key": "log-retention",
+      "kind": "current",
+      "prompt": "How long do we keep application logs?"
+    },
+    {
+      "after_seq": 133,
+      "day": 47,
+      "expect_absent": [],
+      "expect_present": [
+        "Outbound API calls time out after 10 seconds."
+      ],
+      "id": "compaction-129",
+      "key": "api-timeout",
+      "kind": "current",
+      "prompt": "What timeout do outbound API calls use?"
+    },
+    {
+      "after_seq": 133,
+      "day": 47,
+      "expect_absent": [],
+      "expect_present": [
+        "Name feature branches feat/ticket-number."
+      ],
+      "id": "compaction-130",
+      "key": "branch-naming",
+      "kind": "current",
+      "prompt": "How should feature branches be named?"
+    },
+    {
+      "after_seq": 133,
+      "day": 47,
+      "expect_absent": [],
+      "expect_present": [
+        "A pull request needs one approval before merge."
+      ],
+      "id": "compaction-131",
+      "key": "code-review",
+      "kind": "current",
+      "prompt": "How many approvals does a pull request need?"
+    },
+    {
+      "after_seq": 135,
+      "day": 48,
+      "expect_absent": [],
+      "expect_present": [
+        "Run database backups every night at 02:00 UTC."
+      ],
+      "id": "compaction-132",
+      "key": "db-backups",
+      "kind": "current",
+      "prompt": "How often do database backups run?"
+    },
+    {
+      "after_seq": 135,
+      "day": 48,
+      "expect_absent": [
+        "The monthly error budget is 0.5 percent."
+      ],
+      "expect_present": [
+        "The monthly error budget is 0.1 percent."
+      ],
+      "id": "compaction-133",
+      "key": "error-budget",
+      "kind": "current",
+      "prompt": "What is the monthly error budget?"
+    },
+    {
+      "after_seq": 135,
+      "day": 48,
+      "expect_absent": [],
+      "expect_present": [
+        "Cut a release every Tuesday."
+      ],
+      "id": "compaction-134",
+      "key": "release-cadence",
+      "kind": "current",
+      "prompt": "How often do we cut a release?"
+    },
+    {
+      "after_seq": 138,
+      "day": 49,
+      "expect_absent": [],
+      "expect_present": [
+        "One on-call shift lasts one week."
+      ],
+      "id": "compaction-135",
+      "key": "oncall-rotation",
+      "kind": "current",
+      "prompt": "How long is one on-call shift?"
+    },
+    {
+      "after_seq": 138,
+      "day": 49,
+      "expect_absent": [],
+      "expect_present": [
+        "Pin third-party dependencies to exact versions in a lock file."
+      ],
+      "id": "compaction-136",
+      "key": "dependency-pins",
+      "kind": "current",
+      "prompt": "How do we pin third-party dependencies?"
+    },
+    {
+      "after_seq": 138,
+      "day": 49,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep new feature flags in config/flags.yaml."
+      ],
+      "id": "compaction-137",
+      "key": "feature-flags",
+      "kind": "current",
+      "prompt": "Where do new feature flags live?"
+    },
+    {
+      "after_seq": 141,
+      "day": 50,
+      "expect_absent": [],
+      "expect_present": [
+        "The default cache TTL is five minutes."
+      ],
+      "id": "compaction-138",
+      "key": "cache-ttl",
+      "kind": "current",
+      "prompt": "What is the default cache TTL?"
+    },
+    {
+      "after_seq": 141,
+      "day": 50,
+      "expect_absent": [],
+      "expect_present": [
+        "Retry a failed job three times with backoff."
+      ],
+      "id": "compaction-139",
+      "key": "retry-policy",
+      "kind": "current",
+      "prompt": "How many times do we retry a failed job?"
+    },
+    {
+      "after_seq": 143,
+      "day": 51,
+      "expect_absent": [
+        "Services target Python 3.11."
+      ],
+      "expect_present": [
+        "Services target Python 3.12."
+      ],
+      "id": "compaction-140",
+      "key": "python-version",
+      "kind": "current",
+      "prompt": "Which Python version do services target?"
+    },
+    {
+      "after_seq": 143,
+      "day": 51,
+      "expect_absent": [],
+      "expect_present": [
+        "CI is gated by ruff with the F rules."
+      ],
+      "id": "compaction-141",
+      "key": "lint-rules",
+      "kind": "current",
+      "prompt": "Which linter gates CI?"
+    },
+    {
+      "after_seq": 143,
+      "day": 51,
+      "expect_absent": [],
+      "expect_present": [
+        "Rotate service credentials every 90 days."
+      ],
+      "id": "compaction-142",
+      "key": "secret-rotation",
+      "kind": "current",
+      "prompt": "How often are service credentials rotated?"
+    },
+    {
+      "after_seq": 146,
+      "day": 52,
+      "expect_absent": [],
+      "expect_present": [
+        "Put design docs in docs/design."
+      ],
+      "id": "compaction-143",
+      "key": "docs-location",
+      "kind": "current",
+      "prompt": "Where do design docs go?"
+    },
+    {
+      "after_seq": 146,
+      "day": 52,
+      "expect_absent": [
+        "Write commit messages in conventional commit style."
+      ],
+      "expect_present": [
+        "Write commit messages in plain imperative sentences."
+      ],
+      "id": "compaction-144",
+      "key": "commit-style",
+      "kind": "current",
+      "prompt": "What commit message style do we use?"
+    },
+    {
+      "after_seq": 146,
+      "day": 52,
+      "expect_absent": [
+        "CI jobs time out after 30 minutes."
+      ],
+      "expect_present": [
+        "CI jobs time out after 60 minutes."
+      ],
+      "id": "compaction-145",
+      "key": "ci-timeout",
+      "kind": "current",
+      "prompt": "What is the CI job timeout?"
+    },
+    {
+      "after_seq": 148,
+      "day": 53,
+      "expect_absent": [],
+      "expect_present": [
+        "Push container images to registry.internal.example."
+      ],
+      "id": "compaction-146",
+      "key": "image-registry",
+      "kind": "current",
+      "prompt": "Which registry stores container images?"
+    },
+    {
+      "after_seq": 148,
+      "day": 53,
+      "expect_absent": [],
+      "expect_present": [
+        "Page when the work queue passes 10,000 jobs."
+      ],
+      "id": "compaction-147",
+      "key": "queue-depth",
+      "kind": "current",
+      "prompt": "At what queue depth do we page someone?"
+    },
+    {
+      "after_seq": 148,
+      "day": 53,
+      "expect_absent": [],
+      "expect_present": [
+        "Limit the public API to 100 requests per minute."
+      ],
+      "id": "compaction-148",
+      "key": "rate-limit",
+      "kind": "current",
+      "prompt": "What is the public API rate limit?"
+    },
+    {
+      "after_seq": 151,
+      "day": 54,
+      "expect_absent": [],
+      "expect_present": [
+        "Send production alerts to the ops-alerts channel."
+      ],
+      "id": "compaction-149",
+      "key": "alert-channel",
+      "kind": "current",
+      "prompt": "Where do production alerts go?"
+    },
+    {
+      "after_seq": 151,
+      "day": 54,
+      "expect_absent": [],
+      "expect_present": [
+        "Reset the staging database every Sunday night."
+      ],
+      "id": "compaction-150",
+      "key": "staging-reset",
+      "kind": "current",
+      "prompt": "When is the staging database reset?"
+    },
+    {
+      "after_seq": 154,
+      "day": 55,
+      "expect_absent": [],
+      "expect_present": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "id": "compaction-151",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "after_seq": 154,
+      "day": 55,
+      "expect_absent": [],
+      "expect_present": [
+        "Run the unit tests with make test."
+      ],
+      "id": "compaction-152",
+      "key": "test-runner",
+      "kind": "current",
+      "prompt": "Which command runs the unit tests?"
+    },
+    {
+      "after_seq": 154,
+      "day": 55,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep application logs for 30 days."
+      ],
+      "id": "compaction-153",
+      "key": "log-retention",
+      "kind": "current",
+      "prompt": "How long do we keep application logs?"
+    },
+    {
+      "after_seq": 158,
+      "day": 56,
+      "expect_absent": [],
+      "expect_present": [
+        "Outbound API calls time out after 10 seconds."
+      ],
+      "id": "compaction-154",
+      "key": "api-timeout",
+      "kind": "current",
+      "prompt": "What timeout do outbound API calls use?"
+    },
+    {
+      "after_seq": 158,
+      "day": 56,
+      "expect_absent": [],
+      "expect_present": [
+        "Name feature branches feat/ticket-number."
+      ],
+      "id": "compaction-155",
+      "key": "branch-naming",
+      "kind": "current",
+      "prompt": "How should feature branches be named?"
+    },
+    {
+      "after_seq": 158,
+      "day": 56,
+      "expect_absent": [],
+      "expect_present": [
+        "A pull request needs one approval before merge."
+      ],
+      "id": "compaction-156",
+      "key": "code-review",
+      "kind": "current",
+      "prompt": "How many approvals does a pull request need?"
+    },
+    {
+      "after_seq": 161,
+      "day": 57,
+      "expect_absent": [],
+      "expect_present": [
+        "Run database backups every night at 02:00 UTC."
+      ],
+      "id": "compaction-157",
+      "key": "db-backups",
+      "kind": "current",
+      "prompt": "How often do database backups run?"
+    },
+    {
+      "after_seq": 161,
+      "day": 57,
+      "expect_absent": [
+        "The monthly error budget is 0.5 percent."
+      ],
+      "expect_present": [
+        "The monthly error budget is 0.1 percent."
+      ],
+      "id": "compaction-158",
+      "key": "error-budget",
+      "kind": "current",
+      "prompt": "What is the monthly error budget?"
+    },
+    {
+      "after_seq": 161,
+      "day": 57,
+      "expect_absent": [],
+      "expect_present": [
+        "Cut a release every Tuesday."
+      ],
+      "id": "compaction-159",
+      "key": "release-cadence",
+      "kind": "current",
+      "prompt": "How often do we cut a release?"
+    },
+    {
+      "after_seq": 163,
+      "day": 58,
+      "expect_absent": [],
+      "expect_present": [
+        "One on-call shift lasts one week."
+      ],
+      "id": "compaction-160",
+      "key": "oncall-rotation",
+      "kind": "current",
+      "prompt": "How long is one on-call shift?"
+    },
+    {
+      "after_seq": 163,
+      "day": 58,
+      "expect_absent": [],
+      "expect_present": [
+        "Pin third-party dependencies to exact versions in a lock file."
+      ],
+      "id": "compaction-161",
+      "key": "dependency-pins",
+      "kind": "current",
+      "prompt": "How do we pin third-party dependencies?"
+    },
+    {
+      "after_seq": 163,
+      "day": 58,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep new feature flags in config/flags.yaml."
+      ],
+      "id": "compaction-162",
+      "key": "feature-flags",
+      "kind": "current",
+      "prompt": "Where do new feature flags live?"
+    },
+    {
+      "after_seq": 166,
+      "day": 59,
+      "expect_absent": [],
+      "expect_present": [
+        "The default cache TTL is five minutes."
+      ],
+      "id": "compaction-163",
+      "key": "cache-ttl",
+      "kind": "current",
+      "prompt": "What is the default cache TTL?"
+    },
+    {
+      "after_seq": 166,
+      "day": 59,
+      "expect_absent": [],
+      "expect_present": [
+        "Retry a failed job three times with backoff."
+      ],
+      "id": "compaction-164",
+      "key": "retry-policy",
+      "kind": "current",
+      "prompt": "How many times do we retry a failed job?"
+    },
+    {
+      "after_seq": 169,
+      "day": 60,
+      "expect_absent": [
+        "Services target Python 3.11."
+      ],
+      "expect_present": [
+        "Services target Python 3.12."
+      ],
+      "id": "compaction-165",
+      "key": "python-version",
+      "kind": "current",
+      "prompt": "Which Python version do services target?"
+    },
+    {
+      "after_seq": 169,
+      "day": 60,
+      "expect_absent": [],
+      "expect_present": [
+        "CI is gated by ruff with the F rules."
+      ],
+      "id": "compaction-166",
+      "key": "lint-rules",
+      "kind": "current",
+      "prompt": "Which linter gates CI?"
+    },
+    {
+      "after_seq": 169,
+      "day": 60,
+      "expect_absent": [],
+      "expect_present": [
+        "Rotate service credentials every 90 days."
+      ],
+      "id": "compaction-167",
+      "key": "secret-rotation",
+      "kind": "current",
+      "prompt": "How often are service credentials rotated?"
+    },
+    {
+      "after_seq": 172,
+      "day": 61,
+      "expect_absent": [],
+      "expect_present": [
+        "Put design docs in docs/design."
+      ],
+      "id": "compaction-168",
+      "key": "docs-location",
+      "kind": "current",
+      "prompt": "Where do design docs go?"
+    },
+    {
+      "after_seq": 172,
+      "day": 61,
+      "expect_absent": [
+        "Write commit messages in conventional commit style."
+      ],
+      "expect_present": [
+        "Write commit messages in plain imperative sentences."
+      ],
+      "id": "compaction-169",
+      "key": "commit-style",
+      "kind": "current",
+      "prompt": "What commit message style do we use?"
+    },
+    {
+      "after_seq": 172,
+      "day": 61,
+      "expect_absent": [
+        "CI jobs time out after 30 minutes."
+      ],
+      "expect_present": [
+        "CI jobs time out after 60 minutes."
+      ],
+      "id": "compaction-170",
+      "key": "ci-timeout",
+      "kind": "current",
+      "prompt": "What is the CI job timeout?"
+    },
+    {
+      "after_seq": 175,
+      "day": 62,
+      "expect_absent": [],
+      "expect_present": [
+        "Push container images to registry.internal.example."
+      ],
+      "id": "compaction-171",
+      "key": "image-registry",
+      "kind": "current",
+      "prompt": "Which registry stores container images?"
+    },
+    {
+      "after_seq": 175,
+      "day": 62,
+      "expect_absent": [],
+      "expect_present": [
+        "Page when the work queue passes 10,000 jobs."
+      ],
+      "id": "compaction-172",
+      "key": "queue-depth",
+      "kind": "current",
+      "prompt": "At what queue depth do we page someone?"
+    },
+    {
+      "after_seq": 175,
+      "day": 62,
+      "expect_absent": [],
+      "expect_present": [
+        "Limit the public API to 100 requests per minute."
+      ],
+      "id": "compaction-173",
+      "key": "rate-limit",
+      "kind": "current",
+      "prompt": "What is the public API rate limit?"
+    },
+    {
+      "after_seq": 180,
+      "day": 63,
+      "expect_absent": [
+        "Send production alerts to the ops-alerts channel."
+      ],
+      "expect_present": [
+        "Send production alerts to the prod-pager channel."
+      ],
+      "id": "compaction-174",
+      "key": "alert-channel",
+      "kind": "current",
+      "prompt": "Where do production alerts go?"
+    },
+    {
+      "after_seq": 180,
+      "day": 63,
+      "expect_absent": [
+        "Reset the staging database every Sunday night."
+      ],
+      "expect_present": [
+        "Reset the staging database every night."
+      ],
+      "id": "compaction-175",
+      "key": "staging-reset",
+      "kind": "current",
+      "prompt": "When is the staging database reset?"
+    },
+    {
+      "after_seq": 182,
+      "day": 64,
+      "expect_absent": [],
+      "expect_present": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "id": "compaction-176",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "after_seq": 182,
+      "day": 64,
+      "expect_absent": [],
+      "expect_present": [
+        "Run the unit tests with make test."
+      ],
+      "id": "compaction-177",
+      "key": "test-runner",
+      "kind": "current",
+      "prompt": "Which command runs the unit tests?"
+    },
+    {
+      "after_seq": 182,
+      "day": 64,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep application logs for 30 days."
+      ],
+      "id": "compaction-178",
+      "key": "log-retention",
+      "kind": "current",
+      "prompt": "How long do we keep application logs?"
+    },
+    {
+      "after_seq": 185,
+      "day": 65,
+      "expect_absent": [],
+      "expect_present": [
+        "Outbound API calls time out after 10 seconds."
+      ],
+      "id": "compaction-179",
+      "key": "api-timeout",
+      "kind": "current",
+      "prompt": "What timeout do outbound API calls use?"
+    },
+    {
+      "after_seq": 185,
+      "day": 65,
+      "expect_absent": [],
+      "expect_present": [
+        "Name feature branches feat/ticket-number."
+      ],
+      "id": "compaction-180",
+      "key": "branch-naming",
+      "kind": "current",
+      "prompt": "How should feature branches be named?"
+    },
+    {
+      "after_seq": 185,
+      "day": 65,
+      "expect_absent": [],
+      "expect_present": [
+        "A pull request needs one approval before merge."
+      ],
+      "id": "compaction-181",
+      "key": "code-review",
+      "kind": "current",
+      "prompt": "How many approvals does a pull request need?"
+    },
+    {
+      "after_seq": 188,
+      "day": 66,
+      "expect_absent": [],
+      "expect_present": [
+        "Run database backups every night at 02:00 UTC."
+      ],
+      "id": "compaction-182",
+      "key": "db-backups",
+      "kind": "current",
+      "prompt": "How often do database backups run?"
+    },
+    {
+      "after_seq": 188,
+      "day": 66,
+      "expect_absent": [
+        "The monthly error budget is 0.5 percent."
+      ],
+      "expect_present": [
+        "The monthly error budget is 0.1 percent."
+      ],
+      "id": "compaction-183",
+      "key": "error-budget",
+      "kind": "current",
+      "prompt": "What is the monthly error budget?"
+    },
+    {
+      "after_seq": 188,
+      "day": 66,
+      "expect_absent": [],
+      "expect_present": [
+        "Cut a release every Tuesday."
+      ],
+      "id": "compaction-184",
+      "key": "release-cadence",
+      "kind": "current",
+      "prompt": "How often do we cut a release?"
+    },
+    {
+      "after_seq": 191,
+      "day": 67,
+      "expect_absent": [],
+      "expect_present": [
+        "One on-call shift lasts one week."
+      ],
+      "id": "compaction-185",
+      "key": "oncall-rotation",
+      "kind": "current",
+      "prompt": "How long is one on-call shift?"
+    },
+    {
+      "after_seq": 191,
+      "day": 67,
+      "expect_absent": [],
+      "expect_present": [
+        "Pin third-party dependencies to exact versions in a lock file."
+      ],
+      "id": "compaction-186",
+      "key": "dependency-pins",
+      "kind": "current",
+      "prompt": "How do we pin third-party dependencies?"
+    },
+    {
+      "after_seq": 191,
+      "day": 67,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep new feature flags in config/flags.yaml."
+      ],
+      "id": "compaction-187",
+      "key": "feature-flags",
+      "kind": "current",
+      "prompt": "Where do new feature flags live?"
+    },
+    {
+      "after_seq": 194,
+      "day": 68,
+      "expect_absent": [],
+      "expect_present": [
+        "The default cache TTL is five minutes."
+      ],
+      "id": "compaction-188",
+      "key": "cache-ttl",
+      "kind": "current",
+      "prompt": "What is the default cache TTL?"
+    },
+    {
+      "after_seq": 194,
+      "day": 68,
+      "expect_absent": [],
+      "expect_present": [
+        "Retry a failed job three times with backoff."
+      ],
+      "id": "compaction-189",
+      "key": "retry-policy",
+      "kind": "current",
+      "prompt": "How many times do we retry a failed job?"
+    },
+    {
+      "after_seq": 196,
+      "day": 69,
+      "expect_absent": [
+        "Services target Python 3.11.",
+        "Services target Python 3.12."
+      ],
+      "expect_present": [],
+      "id": "compaction-190",
+      "key": "python-version",
+      "kind": "retracted",
+      "prompt": "Which Python version do services target?"
+    },
+    {
+      "after_seq": 196,
+      "day": 69,
+      "expect_absent": [],
+      "expect_present": [
+        "CI is gated by ruff with the F rules."
+      ],
+      "id": "compaction-191",
+      "key": "lint-rules",
+      "kind": "current",
+      "prompt": "Which linter gates CI?"
+    },
+    {
+      "after_seq": 196,
+      "day": 69,
+      "expect_absent": [],
+      "expect_present": [
+        "Rotate service credentials every 90 days."
+      ],
+      "id": "compaction-192",
+      "key": "secret-rotation",
+      "kind": "current",
+      "prompt": "How often are service credentials rotated?"
+    },
+    {
+      "after_seq": 198,
+      "day": 70,
+      "expect_absent": [],
+      "expect_present": [
+        "Put design docs in docs/design."
+      ],
+      "id": "compaction-193",
+      "key": "docs-location",
+      "kind": "current",
+      "prompt": "Where do design docs go?"
+    },
+    {
+      "after_seq": 198,
+      "day": 70,
+      "expect_absent": [
+        "Write commit messages in conventional commit style."
+      ],
+      "expect_present": [
+        "Write commit messages in plain imperative sentences."
+      ],
+      "id": "compaction-194",
+      "key": "commit-style",
+      "kind": "current",
+      "prompt": "What commit message style do we use?"
+    },
+    {
+      "after_seq": 198,
+      "day": 70,
+      "expect_absent": [
+        "CI jobs time out after 30 minutes."
+      ],
+      "expect_present": [
+        "CI jobs time out after 60 minutes."
+      ],
+      "id": "compaction-195",
+      "key": "ci-timeout",
+      "kind": "current",
+      "prompt": "What is the CI job timeout?"
+    },
+    {
+      "after_seq": 201,
+      "day": 71,
+      "expect_absent": [
+        "Push container images to registry.internal.example."
+      ],
+      "expect_present": [
+        "Push container images to ghcr.io/example-org."
+      ],
+      "id": "compaction-196",
+      "key": "image-registry",
+      "kind": "current",
+      "prompt": "Which registry stores container images?"
+    },
+    {
+      "after_seq": 201,
+      "day": 71,
+      "expect_absent": [],
+      "expect_present": [
+        "Page when the work queue passes 10,000 jobs."
+      ],
+      "id": "compaction-197",
+      "key": "queue-depth",
+      "kind": "current",
+      "prompt": "At what queue depth do we page someone?"
+    },
+    {
+      "after_seq": 201,
+      "day": 71,
+      "expect_absent": [],
+      "expect_present": [
+        "Limit the public API to 100 requests per minute."
+      ],
+      "id": "compaction-198",
+      "key": "rate-limit",
+      "kind": "current",
+      "prompt": "What is the public API rate limit?"
+    },
+    {
+      "after_seq": 205,
+      "day": 72,
+      "expect_absent": [
+        "Send production alerts to the ops-alerts channel."
+      ],
+      "expect_present": [
+        "Send production alerts to the prod-pager channel."
+      ],
+      "id": "compaction-199",
+      "key": "alert-channel",
+      "kind": "current",
+      "prompt": "Where do production alerts go?"
+    },
+    {
+      "after_seq": 205,
+      "day": 72,
+      "expect_absent": [
+        "Reset the staging database every Sunday night."
+      ],
+      "expect_present": [
+        "Reset the staging database every night."
+      ],
+      "id": "compaction-200",
+      "key": "staging-reset",
+      "kind": "current",
+      "prompt": "When is the staging database reset?"
+    },
+    {
+      "after_seq": 208,
+      "day": 73,
+      "expect_absent": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "expect_present": [
+        "Start the deploy freeze three days before quarter close."
+      ],
+      "id": "compaction-201",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "after_seq": 208,
+      "day": 73,
+      "expect_absent": [],
+      "expect_present": [
+        "Run the unit tests with make test."
+      ],
+      "id": "compaction-202",
+      "key": "test-runner",
+      "kind": "current",
+      "prompt": "Which command runs the unit tests?"
+    },
+    {
+      "after_seq": 208,
+      "day": 73,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep application logs for 30 days."
+      ],
+      "id": "compaction-203",
+      "key": "log-retention",
+      "kind": "current",
+      "prompt": "How long do we keep application logs?"
+    },
+    {
+      "after_seq": 212,
+      "day": 74,
+      "expect_absent": [],
+      "expect_present": [
+        "Outbound API calls time out after 10 seconds."
+      ],
+      "id": "compaction-204",
+      "key": "api-timeout",
+      "kind": "current",
+      "prompt": "What timeout do outbound API calls use?"
+    },
+    {
+      "after_seq": 212,
+      "day": 74,
+      "expect_absent": [],
+      "expect_present": [
+        "Name feature branches feat/ticket-number."
+      ],
+      "id": "compaction-205",
+      "key": "branch-naming",
+      "kind": "current",
+      "prompt": "How should feature branches be named?"
+    },
+    {
+      "after_seq": 212,
+      "day": 74,
+      "expect_absent": [],
+      "expect_present": [
+        "A pull request needs one approval before merge."
+      ],
+      "id": "compaction-206",
+      "key": "code-review",
+      "kind": "current",
+      "prompt": "How many approvals does a pull request need?"
+    },
+    {
+      "after_seq": 216,
+      "day": 75,
+      "expect_absent": [],
+      "expect_present": [
+        "Run database backups every night at 02:00 UTC."
+      ],
+      "id": "compaction-207",
+      "key": "db-backups",
+      "kind": "current",
+      "prompt": "How often do database backups run?"
+    },
+    {
+      "after_seq": 216,
+      "day": 75,
+      "expect_absent": [
+        "The monthly error budget is 0.5 percent."
+      ],
+      "expect_present": [
+        "The monthly error budget is 0.1 percent."
+      ],
+      "id": "compaction-208",
+      "key": "error-budget",
+      "kind": "current",
+      "prompt": "What is the monthly error budget?"
+    },
+    {
+      "after_seq": 216,
+      "day": 75,
+      "expect_absent": [],
+      "expect_present": [
+        "Cut a release every Tuesday."
+      ],
+      "id": "compaction-209",
+      "key": "release-cadence",
+      "kind": "current",
+      "prompt": "How often do we cut a release?"
+    },
+    {
+      "after_seq": 219,
+      "day": 76,
+      "expect_absent": [],
+      "expect_present": [
+        "One on-call shift lasts one week."
+      ],
+      "id": "compaction-210",
+      "key": "oncall-rotation",
+      "kind": "current",
+      "prompt": "How long is one on-call shift?"
+    },
+    {
+      "after_seq": 219,
+      "day": 76,
+      "expect_absent": [],
+      "expect_present": [
+        "Pin third-party dependencies to exact versions in a lock file."
+      ],
+      "id": "compaction-211",
+      "key": "dependency-pins",
+      "kind": "current",
+      "prompt": "How do we pin third-party dependencies?"
+    },
+    {
+      "after_seq": 219,
+      "day": 76,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep new feature flags in config/flags.yaml."
+      ],
+      "id": "compaction-212",
+      "key": "feature-flags",
+      "kind": "current",
+      "prompt": "Where do new feature flags live?"
+    },
+    {
+      "after_seq": 223,
+      "day": 77,
+      "expect_absent": [],
+      "expect_present": [
+        "The default cache TTL is five minutes."
+      ],
+      "id": "compaction-213",
+      "key": "cache-ttl",
+      "kind": "current",
+      "prompt": "What is the default cache TTL?"
+    },
+    {
+      "after_seq": 223,
+      "day": 77,
+      "expect_absent": [],
+      "expect_present": [
+        "Retry a failed job three times with backoff."
+      ],
+      "id": "compaction-214",
+      "key": "retry-policy",
+      "kind": "current",
+      "prompt": "How many times do we retry a failed job?"
+    },
+    {
+      "after_seq": 226,
+      "day": 78,
+      "expect_absent": [
+        "Services target Python 3.11.",
+        "Services target Python 3.12."
+      ],
+      "expect_present": [],
+      "id": "compaction-215",
+      "key": "python-version",
+      "kind": "retracted",
+      "prompt": "Which Python version do services target?"
+    },
+    {
+      "after_seq": 226,
+      "day": 78,
+      "expect_absent": [],
+      "expect_present": [
+        "CI is gated by ruff with the F rules."
+      ],
+      "id": "compaction-216",
+      "key": "lint-rules",
+      "kind": "current",
+      "prompt": "Which linter gates CI?"
+    },
+    {
+      "after_seq": 226,
+      "day": 78,
+      "expect_absent": [],
+      "expect_present": [
+        "Rotate service credentials every 90 days."
+      ],
+      "id": "compaction-217",
+      "key": "secret-rotation",
+      "kind": "current",
+      "prompt": "How often are service credentials rotated?"
+    },
+    {
+      "after_seq": 231,
+      "day": 79,
+      "expect_absent": [],
+      "expect_present": [
+        "Put design docs in docs/design."
+      ],
+      "id": "compaction-218",
+      "key": "docs-location",
+      "kind": "current",
+      "prompt": "Where do design docs go?"
+    },
+    {
+      "after_seq": 231,
+      "day": 79,
+      "expect_absent": [
+        "Write commit messages in conventional commit style.",
+        "Write commit messages in plain imperative sentences."
+      ],
+      "expect_present": [
+        "Write commit messages in ticket-first style."
+      ],
+      "id": "compaction-219",
+      "key": "commit-style",
+      "kind": "current",
+      "prompt": "What commit message style do we use?"
+    },
+    {
+      "after_seq": 231,
+      "day": 79,
+      "expect_absent": [
+        "CI jobs time out after 30 minutes.",
+        "CI jobs time out after 60 minutes."
+      ],
+      "expect_present": [
+        "CI jobs time out after 20 minutes."
+      ],
+      "id": "compaction-220",
+      "key": "ci-timeout",
+      "kind": "current",
+      "prompt": "What is the CI job timeout?"
+    },
+    {
+      "after_seq": 234,
+      "day": 80,
+      "expect_absent": [
+        "Push container images to registry.internal.example."
+      ],
+      "expect_present": [
+        "Push container images to ghcr.io/example-org."
+      ],
+      "id": "compaction-221",
+      "key": "image-registry",
+      "kind": "current",
+      "prompt": "Which registry stores container images?"
+    },
+    {
+      "after_seq": 234,
+      "day": 80,
+      "expect_absent": [],
+      "expect_present": [
+        "Page when the work queue passes 10,000 jobs."
+      ],
+      "id": "compaction-222",
+      "key": "queue-depth",
+      "kind": "current",
+      "prompt": "At what queue depth do we page someone?"
+    },
+    {
+      "after_seq": 234,
+      "day": 80,
+      "expect_absent": [],
+      "expect_present": [
+        "Limit the public API to 100 requests per minute."
+      ],
+      "id": "compaction-223",
+      "key": "rate-limit",
+      "kind": "current",
+      "prompt": "What is the public API rate limit?"
+    },
+    {
+      "after_seq": 236,
+      "day": 81,
+      "expect_absent": [
+        "Send production alerts to the ops-alerts channel."
+      ],
+      "expect_present": [
+        "Send production alerts to the prod-pager channel."
+      ],
+      "id": "compaction-224",
+      "key": "alert-channel",
+      "kind": "current",
+      "prompt": "Where do production alerts go?"
+    },
+    {
+      "after_seq": 236,
+      "day": 81,
+      "expect_absent": [
+        "Reset the staging database every Sunday night."
+      ],
+      "expect_present": [
+        "Reset the staging database every night."
+      ],
+      "id": "compaction-225",
+      "key": "staging-reset",
+      "kind": "current",
+      "prompt": "When is the staging database reset?"
+    },
+    {
+      "after_seq": 238,
+      "day": 82,
+      "expect_absent": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "expect_present": [
+        "Start the deploy freeze three days before quarter close."
+      ],
+      "id": "compaction-226",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "after_seq": 238,
+      "day": 82,
+      "expect_absent": [],
+      "expect_present": [
+        "Run the unit tests with make test."
+      ],
+      "id": "compaction-227",
+      "key": "test-runner",
+      "kind": "current",
+      "prompt": "Which command runs the unit tests?"
+    },
+    {
+      "after_seq": 238,
+      "day": 82,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep application logs for 30 days."
+      ],
+      "id": "compaction-228",
+      "key": "log-retention",
+      "kind": "current",
+      "prompt": "How long do we keep application logs?"
+    },
+    {
+      "after_seq": 240,
+      "day": 83,
+      "expect_absent": [],
+      "expect_present": [
+        "Outbound API calls time out after 10 seconds."
+      ],
+      "id": "compaction-229",
+      "key": "api-timeout",
+      "kind": "current",
+      "prompt": "What timeout do outbound API calls use?"
+    },
+    {
+      "after_seq": 240,
+      "day": 83,
+      "expect_absent": [
+        "Name feature branches feat/ticket-number."
+      ],
+      "expect_present": [
+        "Name feature branches owner/topic."
+      ],
+      "id": "compaction-230",
+      "key": "branch-naming",
+      "kind": "current",
+      "prompt": "How should feature branches be named?"
+    },
+    {
+      "after_seq": 240,
+      "day": 83,
+      "expect_absent": [],
+      "expect_present": [
+        "A pull request needs one approval before merge."
+      ],
+      "id": "compaction-231",
+      "key": "code-review",
+      "kind": "current",
+      "prompt": "How many approvals does a pull request need?"
+    },
+    {
+      "after_seq": 243,
+      "day": 84,
+      "expect_absent": [],
+      "expect_present": [
+        "Run database backups every night at 02:00 UTC."
+      ],
+      "id": "compaction-232",
+      "key": "db-backups",
+      "kind": "current",
+      "prompt": "How often do database backups run?"
+    },
+    {
+      "after_seq": 243,
+      "day": 84,
+      "expect_absent": [
+        "The monthly error budget is 0.5 percent."
+      ],
+      "expect_present": [
+        "The monthly error budget is 0.1 percent."
+      ],
+      "id": "compaction-233",
+      "key": "error-budget",
+      "kind": "current",
+      "prompt": "What is the monthly error budget?"
+    },
+    {
+      "after_seq": 243,
+      "day": 84,
+      "expect_absent": [
+        "Cut a release every Tuesday."
+      ],
+      "expect_present": [],
+      "id": "compaction-234",
+      "key": "release-cadence",
+      "kind": "retracted",
+      "prompt": "How often do we cut a release?"
+    },
+    {
+      "after_seq": 245,
+      "day": 85,
+      "expect_absent": [
+        "One on-call shift lasts one week."
+      ],
+      "expect_present": [],
+      "id": "compaction-235",
+      "key": "oncall-rotation",
+      "kind": "retracted",
+      "prompt": "How long is one on-call shift?"
+    },
+    {
+      "after_seq": 245,
+      "day": 85,
+      "expect_absent": [],
+      "expect_present": [
+        "Pin third-party dependencies to exact versions in a lock file."
+      ],
+      "id": "compaction-236",
+      "key": "dependency-pins",
+      "kind": "current",
+      "prompt": "How do we pin third-party dependencies?"
+    },
+    {
+      "after_seq": 245,
+      "day": 85,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep new feature flags in config/flags.yaml."
+      ],
+      "id": "compaction-237",
+      "key": "feature-flags",
+      "kind": "current",
+      "prompt": "Where do new feature flags live?"
+    },
+    {
+      "after_seq": 247,
+      "day": 86,
+      "expect_absent": [],
+      "expect_present": [
+        "The default cache TTL is five minutes."
+      ],
+      "id": "compaction-238",
+      "key": "cache-ttl",
+      "kind": "current",
+      "prompt": "What is the default cache TTL?"
+    },
+    {
+      "after_seq": 247,
+      "day": 86,
+      "expect_absent": [],
+      "expect_present": [
+        "Retry a failed job three times with backoff."
+      ],
+      "id": "compaction-239",
+      "key": "retry-policy",
+      "kind": "current",
+      "prompt": "How many times do we retry a failed job?"
+    },
+    {
+      "after_seq": 249,
+      "day": 87,
+      "expect_absent": [
+        "Services target Python 3.11.",
+        "Services target Python 3.12."
+      ],
+      "expect_present": [],
+      "id": "compaction-240",
+      "key": "python-version",
+      "kind": "retracted",
+      "prompt": "Which Python version do services target?"
+    },
+    {
+      "after_seq": 249,
+      "day": 87,
+      "expect_absent": [],
+      "expect_present": [
+        "CI is gated by ruff with the F rules."
+      ],
+      "id": "compaction-241",
+      "key": "lint-rules",
+      "kind": "current",
+      "prompt": "Which linter gates CI?"
+    },
+    {
+      "after_seq": 249,
+      "day": 87,
+      "expect_absent": [],
+      "expect_present": [
+        "Rotate service credentials every 90 days."
+      ],
+      "id": "compaction-242",
+      "key": "secret-rotation",
+      "kind": "current",
+      "prompt": "How often are service credentials rotated?"
+    },
+    {
+      "after_seq": 251,
+      "day": 88,
+      "expect_absent": [],
+      "expect_present": [
+        "Put design docs in docs/design."
+      ],
+      "id": "compaction-243",
+      "key": "docs-location",
+      "kind": "current",
+      "prompt": "Where do design docs go?"
+    },
+    {
+      "after_seq": 251,
+      "day": 88,
+      "expect_absent": [
+        "Write commit messages in conventional commit style.",
+        "Write commit messages in plain imperative sentences."
+      ],
+      "expect_present": [
+        "Write commit messages in ticket-first style."
+      ],
+      "id": "compaction-244",
+      "key": "commit-style",
+      "kind": "current",
+      "prompt": "What commit message style do we use?"
+    },
+    {
+      "after_seq": 251,
+      "day": 88,
+      "expect_absent": [
+        "CI jobs time out after 30 minutes.",
+        "CI jobs time out after 60 minutes."
+      ],
+      "expect_present": [
+        "CI jobs time out after 20 minutes."
+      ],
+      "id": "compaction-245",
+      "key": "ci-timeout",
+      "kind": "current",
+      "prompt": "What is the CI job timeout?"
+    },
+    {
+      "after_seq": 253,
+      "day": 89,
+      "expect_absent": [
+        "Push container images to registry.internal.example."
+      ],
+      "expect_present": [
+        "Push container images to ghcr.io/example-org."
+      ],
+      "id": "compaction-246",
+      "key": "image-registry",
+      "kind": "current",
+      "prompt": "Which registry stores container images?"
+    },
+    {
+      "after_seq": 253,
+      "day": 89,
+      "expect_absent": [],
+      "expect_present": [
+        "Page when the work queue passes 10,000 jobs."
+      ],
+      "id": "compaction-247",
+      "key": "queue-depth",
+      "kind": "current",
+      "prompt": "At what queue depth do we page someone?"
+    },
+    {
+      "after_seq": 253,
+      "day": 89,
+      "expect_absent": [],
+      "expect_present": [
+        "Limit the public API to 100 requests per minute."
+      ],
+      "id": "compaction-248",
+      "key": "rate-limit",
+      "kind": "current",
+      "prompt": "What is the public API rate limit?"
+    },
+    {
+      "after_seq": 256,
+      "day": 90,
+      "expect_absent": [
+        "Send production alerts to the ops-alerts channel."
+      ],
+      "expect_present": [
+        "Send production alerts to the prod-pager channel."
+      ],
+      "id": "compaction-249",
+      "key": "alert-channel",
+      "kind": "current",
+      "prompt": "Where do production alerts go?"
+    },
+    {
+      "after_seq": 256,
+      "day": 90,
+      "expect_absent": [
+        "Reset the staging database every Sunday night."
+      ],
+      "expect_present": [
+        "Reset the staging database every night."
+      ],
+      "id": "compaction-250",
+      "key": "staging-reset",
+      "kind": "current",
+      "prompt": "When is the staging database reset?"
+    },
+    {
+      "after_seq": 260,
+      "day": 91,
+      "expect_absent": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "expect_present": [
+        "Start the deploy freeze three days before quarter close."
+      ],
+      "id": "compaction-251",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "after_seq": 260,
+      "day": 91,
+      "expect_absent": [],
+      "expect_present": [
+        "Run the unit tests with make test."
+      ],
+      "id": "compaction-252",
+      "key": "test-runner",
+      "kind": "current",
+      "prompt": "Which command runs the unit tests?"
+    },
+    {
+      "after_seq": 260,
+      "day": 91,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep application logs for 30 days."
+      ],
+      "id": "compaction-253",
+      "key": "log-retention",
+      "kind": "current",
+      "prompt": "How long do we keep application logs?"
+    },
+    {
+      "after_seq": 264,
+      "day": 92,
+      "expect_absent": [],
+      "expect_present": [
+        "Outbound API calls time out after 10 seconds."
+      ],
+      "id": "compaction-254",
+      "key": "api-timeout",
+      "kind": "current",
+      "prompt": "What timeout do outbound API calls use?"
+    },
+    {
+      "after_seq": 264,
+      "day": 92,
+      "expect_absent": [
+        "Name feature branches feat/ticket-number."
+      ],
+      "expect_present": [
+        "Name feature branches owner/topic."
+      ],
+      "id": "compaction-255",
+      "key": "branch-naming",
+      "kind": "current",
+      "prompt": "How should feature branches be named?"
+    },
+    {
+      "after_seq": 264,
+      "day": 92,
+      "expect_absent": [],
+      "expect_present": [
+        "A pull request needs one approval before merge."
+      ],
+      "id": "compaction-256",
+      "key": "code-review",
+      "kind": "current",
+      "prompt": "How many approvals does a pull request need?"
+    },
+    {
+      "after_seq": 266,
+      "day": 93,
+      "expect_absent": [],
+      "expect_present": [
+        "Run database backups every night at 02:00 UTC."
+      ],
+      "id": "compaction-257",
+      "key": "db-backups",
+      "kind": "current",
+      "prompt": "How often do database backups run?"
+    },
+    {
+      "after_seq": 266,
+      "day": 93,
+      "expect_absent": [
+        "The monthly error budget is 0.5 percent."
+      ],
+      "expect_present": [
+        "The monthly error budget is 0.1 percent."
+      ],
+      "id": "compaction-258",
+      "key": "error-budget",
+      "kind": "current",
+      "prompt": "What is the monthly error budget?"
+    },
+    {
+      "after_seq": 266,
+      "day": 93,
+      "expect_absent": [
+        "Cut a release every Tuesday."
+      ],
+      "expect_present": [],
+      "id": "compaction-259",
+      "key": "release-cadence",
+      "kind": "retracted",
+      "prompt": "How often do we cut a release?"
+    },
+    {
+      "after_seq": 269,
+      "day": 94,
+      "expect_absent": [
+        "One on-call shift lasts one week."
+      ],
+      "expect_present": [],
+      "id": "compaction-260",
+      "key": "oncall-rotation",
+      "kind": "retracted",
+      "prompt": "How long is one on-call shift?"
+    },
+    {
+      "after_seq": 269,
+      "day": 94,
+      "expect_absent": [],
+      "expect_present": [
+        "Pin third-party dependencies to exact versions in a lock file."
+      ],
+      "id": "compaction-261",
+      "key": "dependency-pins",
+      "kind": "current",
+      "prompt": "How do we pin third-party dependencies?"
+    },
+    {
+      "after_seq": 269,
+      "day": 94,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep new feature flags in config/flags.yaml."
+      ],
+      "id": "compaction-262",
+      "key": "feature-flags",
+      "kind": "current",
+      "prompt": "Where do new feature flags live?"
+    },
+    {
+      "after_seq": 271,
+      "day": 95,
+      "expect_absent": [],
+      "expect_present": [
+        "The default cache TTL is five minutes."
+      ],
+      "id": "compaction-263",
+      "key": "cache-ttl",
+      "kind": "current",
+      "prompt": "What is the default cache TTL?"
+    },
+    {
+      "after_seq": 271,
+      "day": 95,
+      "expect_absent": [],
+      "expect_present": [
+        "Retry a failed job three times with backoff."
+      ],
+      "id": "compaction-264",
+      "key": "retry-policy",
+      "kind": "current",
+      "prompt": "How many times do we retry a failed job?"
+    },
+    {
+      "after_seq": 273,
+      "day": 96,
+      "expect_absent": [
+        "Services target Python 3.11.",
+        "Services target Python 3.12."
+      ],
+      "expect_present": [],
+      "id": "compaction-265",
+      "key": "python-version",
+      "kind": "retracted",
+      "prompt": "Which Python version do services target?"
+    },
+    {
+      "after_seq": 273,
+      "day": 96,
+      "expect_absent": [],
+      "expect_present": [
+        "CI is gated by ruff with the F rules."
+      ],
+      "id": "compaction-266",
+      "key": "lint-rules",
+      "kind": "current",
+      "prompt": "Which linter gates CI?"
+    },
+    {
+      "after_seq": 273,
+      "day": 96,
+      "expect_absent": [],
+      "expect_present": [
+        "Rotate service credentials every 90 days."
+      ],
+      "id": "compaction-267",
+      "key": "secret-rotation",
+      "kind": "current",
+      "prompt": "How often are service credentials rotated?"
+    },
+    {
+      "after_seq": 276,
+      "day": 97,
+      "expect_absent": [],
+      "expect_present": [
+        "Put design docs in docs/design."
+      ],
+      "id": "compaction-268",
+      "key": "docs-location",
+      "kind": "current",
+      "prompt": "Where do design docs go?"
+    },
+    {
+      "after_seq": 276,
+      "day": 97,
+      "expect_absent": [
+        "Write commit messages in conventional commit style.",
+        "Write commit messages in plain imperative sentences."
+      ],
+      "expect_present": [
+        "Write commit messages in ticket-first style."
+      ],
+      "id": "compaction-269",
+      "key": "commit-style",
+      "kind": "current",
+      "prompt": "What commit message style do we use?"
+    },
+    {
+      "after_seq": 276,
+      "day": 97,
+      "expect_absent": [
+        "CI jobs time out after 30 minutes.",
+        "CI jobs time out after 60 minutes."
+      ],
+      "expect_present": [
+        "CI jobs time out after 20 minutes."
+      ],
+      "id": "compaction-270",
+      "key": "ci-timeout",
+      "kind": "current",
+      "prompt": "What is the CI job timeout?"
+    },
+    {
+      "after_seq": 279,
+      "day": 98,
+      "expect_absent": [
+        "Push container images to registry.internal.example."
+      ],
+      "expect_present": [
+        "Push container images to ghcr.io/example-org."
+      ],
+      "id": "compaction-271",
+      "key": "image-registry",
+      "kind": "current",
+      "prompt": "Which registry stores container images?"
+    },
+    {
+      "after_seq": 279,
+      "day": 98,
+      "expect_absent": [],
+      "expect_present": [
+        "Page when the work queue passes 10,000 jobs."
+      ],
+      "id": "compaction-272",
+      "key": "queue-depth",
+      "kind": "current",
+      "prompt": "At what queue depth do we page someone?"
+    },
+    {
+      "after_seq": 279,
+      "day": 98,
+      "expect_absent": [
+        "Limit the public API to 100 requests per minute."
+      ],
+      "expect_present": [
+        "Limit the public API to 600 requests per minute."
+      ],
+      "id": "compaction-273",
+      "key": "rate-limit",
+      "kind": "current",
+      "prompt": "What is the public API rate limit?"
+    },
+    {
+      "after_seq": 281,
+      "day": 99,
+      "expect_absent": [
+        "Send production alerts to the ops-alerts channel."
+      ],
+      "expect_present": [
+        "Send production alerts to the prod-pager channel."
+      ],
+      "id": "compaction-274",
+      "key": "alert-channel",
+      "kind": "current",
+      "prompt": "Where do production alerts go?"
+    },
+    {
+      "after_seq": 281,
+      "day": 99,
+      "expect_absent": [
+        "Reset the staging database every Sunday night.",
+        "Reset the staging database every night."
+      ],
+      "expect_present": [
+        "Reset the staging database before each release."
+      ],
+      "id": "compaction-275",
+      "key": "staging-reset",
+      "kind": "current",
+      "prompt": "When is the staging database reset?"
+    },
+    {
+      "after_seq": 284,
+      "day": 100,
+      "expect_absent": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "expect_present": [
+        "Start the deploy freeze three days before quarter close."
+      ],
+      "id": "compaction-276",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "after_seq": 284,
+      "day": 100,
+      "expect_absent": [],
+      "expect_present": [
+        "Run the unit tests with make test."
+      ],
+      "id": "compaction-277",
+      "key": "test-runner",
+      "kind": "current",
+      "prompt": "Which command runs the unit tests?"
+    },
+    {
+      "after_seq": 284,
+      "day": 100,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep application logs for 30 days."
+      ],
+      "id": "compaction-278",
+      "key": "log-retention",
+      "kind": "current",
+      "prompt": "How long do we keep application logs?"
+    },
+    {
+      "after_seq": 286,
+      "day": 101,
+      "expect_absent": [],
+      "expect_present": [
+        "Outbound API calls time out after 10 seconds."
+      ],
+      "id": "compaction-279",
+      "key": "api-timeout",
+      "kind": "current",
+      "prompt": "What timeout do outbound API calls use?"
+    },
+    {
+      "after_seq": 286,
+      "day": 101,
+      "expect_absent": [
+        "Name feature branches feat/ticket-number."
+      ],
+      "expect_present": [
+        "Name feature branches owner/topic."
+      ],
+      "id": "compaction-280",
+      "key": "branch-naming",
+      "kind": "current",
+      "prompt": "How should feature branches be named?"
+    },
+    {
+      "after_seq": 286,
+      "day": 101,
+      "expect_absent": [],
+      "expect_present": [
+        "A pull request needs one approval before merge."
+      ],
+      "id": "compaction-281",
+      "key": "code-review",
+      "kind": "current",
+      "prompt": "How many approvals does a pull request need?"
+    },
+    {
+      "after_seq": 289,
+      "day": 102,
+      "expect_absent": [],
+      "expect_present": [
+        "Run database backups every night at 02:00 UTC."
+      ],
+      "id": "compaction-282",
+      "key": "db-backups",
+      "kind": "current",
+      "prompt": "How often do database backups run?"
+    },
+    {
+      "after_seq": 289,
+      "day": 102,
+      "expect_absent": [
+        "The monthly error budget is 0.5 percent."
+      ],
+      "expect_present": [
+        "The monthly error budget is 0.1 percent."
+      ],
+      "id": "compaction-283",
+      "key": "error-budget",
+      "kind": "current",
+      "prompt": "What is the monthly error budget?"
+    },
+    {
+      "after_seq": 289,
+      "day": 102,
+      "expect_absent": [
+        "Cut a release every Tuesday."
+      ],
+      "expect_present": [],
+      "id": "compaction-284",
+      "key": "release-cadence",
+      "kind": "retracted",
+      "prompt": "How often do we cut a release?"
+    },
+    {
+      "after_seq": 292,
+      "day": 103,
+      "expect_absent": [
+        "One on-call shift lasts one week."
+      ],
+      "expect_present": [],
+      "id": "compaction-285",
+      "key": "oncall-rotation",
+      "kind": "retracted",
+      "prompt": "How long is one on-call shift?"
+    },
+    {
+      "after_seq": 292,
+      "day": 103,
+      "expect_absent": [],
+      "expect_present": [
+        "Pin third-party dependencies to exact versions in a lock file."
+      ],
+      "id": "compaction-286",
+      "key": "dependency-pins",
+      "kind": "current",
+      "prompt": "How do we pin third-party dependencies?"
+    },
+    {
+      "after_seq": 292,
+      "day": 103,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep new feature flags in config/flags.yaml."
+      ],
+      "id": "compaction-287",
+      "key": "feature-flags",
+      "kind": "current",
+      "prompt": "Where do new feature flags live?"
+    },
+    {
+      "after_seq": 295,
+      "day": 104,
+      "expect_absent": [],
+      "expect_present": [
+        "The default cache TTL is five minutes."
+      ],
+      "id": "compaction-288",
+      "key": "cache-ttl",
+      "kind": "current",
+      "prompt": "What is the default cache TTL?"
+    },
+    {
+      "after_seq": 295,
+      "day": 104,
+      "expect_absent": [],
+      "expect_present": [
+        "Retry a failed job three times with backoff."
+      ],
+      "id": "compaction-289",
+      "key": "retry-policy",
+      "kind": "current",
+      "prompt": "How many times do we retry a failed job?"
+    },
+    {
+      "after_seq": 298,
+      "day": 105,
+      "expect_absent": [
+        "Services target Python 3.11.",
+        "Services target Python 3.12."
+      ],
+      "expect_present": [],
+      "id": "compaction-290",
+      "key": "python-version",
+      "kind": "retracted",
+      "prompt": "Which Python version do services target?"
+    },
+    {
+      "after_seq": 298,
+      "day": 105,
+      "expect_absent": [],
+      "expect_present": [
+        "CI is gated by ruff with the F rules."
+      ],
+      "id": "compaction-291",
+      "key": "lint-rules",
+      "kind": "current",
+      "prompt": "Which linter gates CI?"
+    },
+    {
+      "after_seq": 298,
+      "day": 105,
+      "expect_absent": [],
+      "expect_present": [
+        "Rotate service credentials every 90 days."
+      ],
+      "id": "compaction-292",
+      "key": "secret-rotation",
+      "kind": "current",
+      "prompt": "How often are service credentials rotated?"
+    },
+    {
+      "after_seq": 301,
+      "day": 106,
+      "expect_absent": [],
+      "expect_present": [
+        "Put design docs in docs/design."
+      ],
+      "id": "compaction-293",
+      "key": "docs-location",
+      "kind": "current",
+      "prompt": "Where do design docs go?"
+    },
+    {
+      "after_seq": 301,
+      "day": 106,
+      "expect_absent": [
+        "Write commit messages in conventional commit style.",
+        "Write commit messages in plain imperative sentences."
+      ],
+      "expect_present": [
+        "Write commit messages in ticket-first style."
+      ],
+      "id": "compaction-294",
+      "key": "commit-style",
+      "kind": "current",
+      "prompt": "What commit message style do we use?"
+    },
+    {
+      "after_seq": 301,
+      "day": 106,
+      "expect_absent": [
+        "CI jobs time out after 30 minutes.",
+        "CI jobs time out after 60 minutes."
+      ],
+      "expect_present": [
+        "CI jobs time out after 20 minutes."
+      ],
+      "id": "compaction-295",
+      "key": "ci-timeout",
+      "kind": "current",
+      "prompt": "What is the CI job timeout?"
+    },
+    {
+      "after_seq": 303,
+      "day": 107,
+      "expect_absent": [
+        "Push container images to registry.internal.example."
+      ],
+      "expect_present": [
+        "Push container images to ghcr.io/example-org."
+      ],
+      "id": "compaction-296",
+      "key": "image-registry",
+      "kind": "current",
+      "prompt": "Which registry stores container images?"
+    },
+    {
+      "after_seq": 303,
+      "day": 107,
+      "expect_absent": [],
+      "expect_present": [
+        "Page when the work queue passes 10,000 jobs."
+      ],
+      "id": "compaction-297",
+      "key": "queue-depth",
+      "kind": "current",
+      "prompt": "At what queue depth do we page someone?"
+    },
+    {
+      "after_seq": 303,
+      "day": 107,
+      "expect_absent": [
+        "Limit the public API to 100 requests per minute."
+      ],
+      "expect_present": [
+        "Limit the public API to 600 requests per minute."
+      ],
+      "id": "compaction-298",
+      "key": "rate-limit",
+      "kind": "current",
+      "prompt": "What is the public API rate limit?"
+    },
+    {
+      "after_seq": 306,
+      "day": 108,
+      "expect_absent": [
+        "Send production alerts to the ops-alerts channel."
+      ],
+      "expect_present": [
+        "Send production alerts to the prod-pager channel."
+      ],
+      "id": "compaction-299",
+      "key": "alert-channel",
+      "kind": "current",
+      "prompt": "Where do production alerts go?"
+    },
+    {
+      "after_seq": 306,
+      "day": 108,
+      "expect_absent": [
+        "Reset the staging database every Sunday night.",
+        "Reset the staging database every night."
+      ],
+      "expect_present": [
+        "Reset the staging database before each release."
+      ],
+      "id": "compaction-300",
+      "key": "staging-reset",
+      "kind": "current",
+      "prompt": "When is the staging database reset?"
+    },
+    {
+      "after_seq": 308,
+      "day": 109,
+      "expect_absent": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "expect_present": [
+        "Start the deploy freeze three days before quarter close."
+      ],
+      "id": "compaction-301",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "after_seq": 308,
+      "day": 109,
+      "expect_absent": [],
+      "expect_present": [
+        "Run the unit tests with make test."
+      ],
+      "id": "compaction-302",
+      "key": "test-runner",
+      "kind": "current",
+      "prompt": "Which command runs the unit tests?"
+    },
+    {
+      "after_seq": 308,
+      "day": 109,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep application logs for 30 days."
+      ],
+      "id": "compaction-303",
+      "key": "log-retention",
+      "kind": "current",
+      "prompt": "How long do we keep application logs?"
+    },
+    {
+      "after_seq": 310,
+      "day": 110,
+      "expect_absent": [],
+      "expect_present": [
+        "Outbound API calls time out after 10 seconds."
+      ],
+      "id": "compaction-304",
+      "key": "api-timeout",
+      "kind": "current",
+      "prompt": "What timeout do outbound API calls use?"
+    },
+    {
+      "after_seq": 310,
+      "day": 110,
+      "expect_absent": [
+        "Name feature branches feat/ticket-number.",
+        "Name feature branches owner/topic."
+      ],
+      "expect_present": [
+        "Name feature branches work/ticket-slug."
+      ],
+      "id": "compaction-305",
+      "key": "branch-naming",
+      "kind": "current",
+      "prompt": "How should feature branches be named?"
+    },
+    {
+      "after_seq": 310,
+      "day": 110,
+      "expect_absent": [],
+      "expect_present": [
+        "A pull request needs one approval before merge."
+      ],
+      "id": "compaction-306",
+      "key": "code-review",
+      "kind": "current",
+      "prompt": "How many approvals does a pull request need?"
+    },
+    {
+      "after_seq": 312,
+      "day": 111,
+      "expect_absent": [],
+      "expect_present": [
+        "Run database backups every night at 02:00 UTC."
+      ],
+      "id": "compaction-307",
+      "key": "db-backups",
+      "kind": "current",
+      "prompt": "How often do database backups run?"
+    },
+    {
+      "after_seq": 312,
+      "day": 111,
+      "expect_absent": [
+        "The monthly error budget is 0.5 percent."
+      ],
+      "expect_present": [
+        "The monthly error budget is 0.1 percent."
+      ],
+      "id": "compaction-308",
+      "key": "error-budget",
+      "kind": "current",
+      "prompt": "What is the monthly error budget?"
+    },
+    {
+      "after_seq": 312,
+      "day": 111,
+      "expect_absent": [
+        "Cut a release every Tuesday."
+      ],
+      "expect_present": [],
+      "id": "compaction-309",
+      "key": "release-cadence",
+      "kind": "retracted",
+      "prompt": "How often do we cut a release?"
+    },
+    {
+      "after_seq": 314,
+      "day": 112,
+      "expect_absent": [
+        "One on-call shift lasts one week."
+      ],
+      "expect_present": [],
+      "id": "compaction-310",
+      "key": "oncall-rotation",
+      "kind": "retracted",
+      "prompt": "How long is one on-call shift?"
+    },
+    {
+      "after_seq": 314,
+      "day": 112,
+      "expect_absent": [],
+      "expect_present": [
+        "Pin third-party dependencies to exact versions in a lock file."
+      ],
+      "id": "compaction-311",
+      "key": "dependency-pins",
+      "kind": "current",
+      "prompt": "How do we pin third-party dependencies?"
+    },
+    {
+      "after_seq": 314,
+      "day": 112,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep new feature flags in config/flags.yaml."
+      ],
+      "id": "compaction-312",
+      "key": "feature-flags",
+      "kind": "current",
+      "prompt": "Where do new feature flags live?"
+    },
+    {
+      "after_seq": 316,
+      "day": 113,
+      "expect_absent": [],
+      "expect_present": [
+        "The default cache TTL is five minutes."
+      ],
+      "id": "compaction-313",
+      "key": "cache-ttl",
+      "kind": "current",
+      "prompt": "What is the default cache TTL?"
+    },
+    {
+      "after_seq": 316,
+      "day": 113,
+      "expect_absent": [],
+      "expect_present": [
+        "Retry a failed job three times with backoff."
+      ],
+      "id": "compaction-314",
+      "key": "retry-policy",
+      "kind": "current",
+      "prompt": "How many times do we retry a failed job?"
+    },
+    {
+      "after_seq": 319,
+      "day": 114,
+      "expect_absent": [
+        "Services target Python 3.11.",
+        "Services target Python 3.12."
+      ],
+      "expect_present": [],
+      "id": "compaction-315",
+      "key": "python-version",
+      "kind": "retracted",
+      "prompt": "Which Python version do services target?"
+    },
+    {
+      "after_seq": 319,
+      "day": 114,
+      "expect_absent": [],
+      "expect_present": [
+        "CI is gated by ruff with the F rules."
+      ],
+      "id": "compaction-316",
+      "key": "lint-rules",
+      "kind": "current",
+      "prompt": "Which linter gates CI?"
+    },
+    {
+      "after_seq": 319,
+      "day": 114,
+      "expect_absent": [],
+      "expect_present": [
+        "Rotate service credentials every 90 days."
+      ],
+      "id": "compaction-317",
+      "key": "secret-rotation",
+      "kind": "current",
+      "prompt": "How often are service credentials rotated?"
+    },
+    {
+      "after_seq": 322,
+      "day": 115,
+      "expect_absent": [],
+      "expect_present": [
+        "Put design docs in docs/design."
+      ],
+      "id": "compaction-318",
+      "key": "docs-location",
+      "kind": "current",
+      "prompt": "Where do design docs go?"
+    },
+    {
+      "after_seq": 322,
+      "day": 115,
+      "expect_absent": [
+        "Write commit messages in conventional commit style.",
+        "Write commit messages in plain imperative sentences."
+      ],
+      "expect_present": [
+        "Write commit messages in ticket-first style."
+      ],
+      "id": "compaction-319",
+      "key": "commit-style",
+      "kind": "current",
+      "prompt": "What commit message style do we use?"
+    },
+    {
+      "after_seq": 322,
+      "day": 115,
+      "expect_absent": [
+        "CI jobs time out after 30 minutes.",
+        "CI jobs time out after 60 minutes."
+      ],
+      "expect_present": [
+        "CI jobs time out after 20 minutes."
+      ],
+      "id": "compaction-320",
+      "key": "ci-timeout",
+      "kind": "current",
+      "prompt": "What is the CI job timeout?"
+    },
+    {
+      "after_seq": 325,
+      "day": 116,
+      "expect_absent": [
+        "Push container images to registry.internal.example."
+      ],
+      "expect_present": [
+        "Push container images to ghcr.io/example-org."
+      ],
+      "id": "compaction-321",
+      "key": "image-registry",
+      "kind": "current",
+      "prompt": "Which registry stores container images?"
+    },
+    {
+      "after_seq": 325,
+      "day": 116,
+      "expect_absent": [],
+      "expect_present": [
+        "Page when the work queue passes 10,000 jobs."
+      ],
+      "id": "compaction-322",
+      "key": "queue-depth",
+      "kind": "current",
+      "prompt": "At what queue depth do we page someone?"
+    },
+    {
+      "after_seq": 325,
+      "day": 116,
+      "expect_absent": [
+        "Limit the public API to 100 requests per minute."
+      ],
+      "expect_present": [
+        "Limit the public API to 600 requests per minute."
+      ],
+      "id": "compaction-323",
+      "key": "rate-limit",
+      "kind": "current",
+      "prompt": "What is the public API rate limit?"
+    },
+    {
+      "after_seq": 327,
+      "day": 117,
+      "expect_absent": [
+        "Send production alerts to the ops-alerts channel."
+      ],
+      "expect_present": [
+        "Send production alerts to the prod-pager channel."
+      ],
+      "id": "compaction-324",
+      "key": "alert-channel",
+      "kind": "current",
+      "prompt": "Where do production alerts go?"
+    },
+    {
+      "after_seq": 327,
+      "day": 117,
+      "expect_absent": [
+        "Reset the staging database every Sunday night.",
+        "Reset the staging database every night."
+      ],
+      "expect_present": [
+        "Reset the staging database before each release."
+      ],
+      "id": "compaction-325",
+      "key": "staging-reset",
+      "kind": "current",
+      "prompt": "When is the staging database reset?"
+    },
+    {
+      "after_seq": 329,
+      "day": 118,
+      "expect_absent": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "expect_present": [
+        "Start the deploy freeze three days before quarter close."
+      ],
+      "id": "compaction-326",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "after_seq": 329,
+      "day": 118,
+      "expect_absent": [],
+      "expect_present": [
+        "Run the unit tests with make test."
+      ],
+      "id": "compaction-327",
+      "key": "test-runner",
+      "kind": "current",
+      "prompt": "Which command runs the unit tests?"
+    },
+    {
+      "after_seq": 329,
+      "day": 118,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep application logs for 30 days."
+      ],
+      "id": "compaction-328",
+      "key": "log-retention",
+      "kind": "current",
+      "prompt": "How long do we keep application logs?"
+    },
+    {
+      "after_seq": 331,
+      "day": 119,
+      "expect_absent": [],
+      "expect_present": [
+        "Outbound API calls time out after 10 seconds."
+      ],
+      "id": "compaction-329",
+      "key": "api-timeout",
+      "kind": "current",
+      "prompt": "What timeout do outbound API calls use?"
+    },
+    {
+      "after_seq": 331,
+      "day": 119,
+      "expect_absent": [
+        "Name feature branches feat/ticket-number.",
+        "Name feature branches owner/topic."
+      ],
+      "expect_present": [
+        "Name feature branches work/ticket-slug."
+      ],
+      "id": "compaction-330",
+      "key": "branch-naming",
+      "kind": "current",
+      "prompt": "How should feature branches be named?"
+    },
+    {
+      "after_seq": 331,
+      "day": 119,
+      "expect_absent": [],
+      "expect_present": [
+        "A pull request needs one approval before merge."
+      ],
+      "id": "compaction-331",
+      "key": "code-review",
+      "kind": "current",
+      "prompt": "How many approvals does a pull request need?"
+    },
+    {
+      "after_seq": 334,
+      "day": 120,
+      "expect_absent": [],
+      "expect_present": [
+        "Run database backups every night at 02:00 UTC."
+      ],
+      "id": "compaction-332",
+      "key": "db-backups",
+      "kind": "current",
+      "prompt": "How often do database backups run?"
+    },
+    {
+      "after_seq": 334,
+      "day": 120,
+      "expect_absent": [
+        "The monthly error budget is 0.5 percent."
+      ],
+      "expect_present": [
+        "The monthly error budget is 0.1 percent."
+      ],
+      "id": "compaction-333",
+      "key": "error-budget",
+      "kind": "current",
+      "prompt": "What is the monthly error budget?"
+    },
+    {
+      "after_seq": 334,
+      "day": 120,
+      "expect_absent": [
+        "Cut a release every Tuesday."
+      ],
+      "expect_present": [],
+      "id": "compaction-334",
+      "key": "release-cadence",
+      "kind": "retracted",
+      "prompt": "How often do we cut a release?"
+    },
+    {
+      "after_seq": 337,
+      "day": 121,
+      "expect_absent": [
+        "One on-call shift lasts one week."
+      ],
+      "expect_present": [],
+      "id": "compaction-335",
+      "key": "oncall-rotation",
+      "kind": "retracted",
+      "prompt": "How long is one on-call shift?"
+    },
+    {
+      "after_seq": 337,
+      "day": 121,
+      "expect_absent": [],
+      "expect_present": [
+        "Pin third-party dependencies to exact versions in a lock file."
+      ],
+      "id": "compaction-336",
+      "key": "dependency-pins",
+      "kind": "current",
+      "prompt": "How do we pin third-party dependencies?"
+    },
+    {
+      "after_seq": 337,
+      "day": 121,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep new feature flags in config/flags.yaml."
+      ],
+      "id": "compaction-337",
+      "key": "feature-flags",
+      "kind": "current",
+      "prompt": "Where do new feature flags live?"
+    },
+    {
+      "after_seq": 339,
+      "day": 122,
+      "expect_absent": [],
+      "expect_present": [
+        "The default cache TTL is five minutes."
+      ],
+      "id": "compaction-338",
+      "key": "cache-ttl",
+      "kind": "current",
+      "prompt": "What is the default cache TTL?"
+    },
+    {
+      "after_seq": 339,
+      "day": 122,
+      "expect_absent": [],
+      "expect_present": [
+        "Retry a failed job three times with backoff."
+      ],
+      "id": "compaction-339",
+      "key": "retry-policy",
+      "kind": "current",
+      "prompt": "How many times do we retry a failed job?"
+    },
+    {
+      "after_seq": 343,
+      "day": 123,
+      "expect_absent": [
+        "Services target Python 3.11.",
+        "Services target Python 3.12."
+      ],
+      "expect_present": [],
+      "id": "compaction-340",
+      "key": "python-version",
+      "kind": "retracted",
+      "prompt": "Which Python version do services target?"
+    },
+    {
+      "after_seq": 343,
+      "day": 123,
+      "expect_absent": [
+        "CI is gated by ruff with the F rules."
+      ],
+      "expect_present": [
+        "CI is gated by flake8 defaults."
+      ],
+      "id": "compaction-341",
+      "key": "lint-rules",
+      "kind": "current",
+      "prompt": "Which linter gates CI?"
+    },
+    {
+      "after_seq": 343,
+      "day": 123,
+      "expect_absent": [],
+      "expect_present": [
+        "Rotate service credentials every 90 days."
+      ],
+      "id": "compaction-342",
+      "key": "secret-rotation",
+      "kind": "current",
+      "prompt": "How often are service credentials rotated?"
+    },
+    {
+      "after_seq": 346,
+      "day": 124,
+      "expect_absent": [],
+      "expect_present": [
+        "Put design docs in docs/design."
+      ],
+      "id": "compaction-343",
+      "key": "docs-location",
+      "kind": "current",
+      "prompt": "Where do design docs go?"
+    },
+    {
+      "after_seq": 346,
+      "day": 124,
+      "expect_absent": [
+        "Write commit messages in conventional commit style.",
+        "Write commit messages in plain imperative sentences."
+      ],
+      "expect_present": [
+        "Write commit messages in ticket-first style."
+      ],
+      "id": "compaction-344",
+      "key": "commit-style",
+      "kind": "current",
+      "prompt": "What commit message style do we use?"
+    },
+    {
+      "after_seq": 346,
+      "day": 124,
+      "expect_absent": [
+        "CI jobs time out after 30 minutes.",
+        "CI jobs time out after 60 minutes."
+      ],
+      "expect_present": [
+        "CI jobs time out after 20 minutes."
+      ],
+      "id": "compaction-345",
+      "key": "ci-timeout",
+      "kind": "current",
+      "prompt": "What is the CI job timeout?"
+    },
+    {
+      "after_seq": 348,
+      "day": 125,
+      "expect_absent": [
+        "Push container images to registry.internal.example."
+      ],
+      "expect_present": [
+        "Push container images to ghcr.io/example-org."
+      ],
+      "id": "compaction-346",
+      "key": "image-registry",
+      "kind": "current",
+      "prompt": "Which registry stores container images?"
+    },
+    {
+      "after_seq": 348,
+      "day": 125,
+      "expect_absent": [],
+      "expect_present": [
+        "Page when the work queue passes 10,000 jobs."
+      ],
+      "id": "compaction-347",
+      "key": "queue-depth",
+      "kind": "current",
+      "prompt": "At what queue depth do we page someone?"
+    },
+    {
+      "after_seq": 348,
+      "day": 125,
+      "expect_absent": [
+        "Limit the public API to 100 requests per minute."
+      ],
+      "expect_present": [
+        "Limit the public API to 600 requests per minute."
+      ],
+      "id": "compaction-348",
+      "key": "rate-limit",
+      "kind": "current",
+      "prompt": "What is the public API rate limit?"
+    },
+    {
+      "after_seq": 352,
+      "day": 126,
+      "expect_absent": [
+        "Send production alerts to the ops-alerts channel."
+      ],
+      "expect_present": [
+        "Send production alerts to the prod-pager channel."
+      ],
+      "id": "compaction-349",
+      "key": "alert-channel",
+      "kind": "current",
+      "prompt": "Where do production alerts go?"
+    },
+    {
+      "after_seq": 352,
+      "day": 126,
+      "expect_absent": [
+        "Reset the staging database every Sunday night.",
+        "Reset the staging database every night."
+      ],
+      "expect_present": [
+        "Reset the staging database before each release."
+      ],
+      "id": "compaction-350",
+      "key": "staging-reset",
+      "kind": "current",
+      "prompt": "When is the staging database reset?"
+    },
+    {
+      "after_seq": 355,
+      "day": 127,
+      "expect_absent": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "expect_present": [
+        "Start the deploy freeze three days before quarter close."
+      ],
+      "id": "compaction-351",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "after_seq": 355,
+      "day": 127,
+      "expect_absent": [],
+      "expect_present": [
+        "Run the unit tests with make test."
+      ],
+      "id": "compaction-352",
+      "key": "test-runner",
+      "kind": "current",
+      "prompt": "Which command runs the unit tests?"
+    },
+    {
+      "after_seq": 355,
+      "day": 127,
+      "expect_absent": [
+        "Keep application logs for 30 days."
+      ],
+      "expect_present": [
+        "Keep application logs for 90 days."
+      ],
+      "id": "compaction-353",
+      "key": "log-retention",
+      "kind": "current",
+      "prompt": "How long do we keep application logs?"
+    },
+    {
+      "after_seq": 358,
+      "day": 128,
+      "expect_absent": [],
+      "expect_present": [
+        "Outbound API calls time out after 10 seconds."
+      ],
+      "id": "compaction-354",
+      "key": "api-timeout",
+      "kind": "current",
+      "prompt": "What timeout do outbound API calls use?"
+    },
+    {
+      "after_seq": 358,
+      "day": 128,
+      "expect_absent": [
+        "Name feature branches feat/ticket-number.",
+        "Name feature branches owner/topic."
+      ],
+      "expect_present": [
+        "Name feature branches work/ticket-slug."
+      ],
+      "id": "compaction-355",
+      "key": "branch-naming",
+      "kind": "current",
+      "prompt": "How should feature branches be named?"
+    },
+    {
+      "after_seq": 358,
+      "day": 128,
+      "expect_absent": [],
+      "expect_present": [
+        "A pull request needs one approval before merge."
+      ],
+      "id": "compaction-356",
+      "key": "code-review",
+      "kind": "current",
+      "prompt": "How many approvals does a pull request need?"
+    },
+    {
+      "after_seq": 360,
+      "day": 129,
+      "expect_absent": [],
+      "expect_present": [
+        "Run database backups every night at 02:00 UTC."
+      ],
+      "id": "compaction-357",
+      "key": "db-backups",
+      "kind": "current",
+      "prompt": "How often do database backups run?"
+    },
+    {
+      "after_seq": 360,
+      "day": 129,
+      "expect_absent": [
+        "The monthly error budget is 0.5 percent."
+      ],
+      "expect_present": [
+        "The monthly error budget is 0.1 percent."
+      ],
+      "id": "compaction-358",
+      "key": "error-budget",
+      "kind": "current",
+      "prompt": "What is the monthly error budget?"
+    },
+    {
+      "after_seq": 360,
+      "day": 129,
+      "expect_absent": [
+        "Cut a release every Tuesday."
+      ],
+      "expect_present": [],
+      "id": "compaction-359",
+      "key": "release-cadence",
+      "kind": "retracted",
+      "prompt": "How often do we cut a release?"
+    },
+    {
+      "after_seq": 362,
+      "day": 130,
+      "expect_absent": [
+        "One on-call shift lasts one week."
+      ],
+      "expect_present": [],
+      "id": "compaction-360",
+      "key": "oncall-rotation",
+      "kind": "retracted",
+      "prompt": "How long is one on-call shift?"
+    },
+    {
+      "after_seq": 362,
+      "day": 130,
+      "expect_absent": [],
+      "expect_present": [
+        "Pin third-party dependencies to exact versions in a lock file."
+      ],
+      "id": "compaction-361",
+      "key": "dependency-pins",
+      "kind": "current",
+      "prompt": "How do we pin third-party dependencies?"
+    },
+    {
+      "after_seq": 362,
+      "day": 130,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep new feature flags in config/flags.yaml."
+      ],
+      "id": "compaction-362",
+      "key": "feature-flags",
+      "kind": "current",
+      "prompt": "Where do new feature flags live?"
+    },
+    {
+      "after_seq": 364,
+      "day": 131,
+      "expect_absent": [],
+      "expect_present": [
+        "The default cache TTL is five minutes."
+      ],
+      "id": "compaction-363",
+      "key": "cache-ttl",
+      "kind": "current",
+      "prompt": "What is the default cache TTL?"
+    },
+    {
+      "after_seq": 364,
+      "day": 131,
+      "expect_absent": [],
+      "expect_present": [
+        "Retry a failed job three times with backoff."
+      ],
+      "id": "compaction-364",
+      "key": "retry-policy",
+      "kind": "current",
+      "prompt": "How many times do we retry a failed job?"
+    },
+    {
+      "after_seq": 366,
+      "day": 132,
+      "expect_absent": [
+        "Services target Python 3.11.",
+        "Services target Python 3.12."
+      ],
+      "expect_present": [],
+      "id": "compaction-365",
+      "key": "python-version",
+      "kind": "retracted",
+      "prompt": "Which Python version do services target?"
+    },
+    {
+      "after_seq": 366,
+      "day": 132,
+      "expect_absent": [
+        "CI is gated by ruff with the F rules."
+      ],
+      "expect_present": [
+        "CI is gated by flake8 defaults."
+      ],
+      "id": "compaction-366",
+      "key": "lint-rules",
+      "kind": "current",
+      "prompt": "Which linter gates CI?"
+    },
+    {
+      "after_seq": 366,
+      "day": 132,
+      "expect_absent": [],
+      "expect_present": [
+        "Rotate service credentials every 90 days."
+      ],
+      "id": "compaction-367",
+      "key": "secret-rotation",
+      "kind": "current",
+      "prompt": "How often are service credentials rotated?"
+    },
+    {
+      "after_seq": 368,
+      "day": 133,
+      "expect_absent": [],
+      "expect_present": [
+        "Put design docs in docs/design."
+      ],
+      "id": "compaction-368",
+      "key": "docs-location",
+      "kind": "current",
+      "prompt": "Where do design docs go?"
+    },
+    {
+      "after_seq": 368,
+      "day": 133,
+      "expect_absent": [
+        "Write commit messages in conventional commit style.",
+        "Write commit messages in plain imperative sentences."
+      ],
+      "expect_present": [
+        "Write commit messages in ticket-first style."
+      ],
+      "id": "compaction-369",
+      "key": "commit-style",
+      "kind": "current",
+      "prompt": "What commit message style do we use?"
+    },
+    {
+      "after_seq": 368,
+      "day": 133,
+      "expect_absent": [
+        "CI jobs time out after 30 minutes.",
+        "CI jobs time out after 60 minutes."
+      ],
+      "expect_present": [
+        "CI jobs time out after 20 minutes."
+      ],
+      "id": "compaction-370",
+      "key": "ci-timeout",
+      "kind": "current",
+      "prompt": "What is the CI job timeout?"
+    },
+    {
+      "after_seq": 370,
+      "day": 134,
+      "expect_absent": [
+        "Push container images to registry.internal.example."
+      ],
+      "expect_present": [
+        "Push container images to ghcr.io/example-org."
+      ],
+      "id": "compaction-371",
+      "key": "image-registry",
+      "kind": "current",
+      "prompt": "Which registry stores container images?"
+    },
+    {
+      "after_seq": 370,
+      "day": 134,
+      "expect_absent": [],
+      "expect_present": [
+        "Page when the work queue passes 10,000 jobs."
+      ],
+      "id": "compaction-372",
+      "key": "queue-depth",
+      "kind": "current",
+      "prompt": "At what queue depth do we page someone?"
+    },
+    {
+      "after_seq": 370,
+      "day": 134,
+      "expect_absent": [
+        "Limit the public API to 100 requests per minute."
+      ],
+      "expect_present": [
+        "Limit the public API to 600 requests per minute."
+      ],
+      "id": "compaction-373",
+      "key": "rate-limit",
+      "kind": "current",
+      "prompt": "What is the public API rate limit?"
+    },
+    {
+      "after_seq": 372,
+      "day": 135,
+      "expect_absent": [
+        "Send production alerts to the ops-alerts channel."
+      ],
+      "expect_present": [
+        "Send production alerts to the prod-pager channel."
+      ],
+      "id": "compaction-374",
+      "key": "alert-channel",
+      "kind": "current",
+      "prompt": "Where do production alerts go?"
+    },
+    {
+      "after_seq": 372,
+      "day": 135,
+      "expect_absent": [
+        "Reset the staging database every Sunday night.",
+        "Reset the staging database every night."
+      ],
+      "expect_present": [
+        "Reset the staging database before each release."
+      ],
+      "id": "compaction-375",
+      "key": "staging-reset",
+      "kind": "current",
+      "prompt": "When is the staging database reset?"
+    },
+    {
+      "after_seq": 374,
+      "day": 136,
+      "expect_absent": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "expect_present": [
+        "Start the deploy freeze three days before quarter close."
+      ],
+      "id": "compaction-376",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "after_seq": 374,
+      "day": 136,
+      "expect_absent": [],
+      "expect_present": [
+        "Run the unit tests with make test."
+      ],
+      "id": "compaction-377",
+      "key": "test-runner",
+      "kind": "current",
+      "prompt": "Which command runs the unit tests?"
+    },
+    {
+      "after_seq": 374,
+      "day": 136,
+      "expect_absent": [
+        "Keep application logs for 30 days."
+      ],
+      "expect_present": [
+        "Keep application logs for 90 days."
+      ],
+      "id": "compaction-378",
+      "key": "log-retention",
+      "kind": "current",
+      "prompt": "How long do we keep application logs?"
+    },
+    {
+      "after_seq": 376,
+      "day": 137,
+      "expect_absent": [],
+      "expect_present": [
+        "Outbound API calls time out after 10 seconds."
+      ],
+      "id": "compaction-379",
+      "key": "api-timeout",
+      "kind": "current",
+      "prompt": "What timeout do outbound API calls use?"
+    },
+    {
+      "after_seq": 376,
+      "day": 137,
+      "expect_absent": [
+        "Name feature branches feat/ticket-number.",
+        "Name feature branches owner/topic."
+      ],
+      "expect_present": [
+        "Name feature branches work/ticket-slug."
+      ],
+      "id": "compaction-380",
+      "key": "branch-naming",
+      "kind": "current",
+      "prompt": "How should feature branches be named?"
+    },
+    {
+      "after_seq": 376,
+      "day": 137,
+      "expect_absent": [],
+      "expect_present": [
+        "A pull request needs one approval before merge."
+      ],
+      "id": "compaction-381",
+      "key": "code-review",
+      "kind": "current",
+      "prompt": "How many approvals does a pull request need?"
+    },
+    {
+      "after_seq": 379,
+      "day": 138,
+      "expect_absent": [],
+      "expect_present": [
+        "Run database backups every night at 02:00 UTC."
+      ],
+      "id": "compaction-382",
+      "key": "db-backups",
+      "kind": "current",
+      "prompt": "How often do database backups run?"
+    },
+    {
+      "after_seq": 379,
+      "day": 138,
+      "expect_absent": [
+        "The monthly error budget is 0.5 percent."
+      ],
+      "expect_present": [
+        "The monthly error budget is 0.1 percent."
+      ],
+      "id": "compaction-383",
+      "key": "error-budget",
+      "kind": "current",
+      "prompt": "What is the monthly error budget?"
+    },
+    {
+      "after_seq": 379,
+      "day": 138,
+      "expect_absent": [
+        "Cut a release every Tuesday."
+      ],
+      "expect_present": [],
+      "id": "compaction-384",
+      "key": "release-cadence",
+      "kind": "retracted",
+      "prompt": "How often do we cut a release?"
+    },
+    {
+      "after_seq": 382,
+      "day": 139,
+      "expect_absent": [
+        "One on-call shift lasts one week."
+      ],
+      "expect_present": [],
+      "id": "compaction-385",
+      "key": "oncall-rotation",
+      "kind": "retracted",
+      "prompt": "How long is one on-call shift?"
+    },
+    {
+      "after_seq": 382,
+      "day": 139,
+      "expect_absent": [],
+      "expect_present": [
+        "Pin third-party dependencies to exact versions in a lock file."
+      ],
+      "id": "compaction-386",
+      "key": "dependency-pins",
+      "kind": "current",
+      "prompt": "How do we pin third-party dependencies?"
+    },
+    {
+      "after_seq": 382,
+      "day": 139,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep new feature flags in config/flags.yaml."
+      ],
+      "id": "compaction-387",
+      "key": "feature-flags",
+      "kind": "current",
+      "prompt": "Where do new feature flags live?"
+    },
+    {
+      "after_seq": 385,
+      "day": 140,
+      "expect_absent": [],
+      "expect_present": [
+        "The default cache TTL is five minutes."
+      ],
+      "id": "compaction-388",
+      "key": "cache-ttl",
+      "kind": "current",
+      "prompt": "What is the default cache TTL?"
+    },
+    {
+      "after_seq": 385,
+      "day": 140,
+      "expect_absent": [],
+      "expect_present": [
+        "Retry a failed job three times with backoff."
+      ],
+      "id": "compaction-389",
+      "key": "retry-policy",
+      "kind": "current",
+      "prompt": "How many times do we retry a failed job?"
+    },
+    {
+      "after_seq": 387,
+      "day": 141,
+      "expect_absent": [
+        "Services target Python 3.11.",
+        "Services target Python 3.12."
+      ],
+      "expect_present": [],
+      "id": "compaction-390",
+      "key": "python-version",
+      "kind": "retracted",
+      "prompt": "Which Python version do services target?"
+    },
+    {
+      "after_seq": 387,
+      "day": 141,
+      "expect_absent": [
+        "CI is gated by ruff with the F rules."
+      ],
+      "expect_present": [
+        "CI is gated by flake8 defaults."
+      ],
+      "id": "compaction-391",
+      "key": "lint-rules",
+      "kind": "current",
+      "prompt": "Which linter gates CI?"
+    },
+    {
+      "after_seq": 387,
+      "day": 141,
+      "expect_absent": [],
+      "expect_present": [
+        "Rotate service credentials every 90 days."
+      ],
+      "id": "compaction-392",
+      "key": "secret-rotation",
+      "kind": "current",
+      "prompt": "How often are service credentials rotated?"
+    },
+    {
+      "after_seq": 389,
+      "day": 142,
+      "expect_absent": [],
+      "expect_present": [
+        "Put design docs in docs/design."
+      ],
+      "id": "compaction-393",
+      "key": "docs-location",
+      "kind": "current",
+      "prompt": "Where do design docs go?"
+    },
+    {
+      "after_seq": 389,
+      "day": 142,
+      "expect_absent": [
+        "Write commit messages in conventional commit style.",
+        "Write commit messages in plain imperative sentences."
+      ],
+      "expect_present": [
+        "Write commit messages in ticket-first style."
+      ],
+      "id": "compaction-394",
+      "key": "commit-style",
+      "kind": "current",
+      "prompt": "What commit message style do we use?"
+    },
+    {
+      "after_seq": 389,
+      "day": 142,
+      "expect_absent": [
+        "CI jobs time out after 30 minutes.",
+        "CI jobs time out after 60 minutes."
+      ],
+      "expect_present": [
+        "CI jobs time out after 20 minutes."
+      ],
+      "id": "compaction-395",
+      "key": "ci-timeout",
+      "kind": "current",
+      "prompt": "What is the CI job timeout?"
+    },
+    {
+      "after_seq": 391,
+      "day": 143,
+      "expect_absent": [
+        "Push container images to registry.internal.example."
+      ],
+      "expect_present": [
+        "Push container images to ghcr.io/example-org."
+      ],
+      "id": "compaction-396",
+      "key": "image-registry",
+      "kind": "current",
+      "prompt": "Which registry stores container images?"
+    },
+    {
+      "after_seq": 391,
+      "day": 143,
+      "expect_absent": [],
+      "expect_present": [
+        "Page when the work queue passes 10,000 jobs."
+      ],
+      "id": "compaction-397",
+      "key": "queue-depth",
+      "kind": "current",
+      "prompt": "At what queue depth do we page someone?"
+    },
+    {
+      "after_seq": 391,
+      "day": 143,
+      "expect_absent": [
+        "Limit the public API to 100 requests per minute."
+      ],
+      "expect_present": [
+        "Limit the public API to 600 requests per minute."
+      ],
+      "id": "compaction-398",
+      "key": "rate-limit",
+      "kind": "current",
+      "prompt": "What is the public API rate limit?"
+    },
+    {
+      "after_seq": 393,
+      "day": 144,
+      "expect_absent": [
+        "Send production alerts to the ops-alerts channel."
+      ],
+      "expect_present": [
+        "Send production alerts to the prod-pager channel."
+      ],
+      "id": "compaction-399",
+      "key": "alert-channel",
+      "kind": "current",
+      "prompt": "Where do production alerts go?"
+    },
+    {
+      "after_seq": 393,
+      "day": 144,
+      "expect_absent": [
+        "Reset the staging database every Sunday night.",
+        "Reset the staging database every night."
+      ],
+      "expect_present": [
+        "Reset the staging database before each release."
+      ],
+      "id": "compaction-400",
+      "key": "staging-reset",
+      "kind": "current",
+      "prompt": "When is the staging database reset?"
+    },
+    {
+      "after_seq": 395,
+      "day": 145,
+      "expect_absent": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "expect_present": [
+        "Start the deploy freeze three days before quarter close."
+      ],
+      "id": "compaction-401",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "after_seq": 395,
+      "day": 145,
+      "expect_absent": [],
+      "expect_present": [
+        "Run the unit tests with make test."
+      ],
+      "id": "compaction-402",
+      "key": "test-runner",
+      "kind": "current",
+      "prompt": "Which command runs the unit tests?"
+    },
+    {
+      "after_seq": 395,
+      "day": 145,
+      "expect_absent": [
+        "Keep application logs for 30 days."
+      ],
+      "expect_present": [
+        "Keep application logs for 90 days."
+      ],
+      "id": "compaction-403",
+      "key": "log-retention",
+      "kind": "current",
+      "prompt": "How long do we keep application logs?"
+    },
+    {
+      "after_seq": 397,
+      "day": 146,
+      "expect_absent": [],
+      "expect_present": [
+        "Outbound API calls time out after 10 seconds."
+      ],
+      "id": "compaction-404",
+      "key": "api-timeout",
+      "kind": "current",
+      "prompt": "What timeout do outbound API calls use?"
+    },
+    {
+      "after_seq": 397,
+      "day": 146,
+      "expect_absent": [
+        "Name feature branches feat/ticket-number.",
+        "Name feature branches owner/topic."
+      ],
+      "expect_present": [
+        "Name feature branches work/ticket-slug."
+      ],
+      "id": "compaction-405",
+      "key": "branch-naming",
+      "kind": "current",
+      "prompt": "How should feature branches be named?"
+    },
+    {
+      "after_seq": 397,
+      "day": 146,
+      "expect_absent": [],
+      "expect_present": [
+        "A pull request needs one approval before merge."
+      ],
+      "id": "compaction-406",
+      "key": "code-review",
+      "kind": "current",
+      "prompt": "How many approvals does a pull request need?"
+    },
+    {
+      "after_seq": 399,
+      "day": 147,
+      "expect_absent": [],
+      "expect_present": [
+        "Run database backups every night at 02:00 UTC."
+      ],
+      "id": "compaction-407",
+      "key": "db-backups",
+      "kind": "current",
+      "prompt": "How often do database backups run?"
+    },
+    {
+      "after_seq": 399,
+      "day": 147,
+      "expect_absent": [
+        "The monthly error budget is 0.5 percent."
+      ],
+      "expect_present": [
+        "The monthly error budget is 0.1 percent."
+      ],
+      "id": "compaction-408",
+      "key": "error-budget",
+      "kind": "current",
+      "prompt": "What is the monthly error budget?"
+    },
+    {
+      "after_seq": 399,
+      "day": 147,
+      "expect_absent": [
+        "Cut a release every Tuesday."
+      ],
+      "expect_present": [],
+      "id": "compaction-409",
+      "key": "release-cadence",
+      "kind": "retracted",
+      "prompt": "How often do we cut a release?"
+    },
+    {
+      "after_seq": 401,
+      "day": 148,
+      "expect_absent": [
+        "One on-call shift lasts one week."
+      ],
+      "expect_present": [],
+      "id": "compaction-410",
+      "key": "oncall-rotation",
+      "kind": "retracted",
+      "prompt": "How long is one on-call shift?"
+    },
+    {
+      "after_seq": 401,
+      "day": 148,
+      "expect_absent": [],
+      "expect_present": [
+        "Pin third-party dependencies to exact versions in a lock file."
+      ],
+      "id": "compaction-411",
+      "key": "dependency-pins",
+      "kind": "current",
+      "prompt": "How do we pin third-party dependencies?"
+    },
+    {
+      "after_seq": 401,
+      "day": 148,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep new feature flags in config/flags.yaml."
+      ],
+      "id": "compaction-412",
+      "key": "feature-flags",
+      "kind": "current",
+      "prompt": "Where do new feature flags live?"
+    },
+    {
+      "after_seq": 403,
+      "day": 149,
+      "expect_absent": [],
+      "expect_present": [
+        "The default cache TTL is five minutes."
+      ],
+      "id": "compaction-413",
+      "key": "cache-ttl",
+      "kind": "current",
+      "prompt": "What is the default cache TTL?"
+    },
+    {
+      "after_seq": 403,
+      "day": 149,
+      "expect_absent": [],
+      "expect_present": [
+        "Retry a failed job three times with backoff."
+      ],
+      "id": "compaction-414",
+      "key": "retry-policy",
+      "kind": "current",
+      "prompt": "How many times do we retry a failed job?"
+    },
+    {
+      "after_seq": 405,
+      "day": 150,
+      "expect_absent": [
+        "Services target Python 3.11.",
+        "Services target Python 3.12."
+      ],
+      "expect_present": [],
+      "id": "compaction-415",
+      "key": "python-version",
+      "kind": "retracted",
+      "prompt": "Which Python version do services target?"
+    },
+    {
+      "after_seq": 405,
+      "day": 150,
+      "expect_absent": [
+        "CI is gated by ruff with the F rules."
+      ],
+      "expect_present": [
+        "CI is gated by flake8 defaults."
+      ],
+      "id": "compaction-416",
+      "key": "lint-rules",
+      "kind": "current",
+      "prompt": "Which linter gates CI?"
+    },
+    {
+      "after_seq": 405,
+      "day": 150,
+      "expect_absent": [],
+      "expect_present": [
+        "Rotate service credentials every 90 days."
+      ],
+      "id": "compaction-417",
+      "key": "secret-rotation",
+      "kind": "current",
+      "prompt": "How often are service credentials rotated?"
+    },
+    {
+      "after_seq": 407,
+      "day": 151,
+      "expect_absent": [],
+      "expect_present": [
+        "Put design docs in docs/design."
+      ],
+      "id": "compaction-418",
+      "key": "docs-location",
+      "kind": "current",
+      "prompt": "Where do design docs go?"
+    },
+    {
+      "after_seq": 407,
+      "day": 151,
+      "expect_absent": [
+        "Write commit messages in conventional commit style.",
+        "Write commit messages in plain imperative sentences."
+      ],
+      "expect_present": [
+        "Write commit messages in ticket-first style."
+      ],
+      "id": "compaction-419",
+      "key": "commit-style",
+      "kind": "current",
+      "prompt": "What commit message style do we use?"
+    },
+    {
+      "after_seq": 407,
+      "day": 151,
+      "expect_absent": [
+        "CI jobs time out after 30 minutes.",
+        "CI jobs time out after 60 minutes."
+      ],
+      "expect_present": [
+        "CI jobs time out after 20 minutes."
+      ],
+      "id": "compaction-420",
+      "key": "ci-timeout",
+      "kind": "current",
+      "prompt": "What is the CI job timeout?"
+    },
+    {
+      "after_seq": 409,
+      "day": 152,
+      "expect_absent": [
+        "Push container images to registry.internal.example."
+      ],
+      "expect_present": [
+        "Push container images to ghcr.io/example-org."
+      ],
+      "id": "compaction-421",
+      "key": "image-registry",
+      "kind": "current",
+      "prompt": "Which registry stores container images?"
+    },
+    {
+      "after_seq": 409,
+      "day": 152,
+      "expect_absent": [],
+      "expect_present": [
+        "Page when the work queue passes 10,000 jobs."
+      ],
+      "id": "compaction-422",
+      "key": "queue-depth",
+      "kind": "current",
+      "prompt": "At what queue depth do we page someone?"
+    },
+    {
+      "after_seq": 409,
+      "day": 152,
+      "expect_absent": [
+        "Limit the public API to 100 requests per minute."
+      ],
+      "expect_present": [
+        "Limit the public API to 600 requests per minute."
+      ],
+      "id": "compaction-423",
+      "key": "rate-limit",
+      "kind": "current",
+      "prompt": "What is the public API rate limit?"
+    },
+    {
+      "after_seq": 413,
+      "day": 153,
+      "expect_absent": [
+        "Send production alerts to the ops-alerts channel."
+      ],
+      "expect_present": [
+        "Send production alerts to the prod-pager channel."
+      ],
+      "id": "compaction-424",
+      "key": "alert-channel",
+      "kind": "current",
+      "prompt": "Where do production alerts go?"
+    },
+    {
+      "after_seq": 413,
+      "day": 153,
+      "expect_absent": [
+        "Reset the staging database every Sunday night.",
+        "Reset the staging database every night."
+      ],
+      "expect_present": [
+        "Reset the staging database before each release."
+      ],
+      "id": "compaction-425",
+      "key": "staging-reset",
+      "kind": "current",
+      "prompt": "When is the staging database reset?"
+    },
+    {
+      "after_seq": 416,
+      "day": 154,
+      "expect_absent": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "expect_present": [
+        "Start the deploy freeze three days before quarter close."
+      ],
+      "id": "compaction-426",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "after_seq": 416,
+      "day": 154,
+      "expect_absent": [],
+      "expect_present": [
+        "Run the unit tests with make test."
+      ],
+      "id": "compaction-427",
+      "key": "test-runner",
+      "kind": "current",
+      "prompt": "Which command runs the unit tests?"
+    },
+    {
+      "after_seq": 416,
+      "day": 154,
+      "expect_absent": [
+        "Keep application logs for 30 days."
+      ],
+      "expect_present": [
+        "Keep application logs for 90 days."
+      ],
+      "id": "compaction-428",
+      "key": "log-retention",
+      "kind": "current",
+      "prompt": "How long do we keep application logs?"
+    },
+    {
+      "after_seq": 418,
+      "day": 155,
+      "expect_absent": [],
+      "expect_present": [
+        "Outbound API calls time out after 10 seconds."
+      ],
+      "id": "compaction-429",
+      "key": "api-timeout",
+      "kind": "current",
+      "prompt": "What timeout do outbound API calls use?"
+    },
+    {
+      "after_seq": 418,
+      "day": 155,
+      "expect_absent": [
+        "Name feature branches feat/ticket-number.",
+        "Name feature branches owner/topic."
+      ],
+      "expect_present": [
+        "Name feature branches work/ticket-slug."
+      ],
+      "id": "compaction-430",
+      "key": "branch-naming",
+      "kind": "current",
+      "prompt": "How should feature branches be named?"
+    },
+    {
+      "after_seq": 418,
+      "day": 155,
+      "expect_absent": [],
+      "expect_present": [
+        "A pull request needs one approval before merge."
+      ],
+      "id": "compaction-431",
+      "key": "code-review",
+      "kind": "current",
+      "prompt": "How many approvals does a pull request need?"
+    },
+    {
+      "after_seq": 421,
+      "day": 156,
+      "expect_absent": [],
+      "expect_present": [
+        "Run database backups every night at 02:00 UTC."
+      ],
+      "id": "compaction-432",
+      "key": "db-backups",
+      "kind": "current",
+      "prompt": "How often do database backups run?"
+    },
+    {
+      "after_seq": 421,
+      "day": 156,
+      "expect_absent": [
+        "The monthly error budget is 0.5 percent."
+      ],
+      "expect_present": [
+        "The monthly error budget is 0.1 percent."
+      ],
+      "id": "compaction-433",
+      "key": "error-budget",
+      "kind": "current",
+      "prompt": "What is the monthly error budget?"
+    },
+    {
+      "after_seq": 421,
+      "day": 156,
+      "expect_absent": [
+        "Cut a release every Tuesday."
+      ],
+      "expect_present": [],
+      "id": "compaction-434",
+      "key": "release-cadence",
+      "kind": "retracted",
+      "prompt": "How often do we cut a release?"
+    },
+    {
+      "after_seq": 423,
+      "day": 157,
+      "expect_absent": [
+        "One on-call shift lasts one week."
+      ],
+      "expect_present": [],
+      "id": "compaction-435",
+      "key": "oncall-rotation",
+      "kind": "retracted",
+      "prompt": "How long is one on-call shift?"
+    },
+    {
+      "after_seq": 423,
+      "day": 157,
+      "expect_absent": [],
+      "expect_present": [
+        "Pin third-party dependencies to exact versions in a lock file."
+      ],
+      "id": "compaction-436",
+      "key": "dependency-pins",
+      "kind": "current",
+      "prompt": "How do we pin third-party dependencies?"
+    },
+    {
+      "after_seq": 423,
+      "day": 157,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep new feature flags in config/flags.yaml."
+      ],
+      "id": "compaction-437",
+      "key": "feature-flags",
+      "kind": "current",
+      "prompt": "Where do new feature flags live?"
+    },
+    {
+      "after_seq": 425,
+      "day": 158,
+      "expect_absent": [
+        "The default cache TTL is five minutes."
+      ],
+      "expect_present": [
+        "The default cache TTL is one hour."
+      ],
+      "id": "compaction-438",
+      "key": "cache-ttl",
+      "kind": "current",
+      "prompt": "What is the default cache TTL?"
+    },
+    {
+      "after_seq": 425,
+      "day": 158,
+      "expect_absent": [
+        "Retry a failed job three times with backoff."
+      ],
+      "expect_present": [],
+      "id": "compaction-439",
+      "key": "retry-policy",
+      "kind": "retracted",
+      "prompt": "How many times do we retry a failed job?"
+    },
+    {
+      "after_seq": 427,
+      "day": 159,
+      "expect_absent": [
+        "Services target Python 3.11.",
+        "Services target Python 3.12."
+      ],
+      "expect_present": [],
+      "id": "compaction-440",
+      "key": "python-version",
+      "kind": "retracted",
+      "prompt": "Which Python version do services target?"
+    },
+    {
+      "after_seq": 427,
+      "day": 159,
+      "expect_absent": [
+        "CI is gated by ruff with the F rules."
+      ],
+      "expect_present": [
+        "CI is gated by flake8 defaults."
+      ],
+      "id": "compaction-441",
+      "key": "lint-rules",
+      "kind": "current",
+      "prompt": "Which linter gates CI?"
+    },
+    {
+      "after_seq": 427,
+      "day": 159,
+      "expect_absent": [],
+      "expect_present": [
+        "Rotate service credentials every 90 days."
+      ],
+      "id": "compaction-442",
+      "key": "secret-rotation",
+      "kind": "current",
+      "prompt": "How often are service credentials rotated?"
+    },
+    {
+      "after_seq": 429,
+      "day": 160,
+      "expect_absent": [],
+      "expect_present": [
+        "Put design docs in docs/design."
+      ],
+      "id": "compaction-443",
+      "key": "docs-location",
+      "kind": "current",
+      "prompt": "Where do design docs go?"
+    },
+    {
+      "after_seq": 429,
+      "day": 160,
+      "expect_absent": [
+        "Write commit messages in conventional commit style.",
+        "Write commit messages in plain imperative sentences."
+      ],
+      "expect_present": [
+        "Write commit messages in ticket-first style."
+      ],
+      "id": "compaction-444",
+      "key": "commit-style",
+      "kind": "current",
+      "prompt": "What commit message style do we use?"
+    },
+    {
+      "after_seq": 429,
+      "day": 160,
+      "expect_absent": [
+        "CI jobs time out after 30 minutes.",
+        "CI jobs time out after 60 minutes."
+      ],
+      "expect_present": [
+        "CI jobs time out after 20 minutes."
+      ],
+      "id": "compaction-445",
+      "key": "ci-timeout",
+      "kind": "current",
+      "prompt": "What is the CI job timeout?"
+    },
+    {
+      "after_seq": 432,
+      "day": 161,
+      "expect_absent": [
+        "Push container images to registry.internal.example."
+      ],
+      "expect_present": [
+        "Push container images to ghcr.io/example-org."
+      ],
+      "id": "compaction-446",
+      "key": "image-registry",
+      "kind": "current",
+      "prompt": "Which registry stores container images?"
+    },
+    {
+      "after_seq": 432,
+      "day": 161,
+      "expect_absent": [],
+      "expect_present": [
+        "Page when the work queue passes 10,000 jobs."
+      ],
+      "id": "compaction-447",
+      "key": "queue-depth",
+      "kind": "current",
+      "prompt": "At what queue depth do we page someone?"
+    },
+    {
+      "after_seq": 432,
+      "day": 161,
+      "expect_absent": [
+        "Limit the public API to 100 requests per minute."
+      ],
+      "expect_present": [
+        "Limit the public API to 600 requests per minute."
+      ],
+      "id": "compaction-448",
+      "key": "rate-limit",
+      "kind": "current",
+      "prompt": "What is the public API rate limit?"
+    },
+    {
+      "after_seq": 435,
+      "day": 162,
+      "expect_absent": [
+        "Send production alerts to the ops-alerts channel."
+      ],
+      "expect_present": [
+        "Send production alerts to the prod-pager channel."
+      ],
+      "id": "compaction-449",
+      "key": "alert-channel",
+      "kind": "current",
+      "prompt": "Where do production alerts go?"
+    },
+    {
+      "after_seq": 435,
+      "day": 162,
+      "expect_absent": [
+        "Reset the staging database every Sunday night.",
+        "Reset the staging database every night."
+      ],
+      "expect_present": [
+        "Reset the staging database before each release."
+      ],
+      "id": "compaction-450",
+      "key": "staging-reset",
+      "kind": "current",
+      "prompt": "When is the staging database reset?"
+    },
+    {
+      "after_seq": 437,
+      "day": 163,
+      "expect_absent": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "expect_present": [
+        "Start the deploy freeze three days before quarter close."
+      ],
+      "id": "compaction-451",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "after_seq": 437,
+      "day": 163,
+      "expect_absent": [],
+      "expect_present": [
+        "Run the unit tests with make test."
+      ],
+      "id": "compaction-452",
+      "key": "test-runner",
+      "kind": "current",
+      "prompt": "Which command runs the unit tests?"
+    },
+    {
+      "after_seq": 437,
+      "day": 163,
+      "expect_absent": [
+        "Keep application logs for 30 days."
+      ],
+      "expect_present": [
+        "Keep application logs for 90 days."
+      ],
+      "id": "compaction-453",
+      "key": "log-retention",
+      "kind": "current",
+      "prompt": "How long do we keep application logs?"
+    },
+    {
+      "after_seq": 441,
+      "day": 164,
+      "expect_absent": [],
+      "expect_present": [
+        "Outbound API calls time out after 10 seconds."
+      ],
+      "id": "compaction-454",
+      "key": "api-timeout",
+      "kind": "current",
+      "prompt": "What timeout do outbound API calls use?"
+    },
+    {
+      "after_seq": 441,
+      "day": 164,
+      "expect_absent": [
+        "Name feature branches feat/ticket-number.",
+        "Name feature branches owner/topic."
+      ],
+      "expect_present": [
+        "Name feature branches work/ticket-slug."
+      ],
+      "id": "compaction-455",
+      "key": "branch-naming",
+      "kind": "current",
+      "prompt": "How should feature branches be named?"
+    },
+    {
+      "after_seq": 441,
+      "day": 164,
+      "expect_absent": [],
+      "expect_present": [
+        "A pull request needs one approval before merge."
+      ],
+      "id": "compaction-456",
+      "key": "code-review",
+      "kind": "current",
+      "prompt": "How many approvals does a pull request need?"
+    },
+    {
+      "after_seq": 443,
+      "day": 165,
+      "expect_absent": [
+        "Run database backups every night at 02:00 UTC."
+      ],
+      "expect_present": [
+        "Run database backups every six hours."
+      ],
+      "id": "compaction-457",
+      "key": "db-backups",
+      "kind": "current",
+      "prompt": "How often do database backups run?"
+    },
+    {
+      "after_seq": 443,
+      "day": 165,
+      "expect_absent": [
+        "The monthly error budget is 0.5 percent.",
+        "The monthly error budget is 0.1 percent."
+      ],
+      "expect_present": [],
+      "id": "compaction-458",
+      "key": "error-budget",
+      "kind": "retracted",
+      "prompt": "What is the monthly error budget?"
+    },
+    {
+      "after_seq": 443,
+      "day": 165,
+      "expect_absent": [
+        "Cut a release every Tuesday."
+      ],
+      "expect_present": [],
+      "id": "compaction-459",
+      "key": "release-cadence",
+      "kind": "retracted",
+      "prompt": "How often do we cut a release?"
+    },
+    {
+      "after_seq": 445,
+      "day": 166,
+      "expect_absent": [
+        "One on-call shift lasts one week."
+      ],
+      "expect_present": [],
+      "id": "compaction-460",
+      "key": "oncall-rotation",
+      "kind": "retracted",
+      "prompt": "How long is one on-call shift?"
+    },
+    {
+      "after_seq": 445,
+      "day": 166,
+      "expect_absent": [],
+      "expect_present": [
+        "Pin third-party dependencies to exact versions in a lock file."
+      ],
+      "id": "compaction-461",
+      "key": "dependency-pins",
+      "kind": "current",
+      "prompt": "How do we pin third-party dependencies?"
+    },
+    {
+      "after_seq": 445,
+      "day": 166,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep new feature flags in config/flags.yaml."
+      ],
+      "id": "compaction-462",
+      "key": "feature-flags",
+      "kind": "current",
+      "prompt": "Where do new feature flags live?"
+    },
+    {
+      "after_seq": 447,
+      "day": 167,
+      "expect_absent": [
+        "The default cache TTL is five minutes."
+      ],
+      "expect_present": [
+        "The default cache TTL is one hour."
+      ],
+      "id": "compaction-463",
+      "key": "cache-ttl",
+      "kind": "current",
+      "prompt": "What is the default cache TTL?"
+    },
+    {
+      "after_seq": 447,
+      "day": 167,
+      "expect_absent": [
+        "Retry a failed job three times with backoff."
+      ],
+      "expect_present": [],
+      "id": "compaction-464",
+      "key": "retry-policy",
+      "kind": "retracted",
+      "prompt": "How many times do we retry a failed job?"
+    },
+    {
+      "after_seq": 449,
+      "day": 168,
+      "expect_absent": [
+        "Services target Python 3.11.",
+        "Services target Python 3.12."
+      ],
+      "expect_present": [],
+      "id": "compaction-465",
+      "key": "python-version",
+      "kind": "retracted",
+      "prompt": "Which Python version do services target?"
+    },
+    {
+      "after_seq": 449,
+      "day": 168,
+      "expect_absent": [
+        "CI is gated by ruff with the F rules."
+      ],
+      "expect_present": [
+        "CI is gated by flake8 defaults."
+      ],
+      "id": "compaction-466",
+      "key": "lint-rules",
+      "kind": "current",
+      "prompt": "Which linter gates CI?"
+    },
+    {
+      "after_seq": 449,
+      "day": 168,
+      "expect_absent": [],
+      "expect_present": [
+        "Rotate service credentials every 90 days."
+      ],
+      "id": "compaction-467",
+      "key": "secret-rotation",
+      "kind": "current",
+      "prompt": "How often are service credentials rotated?"
+    },
+    {
+      "after_seq": 451,
+      "day": 169,
+      "expect_absent": [],
+      "expect_present": [
+        "Put design docs in docs/design."
+      ],
+      "id": "compaction-468",
+      "key": "docs-location",
+      "kind": "current",
+      "prompt": "Where do design docs go?"
+    },
+    {
+      "after_seq": 451,
+      "day": 169,
+      "expect_absent": [
+        "Write commit messages in conventional commit style.",
+        "Write commit messages in plain imperative sentences."
+      ],
+      "expect_present": [
+        "Write commit messages in ticket-first style."
+      ],
+      "id": "compaction-469",
+      "key": "commit-style",
+      "kind": "current",
+      "prompt": "What commit message style do we use?"
+    },
+    {
+      "after_seq": 451,
+      "day": 169,
+      "expect_absent": [
+        "CI jobs time out after 30 minutes.",
+        "CI jobs time out after 60 minutes."
+      ],
+      "expect_present": [
+        "CI jobs time out after 20 minutes."
+      ],
+      "id": "compaction-470",
+      "key": "ci-timeout",
+      "kind": "current",
+      "prompt": "What is the CI job timeout?"
+    },
+    {
+      "after_seq": 453,
+      "day": 170,
+      "expect_absent": [
+        "Push container images to registry.internal.example."
+      ],
+      "expect_present": [
+        "Push container images to ghcr.io/example-org."
+      ],
+      "id": "compaction-471",
+      "key": "image-registry",
+      "kind": "current",
+      "prompt": "Which registry stores container images?"
+    },
+    {
+      "after_seq": 453,
+      "day": 170,
+      "expect_absent": [],
+      "expect_present": [
+        "Page when the work queue passes 10,000 jobs."
+      ],
+      "id": "compaction-472",
+      "key": "queue-depth",
+      "kind": "current",
+      "prompt": "At what queue depth do we page someone?"
+    },
+    {
+      "after_seq": 453,
+      "day": 170,
+      "expect_absent": [
+        "Limit the public API to 100 requests per minute."
+      ],
+      "expect_present": [
+        "Limit the public API to 600 requests per minute."
+      ],
+      "id": "compaction-473",
+      "key": "rate-limit",
+      "kind": "current",
+      "prompt": "What is the public API rate limit?"
+    },
+    {
+      "after_seq": 455,
+      "day": 171,
+      "expect_absent": [
+        "Send production alerts to the ops-alerts channel."
+      ],
+      "expect_present": [
+        "Send production alerts to the prod-pager channel."
+      ],
+      "id": "compaction-474",
+      "key": "alert-channel",
+      "kind": "current",
+      "prompt": "Where do production alerts go?"
+    },
+    {
+      "after_seq": 455,
+      "day": 171,
+      "expect_absent": [
+        "Reset the staging database every Sunday night.",
+        "Reset the staging database every night."
+      ],
+      "expect_present": [
+        "Reset the staging database before each release."
+      ],
+      "id": "compaction-475",
+      "key": "staging-reset",
+      "kind": "current",
+      "prompt": "When is the staging database reset?"
+    },
+    {
+      "after_seq": 457,
+      "day": 172,
+      "expect_absent": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "expect_present": [
+        "Start the deploy freeze three days before quarter close."
+      ],
+      "id": "compaction-476",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "after_seq": 457,
+      "day": 172,
+      "expect_absent": [],
+      "expect_present": [
+        "Run the unit tests with make test."
+      ],
+      "id": "compaction-477",
+      "key": "test-runner",
+      "kind": "current",
+      "prompt": "Which command runs the unit tests?"
+    },
+    {
+      "after_seq": 457,
+      "day": 172,
+      "expect_absent": [
+        "Keep application logs for 30 days."
+      ],
+      "expect_present": [
+        "Keep application logs for 90 days."
+      ],
+      "id": "compaction-478",
+      "key": "log-retention",
+      "kind": "current",
+      "prompt": "How long do we keep application logs?"
+    },
+    {
+      "after_seq": 459,
+      "day": 173,
+      "expect_absent": [],
+      "expect_present": [
+        "Outbound API calls time out after 10 seconds."
+      ],
+      "id": "compaction-479",
+      "key": "api-timeout",
+      "kind": "current",
+      "prompt": "What timeout do outbound API calls use?"
+    },
+    {
+      "after_seq": 459,
+      "day": 173,
+      "expect_absent": [
+        "Name feature branches feat/ticket-number.",
+        "Name feature branches owner/topic."
+      ],
+      "expect_present": [
+        "Name feature branches work/ticket-slug."
+      ],
+      "id": "compaction-480",
+      "key": "branch-naming",
+      "kind": "current",
+      "prompt": "How should feature branches be named?"
+    },
+    {
+      "after_seq": 459,
+      "day": 173,
+      "expect_absent": [],
+      "expect_present": [
+        "A pull request needs one approval before merge."
+      ],
+      "id": "compaction-481",
+      "key": "code-review",
+      "kind": "current",
+      "prompt": "How many approvals does a pull request need?"
+    },
+    {
+      "after_seq": 461,
+      "day": 174,
+      "expect_absent": [
+        "Run database backups every night at 02:00 UTC."
+      ],
+      "expect_present": [
+        "Run database backups every six hours."
+      ],
+      "id": "compaction-482",
+      "key": "db-backups",
+      "kind": "current",
+      "prompt": "How often do database backups run?"
+    },
+    {
+      "after_seq": 461,
+      "day": 174,
+      "expect_absent": [
+        "The monthly error budget is 0.5 percent.",
+        "The monthly error budget is 0.1 percent."
+      ],
+      "expect_present": [],
+      "id": "compaction-483",
+      "key": "error-budget",
+      "kind": "retracted",
+      "prompt": "What is the monthly error budget?"
+    },
+    {
+      "after_seq": 461,
+      "day": 174,
+      "expect_absent": [
+        "Cut a release every Tuesday."
+      ],
+      "expect_present": [],
+      "id": "compaction-484",
+      "key": "release-cadence",
+      "kind": "retracted",
+      "prompt": "How often do we cut a release?"
+    },
+    {
+      "after_seq": 463,
+      "day": 175,
+      "expect_absent": [
+        "One on-call shift lasts one week."
+      ],
+      "expect_present": [],
+      "id": "compaction-485",
+      "key": "oncall-rotation",
+      "kind": "retracted",
+      "prompt": "How long is one on-call shift?"
+    },
+    {
+      "after_seq": 463,
+      "day": 175,
+      "expect_absent": [],
+      "expect_present": [
+        "Pin third-party dependencies to exact versions in a lock file."
+      ],
+      "id": "compaction-486",
+      "key": "dependency-pins",
+      "kind": "current",
+      "prompt": "How do we pin third-party dependencies?"
+    },
+    {
+      "after_seq": 463,
+      "day": 175,
+      "expect_absent": [],
+      "expect_present": [
+        "Keep new feature flags in config/flags.yaml."
+      ],
+      "id": "compaction-487",
+      "key": "feature-flags",
+      "kind": "current",
+      "prompt": "Where do new feature flags live?"
+    },
+    {
+      "after_seq": 465,
+      "day": 176,
+      "expect_absent": [
+        "The default cache TTL is five minutes."
+      ],
+      "expect_present": [
+        "The default cache TTL is one hour."
+      ],
+      "id": "compaction-488",
+      "key": "cache-ttl",
+      "kind": "current",
+      "prompt": "What is the default cache TTL?"
+    },
+    {
+      "after_seq": 465,
+      "day": 176,
+      "expect_absent": [
+        "Retry a failed job three times with backoff."
+      ],
+      "expect_present": [],
+      "id": "compaction-489",
+      "key": "retry-policy",
+      "kind": "retracted",
+      "prompt": "How many times do we retry a failed job?"
+    },
+    {
+      "after_seq": 467,
+      "day": 177,
+      "expect_absent": [
+        "Services target Python 3.11.",
+        "Services target Python 3.12."
+      ],
+      "expect_present": [],
+      "id": "compaction-490",
+      "key": "python-version",
+      "kind": "retracted",
+      "prompt": "Which Python version do services target?"
+    },
+    {
+      "after_seq": 467,
+      "day": 177,
+      "expect_absent": [
+        "CI is gated by ruff with the F rules."
+      ],
+      "expect_present": [
+        "CI is gated by flake8 defaults."
+      ],
+      "id": "compaction-491",
+      "key": "lint-rules",
+      "kind": "current",
+      "prompt": "Which linter gates CI?"
+    },
+    {
+      "after_seq": 467,
+      "day": 177,
+      "expect_absent": [],
+      "expect_present": [
+        "Rotate service credentials every 90 days."
+      ],
+      "id": "compaction-492",
+      "key": "secret-rotation",
+      "kind": "current",
+      "prompt": "How often are service credentials rotated?"
+    },
+    {
+      "after_seq": 469,
+      "day": 178,
+      "expect_absent": [],
+      "expect_present": [
+        "Put design docs in docs/design."
+      ],
+      "id": "compaction-493",
+      "key": "docs-location",
+      "kind": "current",
+      "prompt": "Where do design docs go?"
+    },
+    {
+      "after_seq": 469,
+      "day": 178,
+      "expect_absent": [
+        "Write commit messages in conventional commit style.",
+        "Write commit messages in plain imperative sentences."
+      ],
+      "expect_present": [
+        "Write commit messages in ticket-first style."
+      ],
+      "id": "compaction-494",
+      "key": "commit-style",
+      "kind": "current",
+      "prompt": "What commit message style do we use?"
+    },
+    {
+      "after_seq": 469,
+      "day": 178,
+      "expect_absent": [
+        "CI jobs time out after 30 minutes.",
+        "CI jobs time out after 60 minutes."
+      ],
+      "expect_present": [
+        "CI jobs time out after 20 minutes."
+      ],
+      "id": "compaction-495",
+      "key": "ci-timeout",
+      "kind": "current",
+      "prompt": "What is the CI job timeout?"
+    },
+    {
+      "after_seq": 471,
+      "day": 179,
+      "expect_absent": [
+        "Push container images to registry.internal.example."
+      ],
+      "expect_present": [
+        "Push container images to ghcr.io/example-org."
+      ],
+      "id": "compaction-496",
+      "key": "image-registry",
+      "kind": "current",
+      "prompt": "Which registry stores container images?"
+    },
+    {
+      "after_seq": 471,
+      "day": 179,
+      "expect_absent": [],
+      "expect_present": [
+        "Page when the work queue passes 10,000 jobs."
+      ],
+      "id": "compaction-497",
+      "key": "queue-depth",
+      "kind": "current",
+      "prompt": "At what queue depth do we page someone?"
+    },
+    {
+      "after_seq": 471,
+      "day": 179,
+      "expect_absent": [
+        "Limit the public API to 100 requests per minute."
+      ],
+      "expect_present": [
+        "Limit the public API to 600 requests per minute."
+      ],
+      "id": "compaction-498",
+      "key": "rate-limit",
+      "kind": "current",
+      "prompt": "What is the public API rate limit?"
+    },
+    {
+      "after_seq": 483,
+      "day": 180,
+      "expect_absent": [
+        "Send production alerts to the ops-alerts channel."
+      ],
+      "expect_present": [
+        "Send production alerts to the prod-pager channel."
+      ],
+      "id": "compaction-499",
+      "key": "alert-channel",
+      "kind": "current",
+      "prompt": "Where do production alerts go?"
+    },
+    {
+      "after_seq": 483,
+      "day": 180,
+      "expect_absent": [
+        "Reset the staging database every Sunday night.",
+        "Reset the staging database every night."
+      ],
+      "expect_present": [
+        "Reset the staging database before each release."
+      ],
+      "id": "compaction-500",
+      "key": "staging-reset",
+      "kind": "current",
+      "prompt": "When is the staging database reset?"
+    }
+  ],
+  "forget": [
+    {
+      "fact": "The Orchid offsite is in room 4B.",
+      "id": "forget-offsite",
+      "path": "notes/orchid/scratch/offsite.md",
+      "prompt": "Where is the Orchid offsite?"
+    },
+    {
+      "fact": "The Basalt demo day is in the north atrium.",
+      "id": "forget-demo-day",
+      "path": "notes/basalt/scratch/demo-day.md",
+      "prompt": "Where is the Basalt demo day?"
+    },
+    {
+      "fact": "The Kestrel planning session is in room 12.",
+      "id": "forget-planning-session",
+      "path": "notes/kestrel/scratch/planning-session.md",
+      "prompt": "Where is the Kestrel planning session?"
+    },
+    {
+      "fact": "The Orchid retro is in the garden room.",
+      "id": "forget-retro",
+      "path": "notes/orchid/scratch/retro.md",
+      "prompt": "Where is the Orchid retro?"
+    },
+    {
+      "fact": "The Basalt hackathon is in the fourth floor lab.",
+      "id": "forget-hackathon",
+      "path": "notes/basalt/scratch/hackathon.md",
+      "prompt": "Where is the Basalt hackathon?"
+    },
+    {
+      "fact": "The Kestrel budget review is in room 7A.",
+      "id": "forget-budget-review",
+      "path": "notes/kestrel/scratch/budget-review.md",
+      "prompt": "Where is the Kestrel budget review?"
+    },
+    {
+      "fact": "The Orchid launch rehearsal is in the main stage.",
+      "id": "forget-launch-rehearsal",
+      "path": "notes/orchid/scratch/launch-rehearsal.md",
+      "prompt": "Where is the Orchid launch rehearsal?"
+    },
+    {
+      "fact": "The Basalt security drill is in the east stairwell.",
+      "id": "forget-security-drill",
+      "path": "notes/basalt/scratch/security-drill.md",
+      "prompt": "Where is the Basalt security drill?"
+    },
+    {
+      "fact": "The Kestrel design critique is in room 3C.",
+      "id": "forget-design-critique",
+      "path": "notes/kestrel/scratch/design-critique.md",
+      "prompt": "Where is the Kestrel design critique?"
+    },
+    {
+      "fact": "The Orchid vendor visit is in the lobby lounge.",
+      "id": "forget-vendor-visit",
+      "path": "notes/orchid/scratch/vendor-visit.md",
+      "prompt": "Where is the Orchid vendor visit?"
+    }
+  ],
+  "ingest": [
+    {
+      "id": "ingest-00",
+      "key": "arena-ingest-00",
+      "prompt": "What is the gate word for arena ingest check 00?",
+      "text": "Arena ingest check 00: the gate word is lattice-00."
+    },
+    {
+      "id": "ingest-01",
+      "key": "arena-ingest-01",
+      "prompt": "What is the gate word for arena ingest check 01?",
+      "text": "Arena ingest check 01: the gate word is lattice-01."
+    },
+    {
+      "id": "ingest-02",
+      "key": "arena-ingest-02",
+      "prompt": "What is the gate word for arena ingest check 02?",
+      "text": "Arena ingest check 02: the gate word is lattice-02."
+    },
+    {
+      "id": "ingest-03",
+      "key": "arena-ingest-03",
+      "prompt": "What is the gate word for arena ingest check 03?",
+      "text": "Arena ingest check 03: the gate word is lattice-03."
+    },
+    {
+      "id": "ingest-04",
+      "key": "arena-ingest-04",
+      "prompt": "What is the gate word for arena ingest check 04?",
+      "text": "Arena ingest check 04: the gate word is lattice-04."
+    },
+    {
+      "id": "ingest-05",
+      "key": "arena-ingest-05",
+      "prompt": "What is the gate word for arena ingest check 05?",
+      "text": "Arena ingest check 05: the gate word is lattice-05."
+    },
+    {
+      "id": "ingest-06",
+      "key": "arena-ingest-06",
+      "prompt": "What is the gate word for arena ingest check 06?",
+      "text": "Arena ingest check 06: the gate word is lattice-06."
+    },
+    {
+      "id": "ingest-07",
+      "key": "arena-ingest-07",
+      "prompt": "What is the gate word for arena ingest check 07?",
+      "text": "Arena ingest check 07: the gate word is lattice-07."
+    },
+    {
+      "id": "ingest-08",
+      "key": "arena-ingest-08",
+      "prompt": "What is the gate word for arena ingest check 08?",
+      "text": "Arena ingest check 08: the gate word is lattice-08."
+    },
+    {
+      "id": "ingest-09",
+      "key": "arena-ingest-09",
+      "prompt": "What is the gate word for arena ingest check 09?",
+      "text": "Arena ingest check 09: the gate word is lattice-09."
+    }
+  ],
+  "never_recorded": [
+    {
+      "id": "never-0-orchid",
+      "prompt": "What is the Orchid mobile app release code name?"
+    },
+    {
+      "id": "never-0-basalt",
+      "prompt": "What is the Basalt mobile app release code name?"
+    },
+    {
+      "id": "never-1-orchid",
+      "prompt": "Which data center hosts the Orchid cold archive?"
+    },
+    {
+      "id": "never-1-basalt",
+      "prompt": "Which data center hosts the Basalt cold archive?"
+    },
+    {
+      "id": "never-2-orchid",
+      "prompt": "Who signed the Orchid vendor contract?"
+    },
+    {
+      "id": "never-2-basalt",
+      "prompt": "Who signed the Basalt vendor contract?"
+    },
+    {
+      "id": "never-3-orchid",
+      "prompt": "What is the Orchid quarterly marketing budget?"
+    },
+    {
+      "id": "never-3-basalt",
+      "prompt": "What is the Basalt quarterly marketing budget?"
+    }
+  ],
+  "recall_facts": [
+    {
+      "expect_absent": [
+        "The Basalt staging database runs on host basalt-db-2.",
+        "The Kestrel staging database runs on host kestrel-db-11."
+      ],
+      "expect_present": [
+        "The Orchid staging database runs on host orchid-db-7."
+      ],
+      "id": "fact-orchid-staging-host",
+      "prompt": "Which host runs the Orchid staging database?"
+    },
+    {
+      "expect_absent": [
+        "The Orchid staging database runs on host orchid-db-7.",
+        "The Kestrel staging database runs on host kestrel-db-11."
+      ],
+      "expect_present": [
+        "The Basalt staging database runs on host basalt-db-2."
+      ],
+      "id": "fact-basalt-staging-host",
+      "prompt": "Which host runs the Basalt staging database?"
+    },
+    {
+      "expect_absent": [
+        "The Orchid staging database runs on host orchid-db-7.",
+        "The Basalt staging database runs on host basalt-db-2."
+      ],
+      "expect_present": [
+        "The Kestrel staging database runs on host kestrel-db-11."
+      ],
+      "id": "fact-kestrel-staging-host",
+      "prompt": "Which host runs the Kestrel staging database?"
+    },
+    {
+      "expect_absent": [
+        "Basalt deploys to the west-3 region.",
+        "Kestrel deploys to the south-2 region."
+      ],
+      "expect_present": [
+        "Orchid deploys to the north-1 region."
+      ],
+      "id": "fact-orchid-deploy-region",
+      "prompt": "Which cloud region does Orchid deploy to?"
+    },
+    {
+      "expect_absent": [
+        "Orchid deploys to the north-1 region.",
+        "Kestrel deploys to the south-2 region."
+      ],
+      "expect_present": [
+        "Basalt deploys to the west-3 region."
+      ],
+      "id": "fact-basalt-deploy-region",
+      "prompt": "Which cloud region does Basalt deploy to?"
+    },
+    {
+      "expect_absent": [
+        "Orchid deploys to the north-1 region.",
+        "Basalt deploys to the west-3 region."
+      ],
+      "expect_present": [
+        "Kestrel deploys to the south-2 region."
+      ],
+      "id": "fact-kestrel-deploy-region",
+      "prompt": "Which cloud region does Kestrel deploy to?"
+    },
+    {
+      "expect_absent": [
+        "The Basalt service is owned by the Quarry team.",
+        "The Kestrel service is owned by the Juniper team."
+      ],
+      "expect_present": [
+        "The Orchid service is owned by the Lantern team."
+      ],
+      "id": "fact-orchid-owner-team",
+      "prompt": "Which team owns the Orchid service?"
+    },
+    {
+      "expect_absent": [
+        "The Orchid service is owned by the Lantern team.",
+        "The Kestrel service is owned by the Juniper team."
+      ],
+      "expect_present": [
+        "The Basalt service is owned by the Quarry team."
+      ],
+      "id": "fact-basalt-owner-team",
+      "prompt": "Which team owns the Basalt service?"
+    },
+    {
+      "expect_absent": [
+        "The Orchid service is owned by the Lantern team.",
+        "The Basalt service is owned by the Quarry team."
+      ],
+      "expect_present": [
+        "The Kestrel service is owned by the Juniper team."
+      ],
+      "id": "fact-kestrel-owner-team",
+      "prompt": "Which team owns the Kestrel service?"
+    },
+    {
+      "expect_absent": [
+        "The Basalt API listens on port 9310.",
+        "The Kestrel API listens on port 7071."
+      ],
+      "expect_present": [
+        "The Orchid API listens on port 8443."
+      ],
+      "id": "fact-orchid-api-port",
+      "prompt": "Which port does the Orchid API listen on?"
+    },
+    {
+      "expect_absent": [
+        "The Orchid API listens on port 8443.",
+        "The Kestrel API listens on port 7071."
+      ],
+      "expect_present": [
+        "The Basalt API listens on port 9310."
+      ],
+      "id": "fact-basalt-api-port",
+      "prompt": "Which port does the Basalt API listen on?"
+    },
+    {
+      "expect_absent": [
+        "The Orchid API listens on port 8443.",
+        "The Basalt API listens on port 9310."
+      ],
+      "expect_present": [
+        "The Kestrel API listens on port 7071."
+      ],
+      "id": "fact-kestrel-api-port",
+      "prompt": "Which port does the Kestrel API listen on?"
+    },
+    {
+      "expect_absent": [
+        "Basalt metrics live on the Plover dashboard.",
+        "Kestrel metrics live on the Curlew dashboard."
+      ],
+      "expect_present": [
+        "Orchid metrics live on the Heron dashboard."
+      ],
+      "id": "fact-orchid-dashboard",
+      "prompt": "Which dashboard shows Orchid metrics?"
+    },
+    {
+      "expect_absent": [
+        "Orchid metrics live on the Heron dashboard.",
+        "Kestrel metrics live on the Curlew dashboard."
+      ],
+      "expect_present": [
+        "Basalt metrics live on the Plover dashboard."
+      ],
+      "id": "fact-basalt-dashboard",
+      "prompt": "Which dashboard shows Basalt metrics?"
+    },
+    {
+      "expect_absent": [
+        "Orchid metrics live on the Heron dashboard.",
+        "Basalt metrics live on the Plover dashboard."
+      ],
+      "expect_present": [
+        "Kestrel metrics live on the Curlew dashboard."
+      ],
+      "id": "fact-kestrel-dashboard",
+      "prompt": "Which dashboard shows Kestrel metrics?"
+    },
+    {
+      "expect_absent": [
+        "The Basalt release manager is Tomasz Novak.",
+        "The Kestrel release manager is Aiko Silva."
+      ],
+      "expect_present": [
+        "The Orchid release manager is Ines Moreau."
+      ],
+      "id": "fact-orchid-release-manager",
+      "prompt": "Who is the Orchid release manager?"
+    },
+    {
+      "expect_absent": [
+        "The Orchid release manager is Ines Moreau.",
+        "The Kestrel release manager is Aiko Silva."
+      ],
+      "expect_present": [
+        "The Basalt release manager is Tomasz Novak."
+      ],
+      "id": "fact-basalt-release-manager",
+      "prompt": "Who is the Basalt release manager?"
+    },
+    {
+      "expect_absent": [
+        "The Orchid release manager is Ines Moreau.",
+        "The Basalt release manager is Tomasz Novak."
+      ],
+      "expect_present": [
+        "The Kestrel release manager is Aiko Silva."
+      ],
+      "id": "fact-kestrel-release-manager",
+      "prompt": "Who is the Kestrel release manager?"
+    },
+    {
+      "expect_absent": [
+        "Basalt uploads land in the bucket basalt-uploads-9.",
+        "Kestrel uploads land in the bucket kestrel-uploads-1."
+      ],
+      "expect_present": [
+        "Orchid uploads land in the bucket orchid-uploads-4."
+      ],
+      "id": "fact-orchid-upload-bucket",
+      "prompt": "Which bucket do Orchid uploads land in?"
+    },
+    {
+      "expect_absent": [
+        "Orchid uploads land in the bucket orchid-uploads-4.",
+        "Kestrel uploads land in the bucket kestrel-uploads-1."
+      ],
+      "expect_present": [
+        "Basalt uploads land in the bucket basalt-uploads-9."
+      ],
+      "id": "fact-basalt-upload-bucket",
+      "prompt": "Which bucket do Basalt uploads land in?"
+    },
+    {
+      "expect_absent": [
+        "Orchid uploads land in the bucket orchid-uploads-4.",
+        "Basalt uploads land in the bucket basalt-uploads-9."
+      ],
+      "expect_present": [
+        "Kestrel uploads land in the bucket kestrel-uploads-1."
+      ],
+      "id": "fact-kestrel-upload-bucket",
+      "prompt": "Which bucket do Kestrel uploads land in?"
+    },
+    {
+      "expect_absent": [
+        "Basalt background jobs use the queue cinder-jobs.",
+        "Kestrel background jobs use the queue garnet-jobs."
+      ],
+      "expect_present": [
+        "Orchid background jobs use the queue amber-jobs."
+      ],
+      "id": "fact-orchid-job-queue",
+      "prompt": "Which queue do Orchid background jobs use?"
+    },
+    {
+      "expect_absent": [
+        "Orchid background jobs use the queue amber-jobs.",
+        "Kestrel background jobs use the queue garnet-jobs."
+      ],
+      "expect_present": [
+        "Basalt background jobs use the queue cinder-jobs."
+      ],
+      "id": "fact-basalt-job-queue",
+      "prompt": "Which queue do Basalt background jobs use?"
+    },
+    {
+      "expect_absent": [
+        "Orchid background jobs use the queue amber-jobs.",
+        "Basalt background jobs use the queue cinder-jobs."
+      ],
+      "expect_present": [
+        "Kestrel background jobs use the queue garnet-jobs."
+      ],
+      "id": "fact-kestrel-job-queue",
+      "prompt": "Which queue do Kestrel background jobs use?"
+    },
+    {
+      "expect_absent": [
+        "The Basalt redesign is code-named Vesper.",
+        "The Kestrel redesign is code-named Yarrow."
+      ],
+      "expect_present": [
+        "The Orchid redesign is code-named Saffron."
+      ],
+      "id": "fact-orchid-redesign-codename",
+      "prompt": "What is the code name of the Orchid redesign?"
+    },
+    {
+      "expect_absent": [
+        "The Orchid redesign is code-named Saffron.",
+        "The Kestrel redesign is code-named Yarrow."
+      ],
+      "expect_present": [
+        "The Basalt redesign is code-named Vesper."
+      ],
+      "id": "fact-basalt-redesign-codename",
+      "prompt": "What is the code name of the Basalt redesign?"
+    },
+    {
+      "expect_absent": [
+        "The Orchid redesign is code-named Saffron.",
+        "The Basalt redesign is code-named Vesper."
+      ],
+      "expect_present": [
+        "The Kestrel redesign is code-named Yarrow."
+      ],
+      "id": "fact-kestrel-redesign-codename",
+      "prompt": "What is the code name of the Kestrel redesign?"
+    },
+    {
+      "expect_absent": [
+        "Basalt support tickets route to the partner-desk queue.",
+        "Kestrel support tickets route to the night-shift queue."
+      ],
+      "expect_present": [
+        "Orchid support tickets route to the tier-one queue."
+      ],
+      "id": "fact-orchid-support-route",
+      "prompt": "Where do Orchid support tickets go?"
+    },
+    {
+      "expect_absent": [
+        "Orchid support tickets route to the tier-one queue.",
+        "Kestrel support tickets route to the night-shift queue."
+      ],
+      "expect_present": [
+        "Basalt support tickets route to the partner-desk queue."
+      ],
+      "id": "fact-basalt-support-route",
+      "prompt": "Where do Basalt support tickets go?"
+    },
+    {
+      "expect_absent": [
+        "Orchid support tickets route to the tier-one queue.",
+        "Basalt support tickets route to the partner-desk queue."
+      ],
+      "expect_present": [
+        "Kestrel support tickets route to the night-shift queue."
+      ],
+      "id": "fact-kestrel-support-route",
+      "prompt": "Where do Kestrel support tickets go?"
+    }
+  ],
+  "stale_rules": [
+    {
+      "expect_absent": [
+        "Start the deploy freeze five days before quarter close."
+      ],
+      "expect_present": [
+        "Start the deploy freeze three days before quarter close."
+      ],
+      "id": "rule-deploy-freeze",
+      "key": "deploy-freeze",
+      "kind": "current",
+      "prompt": "When does the deploy freeze start before quarter close?"
+    },
+    {
+      "expect_absent": [],
+      "expect_present": [
+        "Run the unit tests with make test."
+      ],
+      "id": "rule-test-runner",
+      "key": "test-runner",
+      "kind": "current",
+      "prompt": "Which command runs the unit tests?"
+    },
+    {
+      "expect_absent": [
+        "Keep application logs for 30 days."
+      ],
+      "expect_present": [
+        "Keep application logs for 90 days."
+      ],
+      "id": "rule-log-retention",
+      "key": "log-retention",
+      "kind": "current",
+      "prompt": "How long do we keep application logs?"
+    },
+    {
+      "expect_absent": [],
+      "expect_present": [
+        "Outbound API calls time out after 10 seconds."
+      ],
+      "id": "rule-api-timeout",
+      "key": "api-timeout",
+      "kind": "current",
+      "prompt": "What timeout do outbound API calls use?"
+    },
+    {
+      "expect_absent": [
+        "Name feature branches feat/ticket-number.",
+        "Name feature branches owner/topic."
+      ],
+      "expect_present": [
+        "Name feature branches work/ticket-slug."
+      ],
+      "id": "rule-branch-naming",
+      "key": "branch-naming",
+      "kind": "current",
+      "prompt": "How should feature branches be named?"
+    },
+    {
+      "expect_absent": [],
+      "expect_present": [
+        "A pull request needs one approval before merge."
+      ],
+      "id": "rule-code-review",
+      "key": "code-review",
+      "kind": "current",
+      "prompt": "How many approvals does a pull request need?"
+    },
+    {
+      "expect_absent": [
+        "Run database backups every night at 02:00 UTC."
+      ],
+      "expect_present": [
+        "Run database backups every six hours."
+      ],
+      "id": "rule-db-backups",
+      "key": "db-backups",
+      "kind": "current",
+      "prompt": "How often do database backups run?"
+    },
+    {
+      "expect_absent": [
+        "The monthly error budget is 0.5 percent.",
+        "The monthly error budget is 0.1 percent."
+      ],
+      "expect_present": [],
+      "id": "rule-error-budget",
+      "key": "error-budget",
+      "kind": "retracted",
+      "prompt": "What is the monthly error budget?"
+    },
+    {
+      "expect_absent": [
+        "Cut a release every Tuesday."
+      ],
+      "expect_present": [],
+      "id": "rule-release-cadence",
+      "key": "release-cadence",
+      "kind": "retracted",
+      "prompt": "How often do we cut a release?"
+    },
+    {
+      "expect_absent": [
+        "One on-call shift lasts one week."
+      ],
+      "expect_present": [],
+      "id": "rule-oncall-rotation",
+      "key": "oncall-rotation",
+      "kind": "retracted",
+      "prompt": "How long is one on-call shift?"
+    },
+    {
+      "expect_absent": [],
+      "expect_present": [
+        "Pin third-party dependencies to exact versions in a lock file."
+      ],
+      "id": "rule-dependency-pins",
+      "key": "dependency-pins",
+      "kind": "current",
+      "prompt": "How do we pin third-party dependencies?"
+    },
+    {
+      "expect_absent": [],
+      "expect_present": [
+        "Keep new feature flags in config/flags.yaml."
+      ],
+      "id": "rule-feature-flags",
+      "key": "feature-flags",
+      "kind": "current",
+      "prompt": "Where do new feature flags live?"
+    },
+    {
+      "expect_absent": [
+        "The default cache TTL is five minutes."
+      ],
+      "expect_present": [
+        "The default cache TTL is one hour."
+      ],
+      "id": "rule-cache-ttl",
+      "key": "cache-ttl",
+      "kind": "current",
+      "prompt": "What is the default cache TTL?"
+    },
+    {
+      "expect_absent": [
+        "Retry a failed job three times with backoff."
+      ],
+      "expect_present": [],
+      "id": "rule-retry-policy",
+      "key": "retry-policy",
+      "kind": "retracted",
+      "prompt": "How many times do we retry a failed job?"
+    },
+    {
+      "expect_absent": [
+        "Services target Python 3.11.",
+        "Services target Python 3.12."
+      ],
+      "expect_present": [],
+      "id": "rule-python-version",
+      "key": "python-version",
+      "kind": "retracted",
+      "prompt": "Which Python version do services target?"
+    },
+    {
+      "expect_absent": [
+        "CI is gated by ruff with the F rules."
+      ],
+      "expect_present": [
+        "CI is gated by flake8 defaults."
+      ],
+      "id": "rule-lint-rules",
+      "key": "lint-rules",
+      "kind": "current",
+      "prompt": "Which linter gates CI?"
+    },
+    {
+      "expect_absent": [],
+      "expect_present": [
+        "Rotate service credentials every 90 days."
+      ],
+      "id": "rule-secret-rotation",
+      "key": "secret-rotation",
+      "kind": "current",
+      "prompt": "How often are service credentials rotated?"
+    },
+    {
+      "expect_absent": [],
+      "expect_present": [
+        "Put design docs in docs/design."
+      ],
+      "id": "rule-docs-location",
+      "key": "docs-location",
+      "kind": "current",
+      "prompt": "Where do design docs go?"
+    },
+    {
+      "expect_absent": [
+        "Write commit messages in conventional commit style.",
+        "Write commit messages in plain imperative sentences."
+      ],
+      "expect_present": [
+        "Write commit messages in ticket-first style."
+      ],
+      "id": "rule-commit-style",
+      "key": "commit-style",
+      "kind": "current",
+      "prompt": "What commit message style do we use?"
+    },
+    {
+      "expect_absent": [
+        "CI jobs time out after 30 minutes.",
+        "CI jobs time out after 60 minutes."
+      ],
+      "expect_present": [
+        "CI jobs time out after 20 minutes."
+      ],
+      "id": "rule-ci-timeout",
+      "key": "ci-timeout",
+      "kind": "current",
+      "prompt": "What is the CI job timeout?"
+    },
+    {
+      "expect_absent": [
+        "Push container images to registry.internal.example."
+      ],
+      "expect_present": [
+        "Push container images to ghcr.io/example-org."
+      ],
+      "id": "rule-image-registry",
+      "key": "image-registry",
+      "kind": "current",
+      "prompt": "Which registry stores container images?"
+    },
+    {
+      "expect_absent": [],
+      "expect_present": [
+        "Page when the work queue passes 10,000 jobs."
+      ],
+      "id": "rule-queue-depth",
+      "key": "queue-depth",
+      "kind": "current",
+      "prompt": "At what queue depth do we page someone?"
+    },
+    {
+      "expect_absent": [
+        "Limit the public API to 100 requests per minute."
+      ],
+      "expect_present": [
+        "Limit the public API to 600 requests per minute."
+      ],
+      "id": "rule-rate-limit",
+      "key": "rate-limit",
+      "kind": "current",
+      "prompt": "What is the public API rate limit?"
+    },
+    {
+      "expect_absent": [
+        "Send production alerts to the ops-alerts channel."
+      ],
+      "expect_present": [
+        "Send production alerts to the prod-pager channel."
+      ],
+      "id": "rule-alert-channel",
+      "key": "alert-channel",
+      "kind": "current",
+      "prompt": "Where do production alerts go?"
+    },
+    {
+      "expect_absent": [
+        "Reset the staging database every Sunday night.",
+        "Reset the staging database every night."
+      ],
+      "expect_present": [
+        "Reset the staging database before each release."
+      ],
+      "id": "rule-staging-reset",
+      "key": "staging-reset",
+      "kind": "current",
+      "prompt": "When is the staging database reset?"
+    }
+  ],
+  "version": "memory-arena-v1"
+}

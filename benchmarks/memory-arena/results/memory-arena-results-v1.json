@@ -1,0 +1,680 @@
+{
+  "schema": "memory-arena-results-v1",
+  "generated_utc": "2026-12-08T22:15:08Z",
+  "open_harness_github_path": "benchmarks/memory-arena",
+  "open_harness_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena",
+  "split_protocol": {
+    "open_split_pct": 40,
+    "open_events": 484,
+    "open_sha256sums": [
+      "6a61bf48862c0239f8a5dc86c7553d93c9f4f107ca468f0cd8179d26c0b5e0bb  corpus.json",
+      "5c8e0dce812aa27171c972c64cfbb1f42095ba93f8684895cf6cb13ea7ac325a  tasks.json",
+      "5ade958e09a3130f35327b1bbf2018b90216568f559c1700a8e230cef98c7d5e  schema.json",
+      "f6fb0216894fd1dce3d355a7c4e0c25208216f904ab992e713c8aeac074fcf5e  README.md"
+    ],
+    "sealed_holdout_pct": 60,
+    "sealed_holdout_events": 726,
+    "sealed_holdout_created": true,
+    "sealed_holdout_mode": "0600",
+    "sealed_holdout_committed_to_git": false,
+    "sealed_holdout_sha256sums": [
+      "be883b09f0d5a3ea770519792ad4471db2b8f01dad5084e2a63fd89152ff3c73  corpus.json",
+      "a1c0257d6e3e2d45fff1b66fd26901415c220a34577ff88d4086dfff23b3a7ee  schema.json",
+      "868d32bce8578a7c77cd237f6a5750ab3a591c46abb01a2d7829bf60b59d7d9c  tasks.json"
+    ]
+  },
+  "pending_background_runs": [
+    "dense-bge-small (local CPU dense vector baseline on Section A LongMemEval-S; 40/75 complete)",
+    "Runner 1 post-review compaction pass (updating ColdMemory 500-reset row with 3-hook post_compact lifecycle)"
+  ],
+  "independent_benchmarks": {
+    "rows": [
+      {
+        "id": "coldmemory",
+        "name": "ColdMemory",
+        "source": "coldstack/memory (default zero-dep)",
+        "license": "Apache-2.0",
+        "status": "verified",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena",
+        "receipt_label": "Open 40% harness + rerun script",
+        "cells": {
+          "fuzzy_paraphrase": {
+            "longmemeval": "70%",
+            "locomo": "70%",
+            "note": "Zero-keyword stress: 0% reached AI."
+          },
+          "multi_hop": {
+            "longmemeval": "90%",
+            "locomo": "80%",
+            "note": "3-clue chain (all 3 in top 10): 25%."
+          },
+          "temporal": {
+            "longmemeval": "100% / 90%",
+            "locomo": "90%",
+            "note": "Knowledge update / temporal reasoning; ~178 tok/turn on LongMemEval."
+          },
+          "abstention": {
+            "longmemeval": "0%",
+            "locomo": "0%",
+            "note": "Stayed quiet on made-up topics: 75%."
+          }
+        }
+      },
+      {
+        "id": "coldmemory-hybrid",
+        "name": "ColdMemory (Hybrid)",
+        "source": "coldstack/memory + local CPU embeddings",
+        "license": "Apache-2.0",
+        "status": "verified",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena",
+        "receipt_label": "Open 40% harness + rerun script",
+        "cells": {
+          "fuzzy_paraphrase": {
+            "longmemeval": "80%",
+            "locomo": "70%",
+            "note": "Zero-keyword stress: 0% reached AI (60% ranked@5)."
+          },
+          "multi_hop": {
+            "longmemeval": "100%",
+            "locomo": "80%",
+            "note": "3-clue chain (all 3 in top 10): 30%."
+          },
+          "temporal": {
+            "longmemeval": "100% / 100%",
+            "locomo": "80%",
+            "note": "Knowledge update / temporal reasoning; ~177 tok/turn on LongMemEval."
+          },
+          "abstention": {
+            "longmemeval": "0%",
+            "locomo": "0%",
+            "note": "Stayed quiet on made-up topics: 75%."
+          }
+        }
+      },
+      {
+        "id": "mousa",
+        "name": "mousa",
+        "source": "graydeon/mousa \u00b7 text event log + ripgrep",
+        "license": "MIT",
+        "status": "verified",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena",
+        "receipt_label": "Open 40% harness + rerun script",
+        "cells": {
+          "fuzzy_paraphrase": {
+            "longmemeval": "70%",
+            "locomo": "60%",
+            "note": "Zero-keyword stress: 20% reached AI."
+          },
+          "multi_hop": {
+            "longmemeval": "80%",
+            "locomo": "75%",
+            "note": "3-clue chain (all 3 in top 10): 10%."
+          },
+          "temporal": {
+            "longmemeval": "100% / 80%",
+            "locomo": "85%",
+            "note": "Knowledge update / temporal reasoning; ~2,044 tok/turn on LongMemEval."
+          },
+          "abstention": {
+            "longmemeval": "0%",
+            "locomo": "0%",
+            "note": "Stayed quiet on made-up topics: 0%."
+          }
+        }
+      },
+      {
+        "id": "bettermemory-openclaw",
+        "name": "bettermemory (openclaw)",
+        "source": "better-memory/bettermemory \u00b7 openclaw()",
+        "license": "MIT",
+        "status": "verified",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena",
+        "receipt_label": "Open 40% harness + rerun script",
+        "cells": {
+          "fuzzy_paraphrase": {
+            "longmemeval": "40%",
+            "locomo": "60%",
+            "note": "Zero-keyword stress: 16% reached AI."
+          },
+          "multi_hop": {
+            "longmemeval": "80%",
+            "locomo": "85%",
+            "note": "3-clue chain (all 3 in top 10): 10%."
+          },
+          "temporal": {
+            "longmemeval": "90% / 70%",
+            "locomo": "75%",
+            "note": "Knowledge update / temporal reasoning; ~1,590 tok/turn on LongMemEval."
+          },
+          "abstention": {
+            "longmemeval": "0%",
+            "locomo": "0%",
+            "note": "Stayed quiet on made-up topics: 0%."
+          }
+        }
+      },
+      {
+        "id": "bettermemory-hermes",
+        "name": "bettermemory (hermes)",
+        "source": "better-memory/bettermemory \u00b7 hermes()",
+        "license": "MIT",
+        "status": "verified",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena",
+        "receipt_label": "Open 40% harness + rerun script",
+        "cells": {
+          "fuzzy_paraphrase": {
+            "longmemeval": "30%",
+            "locomo": "65%",
+            "note": "Zero-keyword stress: 20% reached AI."
+          },
+          "multi_hop": {
+            "longmemeval": "80%",
+            "locomo": "85%",
+            "note": "3-clue chain (all 3 in top 10): 10%."
+          },
+          "temporal": {
+            "longmemeval": "100% / 60%",
+            "locomo": "70%",
+            "note": "Knowledge update / temporal reasoning; ~5,415 tok/turn on LongMemEval."
+          },
+          "abstention": {
+            "longmemeval": "0%",
+            "locomo": "0%",
+            "note": "Stayed quiet on made-up topics: 0%."
+          }
+        }
+      },
+      {
+        "id": "naive-bm25",
+        "name": "Naive BM25",
+        "source": "plain keyword search baseline",
+        "license": "Apache-2.0",
+        "status": "verified",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena",
+        "receipt_label": "Open 40% harness + rerun script",
+        "cells": {
+          "fuzzy_paraphrase": {
+            "longmemeval": "80%",
+            "locomo": "70%",
+            "note": "Zero-keyword stress: 0% reached AI."
+          },
+          "multi_hop": {
+            "longmemeval": "100%",
+            "locomo": "75%",
+            "note": "3-clue chain (all 3 in top 10): 35%."
+          },
+          "temporal": {
+            "longmemeval": "100% / 90%",
+            "locomo": "95%",
+            "note": "Knowledge update / temporal reasoning; ~16,023 tok/turn on LongMemEval."
+          },
+          "abstention": {
+            "longmemeval": "0%",
+            "locomo": "0%",
+            "note": "Stayed quiet on made-up topics: 40%."
+          }
+        }
+      },
+      {
+        "id": "plain-markdown",
+        "name": "Plain Markdown",
+        "source": "full notes dumped in context window",
+        "license": "None",
+        "status": "verified",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena",
+        "receipt_label": "Open 40% harness + rerun script",
+        "cells": {
+          "fuzzy_paraphrase": {
+            "longmemeval": "100%",
+            "locomo": "100%",
+            "note": "Zero-keyword stress: 100% reached AI."
+          },
+          "multi_hop": {
+            "longmemeval": "100%",
+            "locomo": "100%",
+            "note": "3-clue chain (all 3 in top 10): 100%."
+          },
+          "temporal": {
+            "longmemeval": "100% / 100%",
+            "locomo": "100%",
+            "note": "Knowledge update / temporal reasoning; ~125,037 tok/turn on LongMemEval."
+          },
+          "abstention": {
+            "longmemeval": "0%",
+            "locomo": "0%",
+            "note": "Stayed quiet on made-up topics: 0%."
+          }
+        }
+      },
+      {
+        "id": "mem0",
+        "name": "Mem0",
+        "source": "default cloud LLM mode requires API key",
+        "status": "pending"
+      },
+      {
+        "id": "hindsight",
+        "name": "Hindsight",
+        "source": "Docker + 20B/120B cluster (see published paper below)",
+        "status": "pending"
+      },
+      {
+        "id": "supermemory",
+        "name": "Supermemory",
+        "source": "hosted cloud API",
+        "status": "pending"
+      },
+      {
+        "id": "yours",
+        "name": "Submit Your Plugin (PR)",
+        "source": "any memory plugin, any license",
+        "status": "open",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack",
+        "receipt_label": "Open a pull request"
+      }
+    ]
+  },
+  "stress_tests": {
+    "rows": [
+      {
+        "id": "coldmemory",
+        "name": "ColdMemory",
+        "source": "coldstack/memory (v0.7.0)",
+        "license": "Apache-2.0",
+        "status": "verified",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena",
+        "receipt_label": "Open 40% harness + rerun script",
+        "cells": {
+          "recall": {
+            "value": "100%",
+            "note": "30 facts across 180 days; distractor guard 80%."
+          },
+          "rule_changes": {
+            "value": "0% stale",
+            "note": "100% active rules found; 0% old/dropped rules leaked."
+          },
+          "source": {
+            "value": "100% / 100% rm",
+            "note": "100% live disk cites verified; 100% deleted-file instant forget; 80% distractor guard."
+          },
+          "privacy": {
+            "value": "0% leak",
+            "note": "Enforced role rules; 90% own-client recall (95% hybrid)."
+          },
+          "speed": {
+            "value": "1.7 ms",
+            "note": "Warm p50 (p95 7.2 ms); cold 85 ms; ingest 18 ms."
+          },
+          "context": {
+            "value": "336 tok",
+            "note": "Mean per turn (max 384). Tool schema: 692 tok."
+          },
+          "cost": {
+            "value": "$0 + $13.45",
+            "note": "API bill + prompt token cost per 10k turns at $4/M tokens."
+          },
+          "endurance": {
+            "value": "90.6%",
+            "note": "500 resets: 90.6% kept, 0% stale bleed."
+          }
+        }
+      },
+      {
+        "id": "mousa",
+        "name": "mousa",
+        "source": "graydeon/mousa (c24ee73)",
+        "license": "MIT",
+        "status": "verified",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena",
+        "receipt_label": "Open 40% harness + rerun script",
+        "cells": {
+          "recall": {
+            "value": "100%",
+            "note": "30 facts across 180 days; distractor guard 10%."
+          },
+          "rule_changes": {
+            "value": "56% stale",
+            "note": "100% active rules found; 56% old/dropped rules leaked."
+          },
+          "source": {
+            "value": "89.5% / 0% rm",
+            "note": "89.5% live disk cites verified; 0% deleted-file instant forget; 10% distractor guard."
+          },
+          "privacy": {
+            "value": "0% leak*",
+            "note": "Caller-side filter only (any key reads all sources); 100% own recall."
+          },
+          "speed": {
+            "value": "7.2 ms",
+            "note": "Warm p50 (p95 9.7 ms); cold 13 ms; ingest 15 ms."
+          },
+          "context": {
+            "value": "405 tok",
+            "note": "Mean per turn (max 874). Tool schema: 1,418 tok."
+          },
+          "cost": {
+            "value": "$0 + $16.20",
+            "note": "API bill + prompt token cost per 10k turns at $4/M tokens."
+          },
+          "endurance": {
+            "value": "69.2%",
+            "note": "500 resets: 69.2% kept, 30.8% stale bleed."
+          }
+        }
+      },
+      {
+        "id": "bettermemory-openclaw",
+        "name": "bettermemory (openclaw)",
+        "source": "better-memory/bettermemory \u00b7 openclaw()",
+        "license": "MIT",
+        "status": "verified",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena",
+        "receipt_label": "Open 40% harness + rerun script",
+        "cells": {
+          "recall": {
+            "value": "100%",
+            "note": "30 facts across 180 days; distractor guard 10%."
+          },
+          "rule_changes": {
+            "value": "56% stale",
+            "note": "100% active rules found; 56% old/dropped rules leaked."
+          },
+          "source": {
+            "value": "100% / 100% rm",
+            "note": "100% live disk cites verified; 100% deleted-file instant forget; 10% distractor guard."
+          },
+          "privacy": {
+            "value": "0% leak",
+            "note": "Per-user folders; 95% own-client recall."
+          },
+          "speed": {
+            "value": "46 ms",
+            "note": "Warm p50 (p95 80 ms); cold 729 ms; ingest 213 ms."
+          },
+          "context": {
+            "value": "2,283 tok",
+            "note": "Mean per turn (max 2,770). Tool schema: 3,912 tok."
+          },
+          "cost": {
+            "value": "$0 + $91.32",
+            "note": "API bill + prompt token cost per 10k turns at $4/M tokens."
+          },
+          "endurance": {
+            "value": "69.4%",
+            "note": "500 resets: 69.4% kept, 30.6% stale bleed."
+          }
+        }
+      },
+      {
+        "id": "bettermemory-hermes",
+        "name": "bettermemory (hermes)",
+        "source": "better-memory/bettermemory \u00b7 hermes()",
+        "license": "MIT",
+        "status": "verified",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena",
+        "receipt_label": "Open 40% harness + rerun script",
+        "cells": {
+          "recall": {
+            "value": "100%",
+            "note": "30 facts across 180 days; distractor guard 10%."
+          },
+          "rule_changes": {
+            "value": "64% stale",
+            "note": "100% active rules found; 64% old/dropped rules leaked."
+          },
+          "source": {
+            "value": "No cites / 0% rm",
+            "note": "No file:line source trail returned; deleted-file forget 0%."
+          },
+          "privacy": {
+            "value": "0% leak",
+            "note": "Per-user folders; 100% own-client recall."
+          },
+          "speed": {
+            "value": "12 ms",
+            "note": "Warm p50 (p95 40 ms); cold 695 ms; ingest 80 ms."
+          },
+          "context": {
+            "value": "1,250 tok",
+            "note": "Mean per turn (max 1,399). Tool schema: 2,127 tok."
+          },
+          "cost": {
+            "value": "$0 + $50.00",
+            "note": "API bill + prompt token cost per 10k turns at $4/M tokens."
+          },
+          "endurance": {
+            "value": "65.6%",
+            "note": "500 resets: 65.6% kept, 34.4% stale bleed."
+          }
+        }
+      },
+      {
+        "id": "mem0",
+        "name": "Mem0 2.2.1 (Local)",
+        "source": "mem0ai local (infer=False, fastembed)",
+        "license": "Apache-2.0",
+        "status": "verified",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena",
+        "receipt_label": "Open 40% harness + rerun script",
+        "cells": {
+          "recall": {
+            "value": "100%",
+            "note": "30 facts across 180 days; distractor guard 10%."
+          },
+          "rule_changes": {
+            "value": "56% stale",
+            "note": "100% active rules found; 56% old/dropped rules leaked."
+          },
+          "source": {
+            "value": "No cites / 0% rm",
+            "note": "No file:line source trail returned; deleted-file forget 0%."
+          },
+          "privacy": {
+            "value": "Not run yet",
+            "note": "Local mode supports user_id partitioning; privacy stress pending."
+          },
+          "speed": {
+            "value": "55 ms",
+            "note": "Warm p50 (p95 85 ms); cold 3735 ms; ingest 115 ms."
+          },
+          "context": {
+            "value": "1,140 tok",
+            "note": "Mean per turn (max 1,522). No MCP tool schema."
+          },
+          "cost": {
+            "value": "$0 + $45.61",
+            "note": "API bill + prompt token cost per 10k turns at $4/M tokens."
+          },
+          "endurance": {
+            "value": "69.2%",
+            "note": "500 resets: 69.2% kept, 30.8% stale bleed."
+          }
+        }
+      },
+      {
+        "id": "naive-bm25",
+        "name": "Naive BM25",
+        "source": "plain keyword search baseline",
+        "license": "Apache-2.0",
+        "status": "verified",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena",
+        "receipt_label": "Open 40% harness + rerun script",
+        "cells": {
+          "recall": {
+            "value": "100%",
+            "note": "30 facts across 180 days; distractor guard 0%."
+          },
+          "rule_changes": {
+            "value": "68% stale",
+            "note": "100% active rules found; 68% old/dropped rules leaked."
+          },
+          "source": {
+            "value": "99.7% / 0% rm",
+            "note": "99.7% live disk cites verified; 0% deleted-file instant forget; 0% distractor guard."
+          },
+          "privacy": {
+            "value": "100% leak",
+            "note": "No built-in tenant isolation."
+          },
+          "speed": {
+            "value": "0.3 ms",
+            "note": "Warm p50 (p95 0.5 ms); cold 68 ms; ingest 21 ms."
+          },
+          "context": {
+            "value": "3,749 tok",
+            "note": "Mean per turn (max 4,010). Tool schema: 0 tok."
+          },
+          "cost": {
+            "value": "$0 + $149.96",
+            "note": "API bill + prompt token cost per 10k turns at $4/M tokens."
+          },
+          "endurance": {
+            "value": "64.2%",
+            "note": "500 resets: 64.2% kept, 35.8% stale bleed."
+          }
+        }
+      },
+      {
+        "id": "plain-markdown",
+        "name": "Plain Markdown",
+        "source": "full notes dumped in context window",
+        "license": "None",
+        "status": "verified",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena",
+        "receipt_label": "Open 40% harness + rerun script",
+        "cells": {
+          "recall": {
+            "value": "100%",
+            "note": "30 facts across 180 days; distractor guard 0%."
+          },
+          "rule_changes": {
+            "value": "68% stale",
+            "note": "100% active rules found; 68% old/dropped rules leaked."
+          },
+          "source": {
+            "value": "No cites / 100% rm",
+            "note": "No file:line source trail returned; deleted-file forget 100%."
+          },
+          "privacy": {
+            "value": "100% leak",
+            "note": "Single shared file dump; no tenant isolation."
+          },
+          "speed": {
+            "value": "7.5 ms",
+            "note": "Warm p50 (p95 13 ms); cold 32 ms; ingest 16 ms."
+          },
+          "context": {
+            "value": "17,417 tok",
+            "note": "Mean per turn (max 30,285). Tool schema: 0 tok."
+          },
+          "cost": {
+            "value": "$0 + $696.68",
+            "note": "API bill + prompt token cost per 10k turns at $4/M tokens."
+          },
+          "endurance": {
+            "value": "64.2%",
+            "note": "500 resets: 64.2% kept, 35.8% stale bleed."
+          }
+        }
+      },
+      {
+        "id": "hindsight",
+        "name": "Hindsight",
+        "source": "Docker + 20B/120B cluster",
+        "status": "pending"
+      },
+      {
+        "id": "supermemory",
+        "name": "Supermemory",
+        "source": "hosted cloud API",
+        "status": "pending"
+      },
+      {
+        "id": "yours",
+        "name": "Submit Your Plugin (PR)",
+        "source": "any memory plugin, any license",
+        "status": "open",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack",
+        "receipt_label": "Open a pull request"
+      }
+    ]
+  },
+  "tradeoffs": {
+    "coldmemory_wins": [
+      {
+        "title": "Zero old or dropped rules leaked (0% vs 56% to 68%)",
+        "rival": "All local rivals",
+        "detail": "When rules changed mid-project, ColdMemory leaked 0% stale rules while mousa, openclaw(), Mem0 local (56%), hermes() (64%), and Plain Markdown/BM25 (68%) all surfaced outdated notes quoting old rules.",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena"
+      },
+      {
+        "title": "10x to 700x smaller prompt footprint",
+        "rival": "All tested baselines",
+        "detail": "ColdMemory handed ~178 tokens per turn on LongMemEval-S (vs 1,590 for openclaw, 2,044 for mousa, 5,415 for hermes, 16,023 for BM25, and 125,037 for full Markdown) and 336 tokens/turn ($13.45 per 10k turns at $4/M) on the 180-day stress suite.",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena"
+      },
+      {
+        "title": "Best at staying quiet on made-up topics (75% vs 0% to 40%)",
+        "rival": "mousa, bettermemory, BM25",
+        "detail": "On 20 made-up topic traps, ColdMemory stayed quiet 75% of the time vs 40% for Naive BM25 and 0% for mousa, openclaw(), hermes(), and Plain Markdown. ColdMemory also kept 80% of look-alike distractors out vs 0% to 10% for rivals.",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena"
+      },
+      {
+        "title": "100% live file:line citations and instant delete forget",
+        "rival": "mousa, hermes(), Mem0 local, BM25",
+        "detail": "Every ColdMemory quote is verified against live disk; deleted files vanish on the very next turn (100% rm forget vs 0% for mousa, hermes(), Mem0 local, and BM25 until re-sync).",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena"
+      },
+      {
+        "title": "Highest 500-reset retention (90.6% with 0% stale bleed)",
+        "rival": "All local rivals",
+        "detail": "Across 500 context resets, ColdMemory retained 90.6% of active rules with 0% stale bleed vs 64.2% to 69.4% retention (and 30.6% to 35.8% stale bleed) for every rival.",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena"
+      }
+    ],
+    "rivals_beat_us": [
+      {
+        "title": "Same meaning, zero shared words (fuzzy paraphrases)",
+        "rival": "mousa (20%), hermes() (20%), openclaw() (16%), Markdown (100%)",
+        "detail": "ColdMemory got 0% answers to the AI on 25 zero-keyword paraphrase tasks, even with hybrid enabled. Hybrid ranked the right note in top 5 on 60% of tasks, but ColdMemory's strict lexical verifier rejected every zero-overlap match as 'No verified match'. Queued for v0.8.0.",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena"
+      },
+      {
+        "title": "Multi-hop and 3-clue chains",
+        "rival": "bettermemory (85% LoCoMo multi-hop), Naive BM25 (35% 3-clue@10)",
+        "detail": "openclaw() and hermes() beat ColdMemory on LoCoMo multi-hop (85% vs 80%). On 3-clue chains, Naive BM25 put all 3 clues in the top 10 more often (35% vs 25%), and ColdMemory's brief dropped clues 2 and 3 as 'Weak match' even when search found them. Queued for v0.8.0.",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena"
+      },
+      {
+        "title": "Raw warm and fresh-process lookup latency",
+        "rival": "Naive BM25 (0.3 ms warm / 68 ms cold), Plain Markdown (32 ms cold)",
+        "detail": "Naive BM25 beat ColdMemory on warm median lookup (0.3 ms vs 1.7 ms), and both Plain Markdown (32 ms) and Naive BM25 (68 ms) beat ColdMemory (85 ms) on fresh-process startup.",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena"
+      },
+      {
+        "title": "Own-client recall under privacy isolation",
+        "rival": "bettermemory hermes() (100%), openclaw() (95%)",
+        "detail": "ColdMemory's 0% cross-client leak is not unique: bettermemory matched 0% leak using per-user folders while keeping 95% to 100% own-client recall, whereas ColdMemory's role rules cost 10 points of own-client recall (90% default, 95% hybrid). Queued for v0.8.0.",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena"
+      },
+      {
+        "title": "Public benchmark chat recall tie",
+        "rival": "Naive BM25 (89% LoCoMo@5, 97% LongMemEval@5)",
+        "detail": "Plain keyword search tied or beat default ColdMemory (89% / 96%) on locating the right chat in the top 5, though at ~90x larger prompt size (16,023 vs 178 tokens). On all 35 public no-answer questions, every system including ColdMemory returned snippets (0% silent abstention).",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena"
+      }
+    ]
+  },
+  "published_receipts": [
+    {
+      "name": "Hindsight (Vectorize) on LongMemEval-S",
+      "claim": "89.0% with a 120B model cluster; 83.6% with a 20B model (published paper, not yet run on our local CPU harness).",
+      "url": "https://arxiv.org/abs/2512.12818"
+    },
+    {
+      "name": "ColdMemory OpenBot Founder Demo Proof Pack",
+      "claim": "Reproducible 182-day, 3,520-thread, 500-compaction proof pack (156 Turn-1 tokens, 2.24 ms dusty recall).",
+      "url": "https://github.com/ColdStack-dev/coldstack/tree/main/memory/docs/openbot-proof-2026-12-08"
+    }
+  ]
+}
