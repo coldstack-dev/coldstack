@@ -1,48 +1,60 @@
-# ColdMemory + OpenBot Live Proof Pack (2026-12-08)
+# ColdMemory + OpenBot Proof Pack (2026-12-08)
 
-This folder holds a 100% synthetic, reproducible proof run of **ColdMemory** wired into OpenBot's pre-turn context hook (`PreTurn` / `UserPromptSubmit`). Every number below comes from real code running on CPU with only the Python 3.11+ standard library, zero external runtime dependencies, zero API keys, and `$0.00` inference spend.
+This folder holds a 100% synthetic proof pack for **ColdMemory** wired into OpenBot's pre-turn context hook (`PreTurn` / `UserPromptSubmit`). Everything runs on CPU using only the Python 3.11+ standard library, with zero external Python runtime dependencies, zero API keys, and `$0.00` inference spend.
 
-## What this proves in plain English
+All token counts below are **estimated tokens** computed by `coldmemory.push.tokens` (character/word heuristic) or `ceil(chars / 4)`.
 
-1. **One-step Obsidian vault setup:** Point `coldmemory init` at a 50-note synthetic Obsidian vault (`.obsidian/`, YAML frontmatter, `[[wikilinks]]`, `#tags`). It auto-detects the vault and indexes all 50 notes in **`0.13s`** (`246.41 ms` total CLI wall time).
-2. **Tiny Turn-1 memory size:** Across a synthetic workspace with 3,500 settled threads, 20 active `"billing"` sprint decoys, and 50 Obsidian notes, ColdMemory starts Turn 1 at **`236` tokens** (compared to **`141,752` tokens** for a single giant `.md` ledger holding the same 3,500 threads, **`600.6x` smaller**).
-3. **Waking a 182-day-old forgotten project:** Asking `"What did we decide on Aurora Billing?"` wakes the 182-day-old `aurora-billing` card ahead of 20 active hot `"billing"` sprint decoys in **`2.155 ms`** median (`2.068` to `2.940 ms`) with the verbatim decision verified live against disk (`Aurora Billing.md:6`, `verified 5/5`, `468` tokens).
-4. **500 back-to-back compactions:** Running 500 consecutive post-compaction turns keeps **`500 / 500` (`100%`)** of standing owner rules while staying well under the `480`-token ceiling (`max_tokens = 145` on the compaction soak).
-5. **Live OpenBot pre-turn hook under OpenBot's default `50 ms` timeout:** Using ColdMemory's Stage-2 warm Unix socket (`fast_hook.py -> WatchSocket`), OpenBot's `preTurnContext` injects the verified `Aurora Billing.md:6` decision on **`20 / 20` (`100%`)** calls at the default **`50 ms`** budget (median **`20.43 ms`**, p95 **`29.78 ms`**, max **`37.68 ms`**) and **`20 / 20` (`100%`)** at **`100 ms`** (median **`20.17 ms`**, p95 **`29.23 ms`**). Live `AgentService` turns deliver the untrusted `<openbot_preturn_context>` block before inference while leaving the raw user prompt untouched.
+## Pinned revisions and what runs where
 
-## Verified numbers
+To keep verification boundaries explicit, this proof pack separates what runs directly in this public repository today from what was captured on the Stage-2 ColdMemory and OpenBot fork branches:
 
-All figures are recorded verbatim in [`results.json`](./results.json) and [`openbot_hook_transcript.txt`](./openbot_hook_transcript.txt).
-
-| Check | Measured Result | Budget / Target |
+| Layer | Revision | How it is verified |
 |---|---|---|
-| 1-step Obsidian vault onboarding (`coldmemory init`, 50 notes, 49 wikilinks) | **`246.41 ms`** wall (`ColdMemory ready in 0.13s`) | Under 1 s |
-| 3,520-thread SQLite FTS5 cold archive build (`archive.sqlite`, mode `0o600`) | **`43.32 ms`** (`2.36 MB`) | Mode `0600` |
-| Turn-1 prompt size vs giant single `.md` ledger (same 3,500 threads) | **`236` tok** vs **`141,752` tok** (**`600.6x`** smaller) | `<= 480` tok |
-| 182-day dusty project wake (`Aurora Billing` past 20 hot `"billing"` decoys) | **`2.155 ms`** median (`2.068-2.940 ms`, `468` tok, `verified 5/5`) | `<= 150 ms`, live `file:line` |
-| 500 back-to-back compactions soak | **`500 / 500` (`100%`)** owner rules kept (`max_tokens = 145`) | `100%`, `<= 480` tok |
-| OpenBot `preTurnContext` at default `50 ms` timeout (`fast_hook.py -> WatchSocket`) | **`20 / 20` (`100%`)** injected, median **`20.43 ms`**, p95 **`29.78 ms`** | `<= 50 ms` |
-| OpenBot `preTurnContext` at `100 ms` timeout (`fast_hook.py -> WatchSocket`) | **`20 / 20` (`100%`)** injected, median **`20.17 ms`**, p95 **`29.23 ms`** | `<= 100 ms` |
-| Cold CLI `coldmemory hook` baseline (no warm socket) | `0 / 20` at `50 ms`, `3 / 20` at `100 ms` (median `102 ms`) | Shows why `WatchSocket` matters |
+| **Public repo (`ColdStack-dev/coldstack` `v0.6.0`)** | Current checkout | Run `COLDMEMORY_FORCE_REPO=1 bash memory/docs/openbot-proof-2026-12-08/reproduce.sh`. Exercises 50-note synthetic Obsidian vault `coldmemory init` (asserts 50 indexed notes), OpenBot `PreTurn` JSON contract, live `file:line` citation, controlled instant `rm` forget (verifies deleted decision disappears while a control decision remains in parsed JSON), 3,520-thread single-file ledger estimated token baseline, and timed `50 ms` / `100 ms` cold CLI hook budgets. |
+| **Stage-2 ColdMemory (slated for `v0.7.0`)** | `coldmemory-private main@a410c9c` | Automatically exercised by `bash memory/docs/openbot-proof-2026-12-08/reproduce.sh` when Stage-2 modules are installed. Adds `.obsidian/` auto-detect assertions, 3,520 distinct agent threads (`SELECT count(DISTINCT thread_id) == 3520`), `0o600` SQLite FTS5 cold archive checks, 182-day `Aurora Billing` dusty wake past 20 hot `"billing"` decoys, 500 real write/materialize/reload compaction cycles, and timed `50 ms` / `100 ms` `fast_hook.py -> WatchSocket` vs cold CLI subprocess benchmarks. |
+| **OpenBot `AgentService` + `preTurnContext` fork** | `local-demo/coldmemory-preturn-hook@942cc8e28` (base `nightly-labs/openbot@7c3a9f4f6`) | Executed via OpenBot's TypeScript harness `scripts/stage3-coldmemory-openbot-proof.ts` against a fake Codex app-server (zero network). Its sanitized live outputs are preserved in [`results.json`](./results.json) and [`openbot_hook_transcript.txt`](./openbot_hook_transcript.txt), proving untrusted `<openbot_preturn_context>` framing and raw user prompt preservation. |
 
-## Side-by-side architectural comparison
+## Verified numbers from the captured Stage-3 OpenBot + Stage-2 ColdMemory run
 
-Comparison against pinned open-source commits of Supermemory (`90b536a`), Hindsight (`75a7b99`), and a single giant Markdown ledger:
+All figures below match [`results.json`](./results.json) and [`openbot_hook_transcript.txt`](./openbot_hook_transcript.txt) verbatim:
+
+| Check | Measured Result | Budget / Assertion |
+|---|---|---|
+| 1-step Obsidian vault onboarding (`coldmemory init`, 50 notes, 49 wikilinks) | **`372.18 ms`** wall (`ColdMemory ready in 0.25s`), `50` notes verified indexed, `.obsidian/` detected | Asserted `50` notes + `.obsidian/` |
+| 3,520-thread SQLite FTS5 cold archive (`archive.sqlite`, `351` streams, `19` archived) | **`41.47 ms`** build (`2,363,392` bytes, mode `0o600`), `3,520` distinct `thread_id`s verified via SQL | Mode `0600`, `3,520` distinct threads |
+| Turn-1 prompt size vs giant single `.md` ledger (same 3,520 threads) | **`236` est. tok** vs **`142,272` est. tok** (**`602.8x`** smaller) | `<= 480` est. tok |
+| 182-day dusty project wake (`Aurora Billing` past 20 hot `"billing"` decoys) | **`2.981 ms`** median (`2.720` to `6.008 ms`, `468` est. tok, `Aurora Billing.md:6` verified `5/5`) | Card #1 = `aurora-billing`, live `file:line` |
+| 500 real compaction cycles (per-cycle checkpoint + materialize + reload + `post_compact`) | **`500 / 500` (`100%`)** owner rules kept, **`500 / 500`** active decisions kept (`max = 472` est. tok) | `100%`, `<= 480` est. tok |
+| OpenBot `preTurnContext` @ `50 ms` default timeout (`fast_hook.py -> WatchSocket`) | **`20 / 20` (`100%`)** injected, median **`20.16 ms`**, p95 **`33.90 ms`** (`14.29` to `50.71 ms`) | `<= 50 ms` default budget |
+| OpenBot `preTurnContext` @ `100 ms` max timeout (`fast_hook.py -> WatchSocket`) | **`20 / 20` (`100%`)** injected, median **`18.57 ms`**, p95 **`22.64 ms`** (`15.06` to `25.02 ms`) | `<= 100 ms` max budget |
+| OpenBot `preTurnContext` cold CLI baseline (`python -m coldmemory hook`, no `WatchSocket`) | **`0 / 20` (`0%`)** at `50 ms` (median **`51.83 ms`**), **`0 / 20` (`0%`)** at `100 ms` (median **`55.76 ms`**) | Measured in same run; shows why `WatchSocket` is required |
+| OpenBot `AgentService` live turn framing | `<openbot_preturn_context>` untrusted block injected with `Aurora Billing.md:6`; raw user prompt unchanged | Verified against `turn/start` payload |
+
+Standalone `reproduce.sh` measurements on the same host (without OpenBot's TypeScript harness):
+
+- **Fresh-clone `v0.6.0` mode (`COLDMEMORY_FORCE_REPO=1`):** `coldmemory init` in `182.26 ms` wall (`ColdMemory ready in 0.07s`, `50` notes verified), controlled instant `rm` forget verified (`aurora-billing.md` removed, control `billing-control.md` returned in parsed JSON), `166` est. tok hook vs `142,272` est. tok single-file ledger, cold CLI baseline `0 / 20` at `50 ms` and `19 / 20` at `100 ms` (median `65.53 ms`).
+- **Stage-2 mode (`a410c9c` installed):** `3,520` distinct threads, `52.35 ms` archive build (`0o600`), `1.977 ms` median dusty wake, `500 / 500` real compaction cycles (`max = 473` est. tok), `fast_hook.py -> WatchSocket` `20 / 20` at `50 ms` (median `15.92 ms`, p95 `23.19 ms`) and `20 / 20` at `100 ms` (median `19.40 ms`), vs cold CLI `0 / 20` at `50 ms` and `0 / 20` at `100 ms`.
+
+## Architectural comparison (public source traits)
+
+ColdMemory measurements below come from this proof pack. Third-party columns list architectural traits inspected from their public open-source repositories (no head-to-head cloud latency benchmark was run here):
+
+- Supermemory plugin: `https://github.com/supermemoryai/supermemory` (commit `90b536a`)
+- Hindsight: `https://github.com/vectorize-io/hindsight` (commit `75a7b99`)
 
 | Dimension | ColdMemory (Stage-2 / upcoming `v0.7.0`) | Supermemory Plugin (`90b536a`) | Hindsight (`75a7b99`) | Giant Single `.md` Ledger |
 |---|---|---|---|---|
 | **Runtime dependencies** | **0** (Python 3.11+ stdlib) | Cloud API (`api.supermemory.ai`) | Embedded Postgres (`pg0`) + daemon | None |
-| **Extra LLM calls to save** | **0** | Server-side extraction | 1+ LLM call/chunk + consolidation | Manual handoffs every 2-3 days |
-| **Warm recall latency** | **`2.16 ms`** in-proc / **`20.43 ms`** OpenBot hook | Network RTT to cloud | Daemon cold start tens of seconds | Context prefill lag every turn |
-| **Turn-1 / per-turn token cap** | **`236` tok Turn-1 / `<= 480` tok ceiling** | Profile + up to 15x300 chars/prompt | Up to 2,000 tok/prompt + reflect | **50-75% of context** (`141,752` tok at 3,500 threads) |
-| **Live file check & delete** | **100% live disk-checked**; instant `rm` forget | Soft delete (`isForgotten`), cloud copy | Derived observations | Stale text until hand-edited |
-| **3,500-thread dusty wake** | **`2.155 ms`** (`468` tok, verified `Aurora Billing.md:6`) | Cloud vector search | Cloud/Postgres reflect | Drowned in context or lost |
-| **Deployment model** | **Self-hosted on your machine or multi-device via Tailscale/HTTP Hub** | Cloud API required | Cloud default | Single file |
-| **Telemetry** | **0** (none) | PostHog on MCP if keyed | OpenTelemetry optional | None |
+| **Extra LLM calls on write** | **0** | Server-side extraction | LLM extraction and consolidation | Manual edits |
+| **Recall & hook transport** | In-process (`2.98 ms` median) / AF_UNIX `WatchSocket` (`20.16 ms` median in OpenBot) | HTTPS requests to cloud API | Daemon + Postgres / cloud API | Full file prefill every turn |
+| **Per-turn token ceiling** | **`236` est. tok Turn-1 / `<= 480` est. tok hard cap** | Configured profile + search chunks per prompt | Configured recall budget + reflect | Grows linearly (`142,272` est. tok at 3,520 threads) |
+| **Live file check & delete** | **Live disk-checked `file:line`**; instant `rm` forget verified with control | Soft delete (`isForgotten`), cloud copy | Derived observations stored in DB | Stale until hand-edited |
+| **Deployment model** | **Self-hosted on your machine or multi-device via Tailscale/HTTP Hub** | Cloud API required | Cloud default or self-hosted Postgres daemon | Single file |
+| **Built-in telemetry** | **0** (none) | Optional PostHog on MCP if configured | Optional OpenTelemetry | None |
 
 ## Reproduce it yourself in one command
 
-Requirements: `bash` and `python3` (Python 3.11+). Zero pip installs, zero API keys, zero network calls. Temporary files are created inside `mktemp -d` and removed automatically on exit.
+Requirements: `bash` and `python3` (Python 3.11+). Zero pip installs, zero API keys, zero network calls. Temporary files live in `mktemp -d` and are deleted automatically on exit.
 
 ```bash
 git clone https://github.com/ColdStack-dev/coldstack.git
@@ -50,12 +62,7 @@ cd coldstack
 bash memory/docs/openbot-proof-2026-12-08/reproduce.sh
 ```
 
-What [`reproduce.sh`](./reproduce.sh) runs:
-
-- **On a fresh clone of `ColdStack-dev/coldstack` (`v0.6.0`):** builds the 50-note synthetic `Aurora Billing` Obsidian vault, runs real `coldmemory init`, tests OpenBot's exact `PreTurn` / `UserPromptSubmit` stdin/stdout JSON contract with live `file:line` citations, computes the 3,500-thread single-file ledger token baseline, and verifies instant delete (`rm` removes the decision on the very next query).
-- **When Stage-2 modules (slated for `v0.7.0`) are installed:** automatically runs the full Stage-2 suite as well, including `.obsidian/` auto-detect, 3,520-thread `0o600` SQLite FTS5 archive build, 182-day `Aurora Billing` dusty wake past 20 hot `"billing"` decoys, 500-compaction soak (`500 / 500`), and 20 live `fast_hook.py -> WatchSocket` OpenBot hook calls.
-
-To force running directly against this repository's `memory/` source tree even if another `coldmemory` binary is on `PATH`:
+To force running directly against this repository's `memory/` source tree (`v0.6.0`) even if another `coldmemory` binary is on `PATH`:
 
 ```bash
 COLDMEMORY_FORCE_REPO=1 bash memory/docs/openbot-proof-2026-12-08/reproduce.sh
@@ -63,7 +70,7 @@ COLDMEMORY_FORCE_REPO=1 bash memory/docs/openbot-proof-2026-12-08/reproduce.sh
 
 ## Files in this proof pack
 
-- [`README.md`](./README.md): plain-English walkthrough, measured numbers, and architectural comparison.
+- [`README.md`](./README.md): plain-English walkthrough, pinned revisions, measured numbers, and architectural comparison.
 - [`reproduce.sh`](./reproduce.sh): self-contained synthetic verification script (pure `bash` + Python 3.11+ stdlib).
-- [`results.json`](./results.json): live captured JSON receipt from the Stage-3 OpenBot + Stage-2 ColdMemory proof run.
-- [`openbot_hook_transcript.txt`](./openbot_hook_transcript.txt): live captured OpenBot `preTurnContext` stdin, ColdMemory `WatchSocket` stdout, and `<openbot_preturn_context>` provider framing block (100% synthetic data).
+- [`results.json`](./results.json): live captured JSON receipt from the Stage-3 OpenBot + Stage-2 ColdMemory proof run (`schema_version: 2`).
+- [`openbot_hook_transcript.txt`](./openbot_hook_transcript.txt): live captured OpenBot `preTurnContext` stdin, ColdMemory `WatchSocket` stdout, `<openbot_preturn_context>` provider framing block, and WatchSocket vs cold CLI latency summary (100% synthetic data).
