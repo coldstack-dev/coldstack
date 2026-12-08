@@ -10,7 +10,7 @@ from pathlib import Path
 from . import __version__, wiki_preset
 from . import cartridge_spec as spec
 from .citations import parse_citations
-from .init_cmd import _candidate_queries, default_store
+from .init_cmd import _candidate_queries, antigravity_t3_hook_checks, default_store
 from .mcp_server import Server
 from .verifier import NO_MATCH
 
@@ -81,6 +81,8 @@ def run(args, *, out=None):
 
     git_bin = shutil.which("git")
     report(bool(git_bin), "git", git_bin or "not found on PATH (needed for repo: sources)")
+    for line in antigravity_t3_hook_checks():
+        print(line, file=out)
 
     store_path = Path(args.store).expanduser() if args.store else default_store()
     store_ok, store_detail = _check_store_dir(store_path)

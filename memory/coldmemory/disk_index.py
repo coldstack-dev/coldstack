@@ -109,6 +109,20 @@ INDEX_CODE_HASH = hashlib.sha256(
 _CODE_TAG = INDEX_CODE_HASH[:8]
 
 _WORDS = re.compile(r"\w+")
+CURATED_PATHS = ("owner-shared-links.md", "owner-episodes.md", "reading-room/", "index-papers", "owner/", "curated/")
+NOISE_PATHS = ("receipts/", "digest-", ".system_generated/", "raw-logs/")
+CURATED_BOOST = 1.45
+NOISE_WEIGHT = 0.55
+
+
+def path_tier(rel):
+    """Score multiplier for a note path: curated owner and reading-room notes up, machine receipts and digests down."""
+    path = "/" + str(rel).replace("\\", "/").lower()
+    if any(path.endswith("/" + part) if part.endswith(".md") else "/" + part in path for part in CURATED_PATHS):
+        return CURATED_BOOST
+    if any("/" + part in path for part in NOISE_PATHS):
+        return NOISE_WEIGHT
+    return 1.0
 
 
 _URI_SAFE = frozenset((*range(0x30, 0x3A), *range(0x41, 0x5B), *range(0x61, 0x7B), *b"_.-~/"))
@@ -866,6 +880,7 @@ class DiskIndex:
         self._temp_dir = Path(temp_dir) if temp_dir else None
         self._sig_cache = None
         self._key_paths_cache = None
+        self._path_tiers = None
 
         (
             _magic,
@@ -1464,6 +1479,17 @@ class DiskIndex:
 
     def get_key(self, note_id):
         return self._note_key_and_lines(note_id)[0]
+
+    def path_tiers(self):
+        """{note_id: path_tier(rel)} for each note whose path is not neutral; read once per index."""
+        if self._path_tiers is None:
+            markers = (*CURATED_PATHS, *NOISE_PATHS)
+            with self._lock:
+                rows = self._con.execute("SELECT note_id, rel FROM notes WHERE "
+                                         + " OR ".join(["rel LIKE ?"] * len(markers)),
+                                         [f"%{marker}%" for marker in markers]).fetchall()
+            self._path_tiers = {nid: tier for nid, rel in rows if (tier := path_tier(rel)) != 1.0}
+        return self._path_tiers
 
     def prioritize_keys(self, keys, query_terms, overrides=None, *, max_lookup=256, check_two_hop=False):
         """Order `keys` so notes matching `query_terms` in mmap note_postings (or in `overrides`) come first.

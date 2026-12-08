@@ -343,7 +343,9 @@ def list_bundles(store, scopes, *, trusted=None, cache=None):
             if not os.path.lexists(home / "current.json") and home.is_dir() and not home.is_symlink():
                 _check_private(home, directory=True)
                 entries = list(home.iterdir())
-                if len(entries) == 1 and entries[0].name == "lock" and not entries[0].is_symlink() and entries[0].is_file():
+                if entries and all(e.name in ("lock", "queue.jsonl") and not e.is_symlink() and e.is_file() for e in entries):
+                    if os.path.lexists(home / "queue.jsonl"):
+                        _check_private(home / "queue.jsonl")
                     continue
             stamp = (_stamp(home), trusted) if cache is not None else None
             if stamp is not None and home.name in cache and cache[home.name][0] == stamp:

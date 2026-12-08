@@ -1,21 +1,24 @@
 """Lightweight pure-stdlib watcher that re-syncs local ColdMemory notes and sessions on changes."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import math
 import os
 import shutil
+import sqlite3
 import stat
 import sys
 import time
 from pathlib import Path
 
-from . import ingest, init_cmd, redact, sync_cmd, watch_service, wiki_preset
+from . import ingest, init_cmd, ledger, owner_memory, redact, sync_cmd, t3_ingest, watch_service, wiki_preset
 from . import cartridge_spec as spec
 
 DEFAULT_INTERVAL = 5.0
 MIN_INTERVAL = 0.1
 MAX_REPORTED_CHANGES = 20
+DEFAULT_DIARY_INTERVAL = 60.0
+OWNER_ERRORS = (OSError, ValueError, sqlite3.Error)
 
 
 def _validate_watch_args(args):
@@ -41,6 +44,11 @@ def _validate_watch_args(args):
     explicit_sessions = bool(getattr(args, "sessions", False))
     if sessions_out_arg and not explicit_sessions:
         raise ValueError("--sessions-out requires --sessions")
+
+    every = getattr(args, "diary_interval", None)
+    if every is not None and (isinstance(every, bool) or not isinstance(every, (int, float))
+                              or not math.isfinite(every) or every < 0):
+        raise ValueError("--diary-interval must be a finite number >= 0")
 
     return float(interval), max_cycles
 
@@ -320,6 +328,367 @@ def _baseline_after_sync(store_path, pre_fp, targets, session_runs):
     return baseline
 
 
+def _owner_memory_settings(args, store_path, home_dir, env):
+    """The owner-memory pass settings, or None when it is off (a store other than the default one, without
+    --owner-memory, --t3-db or --belt)."""
+    t3_db, belt = getattr(args, "t3_db", None), getattr(args, "belt", None)
+    default = store_path.resolve() == init_cmd.default_store(home=home_dir, env=env).resolve()
+    if not (getattr(args, "owner_memory", False) or t3_db or belt or default):
+        return None
+    every = getattr(args, "diary_interval", None)
+    return {
+        "folder": ledger.book(store_path, "private"),
+        "db": Path(t3_db).expanduser().absolute() if t3_db else t3_ingest.default_t3_db_path(home_dir, env),
+        "roots": tuple(init_cmd.default_session_roots(home=home_dir, env=env)) if getattr(args, "sessions", False) else (),
+        "belt": Path(belt).expanduser().absolute() if belt else None,
+        "diary_interval": DEFAULT_DIARY_INTERVAL if every is None else float(every),
+        "diary_at": None,
+    }
+
+
+def _size(path):
+    try:
+        return path.stat().st_size
+    except FileNotFoundError:
+        return 0
+
+
+def _turn_rows(path, mark):
+    """Complete turns.jsonl rows after mark (bytes, lines) as (line number, byte offset, row), and the new mark."""
+    size, lines = mark
+    try:
+        with path.open("rb") as stream:
+            stream.seek(size)
+            data = stream.read()
+    except FileNotFoundError:
+        return [], mark
+    rows, offset = [], size
+    raws = data.split(b"\n")[:-1]
+    for number, raw in enumerate(raws, lines + 1):
+        start, offset = offset, offset + len(raw) + 1
+        try:
+            row = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and isinstance(row.get("quote"), str):
+            rows.append((number, start, row))
+    return rows, (offset, lines + len(raws))
+
+
+def _load_observed(path):
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+        return int(state["size"]), int(state["lines"]), [(int(a), int(b)) for a, b in state["queue"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0, 0, []
+
+
+def _learn(om, status, tail_span):
+    """Observe, oldest first and exactly once, each owner turn the watcher's own ingestion appended: T3 rows and the
+    transcript rows ledger.tail wrote this pass (hook rows are observed by the hook). watch-observed.json keeps the
+    turns.jsonl offset read so far and the queue of rows not yet observed; a row leaves the queue only after
+    observe returns. Turns older than STAGING_DAYS are kept in turns.jsonl but teach no rules."""
+    folder = om["folder"]
+    turns, path = folder / "turns.jsonl", folder / "watch-observed.json"
+    size, lines, queue = _load_observed(path)
+    if size > _size(turns):
+        size, lines, queue = 0, 0, []
+    pending = []
+    if queue:
+        with turns.open("rb") as stream:
+            for line, start in queue:
+                stream.seek(start)
+                pending.append((line, start, json.loads(stream.readline())))
+    rows, (size, lines) = _turn_rows(turns, (size, lines))
+    learn_after = datetime.now(timezone.utc) - timedelta(days=owner_memory.STAGING_DAYS)
+    for line, start, row in rows:
+        if str(row.get("key", "")).startswith("t3:") or tail_span[0] <= start < tail_span[1]:
+            when = owner_memory._when(row.get("when"))
+            if when is None or when < learn_after:
+                status["too_old"] += 1
+            else:
+                pending.append((line, start, row))
+    pending.sort(key=lambda item: (owner_memory._when(item[2].get("when")), item[0]))
+    projects = _thread_projects(om["db"], [str(r.get("source", ""))[3:] for *_, r in pending
+                                           if str(r.get("source", "")).startswith("t3:")])
+
+    def save(rest):
+        ledger._write(path, json.dumps({"size": size, "lines": lines, "queue": [[a, b] for a, b, _ in rest]}))
+
+    save(pending)
+    for done, (line, _, row) in enumerate(pending, 1):
+        words = owner_memory.clean(row["quote"])
+        if owner_memory.UNDO_BARE.match(words) or owner_memory.UNDO_NAMED.match(words):
+            save(pending[done:])
+            when = owner_memory._when(row.get("when"))
+            if any((decided := owner_memory._when(r.decided)) and decided > when
+                   for r in owner_memory.rules(folder)):
+                status["stale_undo"] += 1
+                continue
+        outcomes = owner_memory.observe(folder, row["quote"], source=f"turns.jsonl:{line}", when=row.get("when"),
+                                        created_by="user", project=projects.get(str(row.get("source", ""))[3:]))
+        save(pending[done:])
+        status["observed"] += 1
+        status["promoted"] += sum(outcome == "promoted" for outcome, _ in outcomes)
+        status["retracted"] += sum(outcome == "retracted" for outcome, _ in outcomes)
+
+
+def _thread_projects(db, thread_ids):
+    """{T3 thread id: project key} for every given thread: the repo's project key when its workspace folder exists,
+    else the T3 project id, else t3:<thread id>. A T3 turn always has a project, so a boundary said in one thread
+    never becomes a global rule."""
+    try:
+        found = t3_ingest.read_thread_projects(db, thread_ids) if thread_ids and _present(db) else {}
+    except OWNER_ERRORS:
+        found = {}
+    keys, cache = {}, {}
+    for thread_id in thread_ids:
+        root, project_id = found.get(thread_id, (None, None))
+        if root and root not in cache:
+            cache[root] = owner_memory.project_key(root) if Path(root).is_absolute() and Path(root).is_dir() else None
+        keys[thread_id] = (cache.get(root) if root else None) or project_id or f"t3:{thread_id}"
+    return keys
+
+
+def _diaries(om, status, projects):
+    """Rebuild one diary per project key, merging the thread rows of every worktree and clone of that project."""
+    errors, groups = status["errors"], {}
+    om["active_repos"] = tuple(root for root in projects if Path(root).is_absolute() and Path(root).is_dir())
+    for root, threads in projects.items():
+        try:
+            if not (Path(root).is_absolute() and Path(root).is_dir()):
+                continue
+        except OSError as error:
+            errors[f"diary:{root}"] = str(error)
+            continue
+        groups.setdefault(owner_memory.project_key(root), (root, []))[1].extend(threads)
+    status["diaries"] = 0
+    for project, (repo, threads) in groups.items():
+        rows = sorted((dict(t, thread_id=t["thread_id"].rsplit(":", 1)[-1][:12]) for t in threads),
+                      key=lambda t: t["updated_at"], reverse=True)
+        try:
+            owner_memory.build_diary(om["folder"], repo, threads=rows, project=project)
+            status["diaries"] += 1
+        except OWNER_ERRORS as error:
+            errors[f"diary:{project}"] = str(error)
+
+
+def _present(db):
+    """True for a regular file; False when it is missing; any other stat error (e.g. permission) is raised."""
+    try:
+        return stat.S_ISREG(os.stat(db).st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+
+
+def _vanished(db, error):
+    """True when SQLite could not open the T3 database because it is gone: report it as missing, not as an error."""
+    return isinstance(error, sqlite3.OperationalError) and not os.path.lexists(db)
+
+
+def _owner_memory_pass(om, now):
+    """Read new owner turns (T3 and, with --sessions, Claude/Codex transcripts), learn rules from them, refresh the
+    owner card and belt block, and rebuild project diaries every diary_interval seconds. Never raises."""
+    started = time.perf_counter()
+    folder, db = om["folder"], om["db"]
+    turns = folder / "turns.jsonl"
+    status = {"t3": "missing", "observed": 0, "too_old": 0, "stale_undo": 0, "promoted": 0, "retracted": 0, "card_written": False,
+              "diaries": None, "errors": {}}
+    errors = status["errors"]
+    try:
+        ledger._mkdir(folder)
+    except OWNER_ERRORS as error:
+        errors["ledger"] = str(error)
+        status["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 3)
+        return status
+    try:
+        if _present(db):
+            status["t3"] = t3_ingest.ingest_t3_sqlite(db, turns, folder / "t3-cursor.json")
+    except OWNER_ERRORS as error:
+        if not _vanished(db, error):
+            errors["t3"] = str(error)
+    tail_span = (0, 0)
+    if om["roots"]:
+        try:
+            before = _size(turns)
+            ledger.tail(folder, om["roots"])
+            tail_span = (before, _size(turns))
+        except OWNER_ERRORS as error:
+            errors["tail"] = str(error)
+    try:
+        _learn(om, status, tail_span)
+    except OWNER_ERRORS as error:
+        errors["observe"] = str(error)
+    try:
+        if status["promoted"] or status["retracted"] or not owner_memory.card_path(folder).exists():
+            card_text, status["card_written"] = owner_memory.write_card(folder), True
+        else:
+            card_text = owner_memory.card(folder)[0]
+        if om["belt"]:
+            status["belt_changed"] = owner_memory.sync_belt_block(om["belt"], card_text)
+    except OWNER_ERRORS as error:
+        errors["card"] = str(error)
+    if om["diary_at"] is None or now - om["diary_at"] >= om["diary_interval"]:
+        om["diary_at"] = now
+        try:
+            projects = t3_ingest.read_t3_recent_threads(db, days=owner_memory.DIARY_DAYS) if _present(db) else {}
+        except OWNER_ERRORS as error:
+            projects = {}
+            if not _vanished(db, error):
+                errors["threads"] = str(error)
+        _diaries(om, status, projects)
+    try:
+        _live_views_pass(om, now)
+    except OWNER_ERRORS as error:
+        errors['live_views'] = str(error)
+    status["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 3)
+    return status
+
+
+def _local_owner_witness(store, decision):
+    import hashlib
+
+    raw = decision.path.read_bytes()
+    lines = raw.splitlines(keepends=True)
+    quote = lines[decision.line - 1].rstrip(b'\r\n')
+    if quote.decode('utf-8') != decision.quote:
+        raise ValueError('ledger changed during synchronization')
+    revision = hashlib.sha256(raw).hexdigest()
+    native = str(decision.path.resolve())
+    eid = hashlib.sha256((native + revision).encode()).hexdigest()
+    start = sum(map(len, lines[:decision.line - 1]))
+    span = dict(sid=eid, eid=eid, source_path=native, byte_lo=start, byte_hi=start + len(quote),
+                line_lo=decision.line, line_hi=decision.line, sha256=hashlib.sha256(quote).hexdigest())
+    event = dict(eid=eid, fid='owner-ledger', native_id=native, revision=revision, tier=0,
+                 actor_kind='owner', provider='ledger', kind='message', event_time=decision.decided,
+                 native_locator=native, text=decision.quote,
+                 ref=dict(stream_id=decision.key, local_owner_file=True))
+    store.checkpoint(dict(fid='owner-ledger', adapter='ledger', scope='private'), [event], [span])
+    return dict(event, ref_json=json.dumps(event['ref'])), decision.quote
+
+
+def _sync_ledger_decisions(store, folder):
+    from . import live_cards
+
+    latest = {row['rule_key']: row for row in live_cards.rule_history(store)}
+    active = set()
+    for decision in ledger.load(folder):
+        key = 'owner-ledger:' + decision.key
+        event, quote = _local_owner_witness(store, decision)
+        active.add(key)
+        previous = latest.get(key)
+        if (not previous or previous['rule']['eid'] != event['eid']
+                or previous['action'] != 'retire' and previous['rule']['scope'] != 'global'):
+            live_cards.record_rule(store, key, event['eid'], quote, scope='global', stream=decision.key)
+    for key, revision in latest.items():
+        if key.startswith('owner-ledger:') and key not in active and revision['action'] != 'retire':
+            live_cards.retire_rule(store, key, revision['rule']['eid'])
+
+
+def _sync_owner_rules(store, folder):
+    from . import live_cards
+
+    for rule in owner_memory.rules(folder):
+        if rule.author == 'provisional' and owner_memory.classify(rule.quote) is None:
+            owner_memory.undo(folder, key=rule.key)
+    history = live_cards.rule_history(store)
+    latest = {row['rule_key']: row for row in history}
+    active = set()
+    for rule in sorted(owner_memory.rules(folder), key=lambda rule: rule.decided, reverse=True):
+        key = 'owner-memory:' + rule.key
+        found = owner_memory.classify(rule.quote)
+        scope = 'global' if found and found[0] == 'style' else 'topic'
+        event, quote = _local_owner_witness(store, rule)
+        active.add(key)
+        old = latest.get(key)
+        stream = live_cards._stream(dict(event, ref=json.loads(event['ref_json'])))[0]
+        if old and (old['action'] == 'retire' or (old['rule']['scope'], old['rule']['stream']) == (
+                scope, live_cards._slug(stream))) and old['rule']['eid'] == event['eid']:
+            continue
+        live_cards.record_rule(store, key, event['eid'], quote, scope=scope, stream=stream)
+    for key, revision in latest.items():
+        if key.startswith('owner-memory:') and key not in active and revision['action'] != 'retire':
+            live_cards.retire_rule(store, key, revision['rule']['eid'])
+
+
+def _build_archive(store, om, now, views):
+    from . import cold_archive
+
+    try:
+        cold_archive.build_cold_archive(store, om['folder'] / 'archive.sqlite', now=now, precomputed_views=views)
+    except (OSError, ValueError, sqlite3.Error):
+        pass
+
+
+def _refresh_socket(om):
+    if om.get('socket'):
+        try:
+            om['socket'].refresh()
+        except (OSError, ValueError, KeyError):
+            pass
+
+
+def _live_views_pass(om, now):
+    from . import event_log, live_cards
+    import threading
+
+    store_path = om['folder'].parent.parent
+    store = event_log.EventStore(store_path)
+    try:
+        if _present(om['db']):
+            event_log.ingest_t3_events(store, om['db'])
+        for root in om['roots']:
+            if Path(root).is_dir():
+                for path in Path(root).rglob('*.jsonl'):
+                    event_log.ingest_jsonl_transcript(store, path, 'codex' if 'codex' in str(root) else 'claude')
+        files = [*om['folder'].glob('*.md'), *owner_memory.rules_folder(om['folder']).glob('*.md')]
+        signature = tuple(sorted((str(path), path.stat().st_mtime_ns, path.stat().st_size) for path in files))
+        signature += (store.db.execute('SELECT max(rowid) FROM event').fetchone()[0],)
+        elapsed = now - om.get('views_at', float('-inf'))
+        if (signature != om.get('views_signature') or elapsed >= om.get('diary_interval', DEFAULT_DIARY_INTERVAL)):
+            event_log.scan_reality_paths(store, om.get('reality_paths', ()))
+            if om.get('active_repos'):
+                event_log.scan_reality_paths(store, om['active_repos'], recursive=False)
+            _sync_ledger_decisions(store, om['folder'])
+            _sync_owner_rules(store, om['folder'])
+            clock = datetime.now(timezone.utc)
+            views = live_cards.resolve_streams(store, clock)
+            _build_archive(store, om, clock, views)
+            live_cards.materialize_views(store, om['folder'] / 'views', now=clock, views=views)
+            _refresh_socket(om)
+            om['views_at'] = now
+            om['views_signature'] = signature[:-1] + (store.db.execute('SELECT max(rowid) FROM event').fetchone()[0],)
+    finally:
+        store.close()
+    worker = om.get('github_worker')
+    if om.get('github') and now - om.get('github_at', float('-inf')) >= 300 and not (worker and worker.is_alive()):
+        def poll():
+            background = event_log.EventStore(store_path)
+            try:
+                live_cards.poll_github_repo_status(background, om.get('repos', ()))
+            finally:
+                background.close()
+        om['github_at'] = now
+        om['github_worker'] = threading.Thread(target=poll, daemon=True)
+        om['github_worker'].start()
+
+
+def _owner_memory_news(status):
+    return bool(status["observed"] or status["errors"] or status.get("belt_changed"))
+
+
+def _emit_owner_memory(out, status, *, cycle, as_json, quiet):
+    if as_json:
+        print(json.dumps({"event": "owner_memory", "cycle": cycle, **status}), file=out)
+    elif status["promoted"] or status["retracted"] or (status["errors"] and cycle == 1 and not quiet):
+        errors = f"; errors: {', '.join(status['errors'])}" if status["errors"] else ""
+        print(f"[{_stamp()}] owner memory: {status['promoted']} rule(s) learned, "
+              f"{status['retracted']} undone{errors}", file=out)
+    else:
+        return
+    out.flush()
+
+
 def _stamp():
     return datetime.now(timezone.utc).strftime("%H:%M:%S")
 
@@ -428,6 +797,19 @@ def run(
     requested_id = getattr(args, "id", None)
     as_json = bool(getattr(args, "json", False))
     quiet = bool(getattr(args, "quiet", False))
+    om = _owner_memory_settings(args, store_path, home_dir, env)
+    socket_server = None
+    if om:
+        om['reality_paths'] = []
+        om['repos'] = tuple(getattr(args, 'github_repo', None) or ())
+        om['github'] = bool(getattr(args, 'github', False) or om['repos'])
+        if max_cycles != 1:
+            from .watch_socket import WatchSocket
+            try:
+                socket_server = WatchSocket(store_path).start()
+                om['socket'] = socket_server
+            except OSError:
+                pass
 
     try:
         topo_sig = _store_topology_signature(store_path, requested_id)
@@ -461,6 +843,9 @@ def run(
             env=env,
         )
         baseline_fp = _baseline_after_sync(store_path, pre_fp, targets, payload["session_runs"])
+        if om:
+            om['reality_paths'] = [src.root for src in targets['note_sources']]
+        owner = _owner_memory_pass(om, time.monotonic()) if om else None
 
         if as_json:
             event = {
@@ -472,10 +857,14 @@ def run(
                 "exit_code": last_exit_code,
                 **payload,
             }
+            if owner:
+                event["owner_memory"] = owner
             print(json.dumps(event), file=out)
             out.flush()
         else:
             _emit_human_cycle(out, payload, reason="startup", changed_count=0, quiet=quiet)
+            if owner:
+                _emit_owner_memory(out, owner, cycle=cycle, as_json=False, quiet=quiet)
 
         if max_cycles is not None and cycle >= max_cycles:
             return last_exit_code
@@ -494,6 +883,11 @@ def run(
                     home_dir=home_dir,
                     env=env,
                 )
+            if om:
+                om['reality_paths'] = [src.root for src in targets['note_sources']]
+            owner = _owner_memory_pass(om, time.monotonic()) if om else None
+            if owner and _owner_memory_news(owner):
+                _emit_owner_memory(out, owner, cycle=cycle, as_json=as_json, quiet=quiet)
             cur_fp = _snapshot_targets(store_path, targets)
             changed = _diff_snapshots(baseline_fp, cur_fp)
             if not changed:
@@ -530,6 +924,9 @@ def run(
             print(f"[{_stamp()}] ColdMemory watch stopped", file=out)
             out.flush()
         return 0
+    finally:
+        if socket_server:
+            socket_server.close()
 
     return last_exit_code
 
@@ -539,6 +936,8 @@ def register(commands):
         "watch",
         help="watch local notes, llm-wiki vaults, and Claude Code/Codex sessions and auto-sync on changes",
     )
+    sub.add_argument("--github", action="store_true")
+    sub.add_argument("--github-repo", action="append", default=[])
     sub.set_defaults(run=run)
     sub.add_argument("--store", help="store folder (default: $XDG_DATA_HOME/coldmemory or ~/.local/share/coldmemory)")
     sub.add_argument("--id", help="watch only one bundle ID (default: all local unsigned private bundles)")
@@ -551,6 +950,15 @@ def register(commands):
     sub.add_argument("--max-cycles", type=int, default=None, help="stop cleanly after N poll cycles")
     sub.add_argument("--quiet", action="store_true", help="suppress startup and up-to-date status lines")
     sub.add_argument("--json", action="store_true", help="emit one JSON event line (NDJSON) per sync pass (or JSON for service commands)")
+    sub.add_argument("--owner-memory", action="store_true",
+                     help="also keep the owner card and project diaries fresh for a custom --store "
+                          "(on by default for the default store)")
+    sub.add_argument("--t3-db", metavar="PATH",
+                     help="T3 Code state database (default: $COLDMEMORY_T3_DB or ~/.t3/userdata/statev2.sqlite)")
+    sub.add_argument("--diary-interval", type=float, default=DEFAULT_DIARY_INTERVAL, metavar="SECONDS",
+                     help=f"rebuild project diaries at most this often (default: {DEFAULT_DIARY_INTERVAL:g})")
+    sub.add_argument("--belt", metavar="PATH",
+                     help="also write the owner card between coldmemory markers in this rules file (e.g. GEMINI.md)")
     sub.add_argument("--install-service", action="store_true",
                      help="install and start a user background service (macOS launchd or Linux systemd --user)")
     sub.add_argument("--uninstall-service", action="store_true",

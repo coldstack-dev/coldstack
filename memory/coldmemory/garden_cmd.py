@@ -8,10 +8,12 @@ to weed out bad foundations before tomorrow's agents build on top of them:
   4. Safe opt-in --quarantine (moves critical flagged notes to .coldmemory-quarantine/ with incremental manifest; never hard-deletes)
 """
 
+import errno
 import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import stat
 import sys
@@ -21,7 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import cartridge_spec as spec
-from . import redact, usage, wiki_preset
+from . import ledger, redact, usage, wiki_preset
 
 QUARANTINE_DIRNAME = ".coldmemory-quarantine"
 _IGNORED_DIRS = frozenset({".git", ".obsidian", ".trash", QUARANTINE_DIRNAME, "node_modules", "__pycache__"})
@@ -378,17 +380,18 @@ def garden_vaults(
     protected_from_quarantine = []
     cold_stale_count = 0
 
-    def _add_finding(severity, category, vault, rel_file, line_no, detail):
-        findings.append(
-            {
-                "severity": severity,
-                "category": category,
-                "vault": str(vault),
-                "file": rel_file,
-                "line": line_no,
-                "detail": redact.scrub(str(detail)),
-            }
-        )
+    def _add_finding(severity, category, vault, rel_file, line_no, detail, files=None):
+        finding = {
+            "severity": severity,
+            "category": category,
+            "vault": str(vault),
+            "file": rel_file,
+            "line": line_no,
+            "detail": redact.scrub(str(detail)),
+        }
+        if files:
+            finding["files"] = sorted(files)
+        findings.append(finding)
 
     for root, allowed_rels, labels in targets:
         md_files = list(_iter_vault_markdown(root, allowed_rels=allowed_rels))
@@ -606,6 +609,7 @@ def garden_vaults(
                     live_unretired[0][0],
                     live_unretired[0][1],
                     f"multiple active notes share topic '{topic_key}' without supersession: {files_str}",
+                    files={e[0] for e in live_unretired},
                 )
 
         # 1b. Conflicting active values for same (topic, field)
@@ -627,6 +631,7 @@ def garden_vaults(
                     active_items[0][0],
                     active_items[0][3],
                     f"conflicting active values for '{topic_key} / {field_key}': {summary}",
+                    files={item[0] for item in active_items},
                 )
 
         # 2b. Stale llm-wiki pages & missing raw/ refs (respecting allowed_rels when scoped to a repo bundle)
@@ -789,6 +794,193 @@ def garden_vaults(
     }
 
 
+STAGES = ("report", "quarantine", "clean")
+_WEED_CATEGORIES = frozenset({"cold_stale", "stale_citation"})
+_PROTECTED_PARTS = frozenset({"_ledger", "rules"})
+_BATCH_RE = re.compile(r"\A[0-9A-Za-z_-]{1,64}\Z")
+
+
+def _quarantine_root(store, scope):
+    return ledger.book(store, scope) / "quarantine"
+
+
+def _sha256_file(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def _write_json_atomic(path, payload):
+    tmp_path = path.with_name("." + path.name + ".tmp")
+    fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(payload, indent=2) + "\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp_path, path)
+
+
+def _is_pinned(path):
+    try:
+        fm = _parse_frontmatter(path.read_text(encoding="utf-8"))[0]
+    except (OSError, UnicodeError):
+        return True
+    return fm.get("pinned", "").lower() in ("true", "yes", "1") or fm.get("tier", "").upper().startswith("T0")
+
+
+def _move_no_clobber(src, dst):
+    try:
+        os.link(src, dst)
+    except FileExistsError:
+        raise
+    except OSError as exc:
+        if exc.errno not in (errno.EXDEV, errno.EPERM, errno.ENOTSUP, errno.EMLINK):
+            raise
+        data = Path(src).read_bytes()
+        fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        shutil.copymode(src, dst)
+        if _sha256_file(dst) != hashlib.sha256(data).hexdigest():
+            os.unlink(dst)
+            raise OSError(f"copy verification failed: {dst}")
+    os.unlink(src)
+
+
+def quarantine_stage(report, *, store, notes_roots, scope="private", dry_run=False, now_ts=None):
+    store_path = Path(store).expanduser().resolve()
+    ledger_root = (store_path / "_ledger").resolve()
+    roots = {str(Path(root).expanduser().resolve()) for root in notes_roots}
+    active = {(k["vault"], k["file"]) for k in report.get("usage", {}).get("active_keepers", [])}
+    candidates = {}
+    for f in report["findings"]:
+        if f["vault"] in roots and f["category"] in _WEED_CATEGORIES and f["severity"] != "critical":
+            candidates.setdefault((f["vault"], f["file"]), set()).add(f["category"])
+    contested = {(f["vault"], rel) for f in report["findings"] if f["category"] not in _WEED_CATEGORIES
+                 for rel in f.get("files", [f["file"]])}
+    stamp = time.time() if now_ts is None else now_ts
+    batch_id = datetime.fromtimestamp(stamp, timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + secrets.token_hex(3)
+    q_dir = _quarantine_root(store_path, scope) / batch_id
+    manifest = {"batch_id": batch_id, "created_at": int(stamp), "scope": scope, "files": []}
+    skipped = []
+    for (vault_str, rel), reasons in sorted(candidates.items()):
+        vault_root = Path(vault_str)
+        src = _safe_contained_path(vault_root, rel)
+        reason = None
+        if src is None or not _is_regular_file_no_follow(src):
+            reason = "not a regular file inside the notes folder"
+        elif _PROTECTED_PARTS.intersection(src.resolve().parts) or src.resolve().is_relative_to(ledger_root):
+            reason = "protected ledger or rules file"
+        elif (vault_str, rel) in contested:
+            reason = "has other findings to review first"
+        elif (vault_str, rel) in active:
+            reason = "recently recalled"
+        elif _is_pinned(src):
+            reason = "pinned owner note"
+        if reason:
+            skipped.append({"vault": vault_str, "file": rel, "reason": reason})
+            continue
+        manifest["files"].append({
+            "vault": vault_str,
+            "file": rel,
+            "original": str(src),
+            "stored": f"files/{len(manifest['files'])}.quarantined",
+            "sha256": _sha256_file(src),
+            "reasons": sorted(reasons),
+            "status": "pending",
+        })
+    if not dry_run and manifest["files"]:
+        (q_dir / "files").mkdir(parents=True, mode=0o700)
+        _write_json_atomic(q_dir / "manifest.json", manifest)
+        for entry in manifest["files"]:
+            stored = q_dir / entry["stored"]
+            _move_no_clobber(entry["original"], stored)
+            entry["sha256"] = _sha256_file(stored)
+            entry["status"] = "quarantined"
+            _write_json_atomic(q_dir / "manifest.json", manifest)
+    return {"stage": "quarantine", "batch_id": batch_id if manifest["files"] else None, "dry_run": bool(dry_run),
+            "moved": manifest["files"], "skipped": skipped}
+
+
+def _load_batch(store, scope, batch_id):
+    if not batch_id or not _BATCH_RE.match(batch_id):
+        raise ValueError("invalid quarantine batch id")
+    q_root = _quarantine_root(store, scope)
+    q_dir = q_root / batch_id
+    if os.path.islink(q_root) or os.path.islink(q_dir) or not q_dir.is_dir():
+        raise ValueError(f"no quarantine batch {batch_id}")
+    manifest = json.loads((q_dir / "manifest.json").read_text(encoding="utf-8"))
+    return q_dir, manifest
+
+
+def _matches(path, digest):
+    return path is not None and _is_regular_file_no_follow(path) and _sha256_file(path) == digest
+
+
+def undo_quarantine(store, scope, batch_id, *, dry_run=False):
+    q_dir, manifest = _load_batch(store, scope, batch_id)
+    plan = []
+    already = []
+    for entry in manifest["files"]:
+        vault_root = Path(entry["vault"])
+        dest = _safe_contained_path(vault_root, entry["file"])
+        stored = _safe_contained_path(q_dir, entry["stored"])
+        if dest is None or str(dest) != entry["original"]:
+            raise ValueError(f"unsafe restore destination: {entry['original']}")
+        if _matches(dest, entry["sha256"]) or (entry["status"] == "restored" and (stored is None or not os.path.lexists(stored))):
+            already.append(entry)
+            continue
+        if os.path.lexists(dest):
+            raise ValueError(f"refusing to overwrite existing file: {dest}")
+        if not _matches(stored, entry["sha256"]):
+            raise ValueError(f"quarantined copy changed or missing: {entry['stored']}")
+        plan.append((entry, vault_root, stored, dest))
+    if dry_run:
+        return {"stage": "undo-quarantine", "batch_id": batch_id, "dry_run": True,
+                "restored": [], "would_restore": [str(dest) for _, _, _, dest in plan]}
+    for entry in already:
+        entry["status"] = "restored"
+    restored = []
+    for entry, vault_root, stored, dest in plan:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if _has_symlink_component(vault_root, dest):
+            raise ValueError(f"unsafe restore destination: {dest}")
+        try:
+            _move_no_clobber(stored, dest)
+        except FileExistsError:
+            raise ValueError(f"refusing to overwrite existing file: {dest}") from None
+        entry["status"] = "restored"
+        _write_json_atomic(q_dir / "manifest.json", manifest)
+        restored.append(str(dest))
+    _write_json_atomic(q_dir / "manifest.json", manifest)
+    shutil.rmtree(q_dir)
+    return {"stage": "undo-quarantine", "batch_id": batch_id, "dry_run": False, "restored": restored, "would_restore": []}
+
+
+def clean_stage(store, scope="private", *, min_age_days=14, dry_run=False, now_ts=None):
+    if min_age_days < 0:
+        raise ValueError("--min-age-days must be >= 0")
+    now = int(time.time() if now_ts is None else now_ts)
+    q_root = _quarantine_root(store, scope)
+    deleted, would_delete, kept = [], [], []
+    if q_root.is_dir() and not os.path.islink(q_root):
+        for q_dir in sorted(q_root.iterdir()):
+            try:
+                _q, manifest = _load_batch(store, scope, q_dir.name)
+                created = int(manifest["created_at"])
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            if now - created < int(min_age_days) * 86400:
+                kept.append(q_dir.name)
+            elif dry_run:
+                would_delete.append(q_dir.name)
+            else:
+                shutil.rmtree(q_dir)
+                deleted.append(q_dir.name)
+    return {"stage": "clean", "dry_run": bool(dry_run), "min_age_days": int(min_age_days), "deleted": deleted,
+            "would_delete": would_delete, "kept": kept}
+
+
 def format_report(report, *, markdown=False):
     s = report["summary"]
     u = report.get("usage") or {}
@@ -841,8 +1033,49 @@ def format_report(report, *, markdown=False):
     return "\n".join(lines)
 
 
+def _print_stage(result, args, out):
+    if args.json:
+        print(json.dumps(result, indent=2), file=out)
+        return
+    if result["stage"] == "quarantine":
+        verb = "Would move" if result["dry_run"] else "Moved"
+        print(f"{verb} {len(result['moved'])} note(s) to quarantine batch {result['batch_id']}; skipped {len(result['skipped'])}.", file=out)
+        if result["batch_id"] and not result["dry_run"]:
+            print(f"Undo with: coldmemory garden --store <store> --undo-quarantine {result['batch_id']}", file=out)
+    elif result["stage"] == "clean":
+        if result["dry_run"]:
+            print(f"Would delete {len(result['would_delete'])} quarantine batch(es) older than {result['min_age_days']} days; kept {len(result['kept'])}.", file=out)
+        else:
+            print(f"Deleted {len(result['deleted'])} quarantine batch(es) older than {result['min_age_days']} days; kept {len(result['kept'])}.", file=out)
+    elif result["dry_run"]:
+        print(f"Would restore {len(result['would_restore'])} note(s) from batch {result['batch_id']}.", file=out)
+    else:
+        print(f"Restored {len(result['restored'])} note(s) from batch {result['batch_id']}.", file=out)
+
+
 def run(args, *, out=None):
     out = out or sys.stdout
+    stage = getattr(args, "stage", "report") or "report"
+    undo_id = getattr(args, "undo_quarantine", None)
+    if getattr(args, "min_age_days", 14) < 0:
+        raise ValueError("--min-age-days must be >= 0")
+    if (stage != "report" or undo_id) and not args.store:
+        raise ValueError("--stage quarantine/clean and --undo-quarantine need --store")
+    if stage == "quarantine":
+        if not args.path:
+            raise ValueError("--stage quarantine needs an explicit notes folder")
+        legacy = [flag for flag, attr in (("--quarantine", "quarantine"), ("--quarantine-all", "quarantine_all"),
+                                         ("--include-active", "include_active"), ("--no-usage", "no_usage"))
+                  if getattr(args, attr, False)]
+        if legacy:
+            raise ValueError("--stage quarantine cannot be combined with " + ", ".join(legacy))
+    if undo_id:
+        _print_stage(undo_quarantine(args.store, args.scope, undo_id, dry_run=args.dry_run), args, out)
+        return 0
+    if stage == "clean":
+        result = clean_stage(args.store, args.scope, min_age_days=getattr(args, "min_age_days", 14), dry_run=args.dry_run)
+        _print_stage(result, args, out)
+        return 0
     report = garden_vaults(
         paths=args.path,
         store=args.store,
@@ -855,6 +1088,9 @@ def run(args, *, out=None):
         cold_days=getattr(args, "cold_days", 30),
         include_active=getattr(args, "include_active", False),
     )
+    if stage == "quarantine":
+        _print_stage(quarantine_stage(report, store=args.store, notes_roots=args.path, scope=args.scope, dry_run=args.dry_run), args, out)
+        return 0
     if args.json:
         print(json.dumps(report, indent=2), file=out)
     else:
@@ -882,5 +1118,8 @@ def register(subparsers):
     sub.add_argument("--strict", action="store_true", help="exit with code 1 if any finding is reported (for nightly cron / CI)")
     sub.add_argument("--markdown", action="store_true", help="print a Markdown report")
     sub.add_argument("--json", action="store_true", help="print machine-readable JSON report")
+    sub.add_argument("--stage", choices=STAGES, default="report", help="report (default, read-only), quarantine (reversible move into the store ledger) or clean (delete old quarantine batches)")
+    sub.add_argument("--undo-quarantine", metavar="BATCH_ID", help="restore every note from one quarantine batch")
+    sub.add_argument("--min-age-days", type=int, default=14, help="only clean quarantine batches at least this many days old (default: 14)")
     sub.set_defaults(run=run)
     return sub

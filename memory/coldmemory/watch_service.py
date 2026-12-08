@@ -177,6 +177,11 @@ def _service_env_vars(home_dir, env, *, argv=(), package_root=None, site_dirs=No
         expanded = _expand_against_home(codex_home, home_dir)
         if Path(expanded).is_absolute():
             forwarded["CODEX_HOME"] = _check_no_control_chars(expanded, "CODEX_HOME")
+    t3_db = env.get("COLDMEMORY_T3_DB", "").strip()
+    if t3_db:
+        expanded = _expand_against_home(t3_db, home_dir)
+        if Path(expanded).is_absolute():
+            forwarded["COLDMEMORY_T3_DB"] = _check_no_control_chars(expanded, "COLDMEMORY_T3_DB")
     py_path = _module_pythonpath(argv, env, package_root=package_root, site_dirs=site_dirs)
     if py_path:
         forwarded["PYTHONPATH"] = py_path
@@ -480,6 +485,8 @@ def _validate_service_flags(args):
 
 
 def _build_watch_command(args, *, store_path, interval, explicit_out, env, python, argv0, which):
+    from . import watch_cmd
+
     argv = _service_argv(python=python, argv0=argv0, env=env, which=which)
     cmd = [
         *argv,
@@ -496,6 +503,14 @@ def _build_watch_command(args, *, store_path, interval, explicit_out, env, pytho
             cmd += ["--sessions-out", _check_no_control_chars(str(explicit_out), "sessions-out path")]
     if bool(getattr(args, "quiet", False)):
         cmd.append("--quiet")
+    if bool(getattr(args, "owner_memory", False)):
+        cmd.append("--owner-memory")
+    for flag, attr in (("--t3-db", "t3_db"), ("--belt", "belt")):
+        if getattr(args, attr, None):
+            cmd += [flag, _check_no_control_chars(str(Path(getattr(args, attr)).expanduser().absolute()), flag)]
+    every = getattr(args, "diary_interval", None)
+    if every is not None and every != watch_cmd.DEFAULT_DIARY_INTERVAL:
+        cmd += ["--diary-interval", f"{every:g}"]
     return cmd
 
 

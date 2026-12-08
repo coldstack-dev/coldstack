@@ -10,6 +10,7 @@ import re
 import secrets
 import socket
 import stat
+import sys
 import tempfile
 import time
 import urllib.error
@@ -26,7 +27,7 @@ except ImportError:  # pragma: no cover - non-POSIX fallback
 DEFAULT_API_HOST = "api.context.dev"
 DEFAULT_OAUTH_HOST = "www.context.dev"
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
-_BLOCKED_HOST_SUFFIXES = (".local", ".internal", ".localhost", ".ts" ".net", ".home.arpa", ".lan")
+_BLOCKED_HOST_SUFFIXES = (".local", ".internal", ".localhost", ".ts.net", ".home.arpa", ".lan")
 _SLUG_SAFE = re.compile(r"[^a-z0-9]+")
 
 
@@ -182,9 +183,38 @@ def safe_slug(raw: str, *, max_len: int = 64) -> str:
     return cleaned[:max_len].strip("-") or "item"
 
 
+_MACOS_SYSTEM_ROOT_SYMLINKS = {
+    "var": "private/var",
+    "tmp": "private/tmp",
+    "etc": "private/etc",
+}
+
+
+def _normalize_macos_system_prefix(path: Path) -> Path:
+    """On macOS only, rewrite immutable OS root symlinks (/var, /tmp, /etc -> /private/*) without resolving user symlinks."""
+    if sys.platform != "darwin":
+        return path
+    if ".." in Path(path).parts:
+        raise SecurityError(f"Refusing path with '..' component: {path}")
+    abs_path = Path(os.path.abspath(str(path)))
+    parts = abs_path.parts
+    if len(parts) < 2 or parts[0] != "/":
+        return path
+    expected_target = _MACOS_SYSTEM_ROOT_SYMLINKS.get(parts[1])
+    if expected_target is None:
+        return path
+    root_link = f"/{parts[1]}"
+    try:
+        if os.path.islink(root_link) and os.readlink(root_link).lstrip("/") == expected_target:
+            return Path("/", *expected_target.split("/"), *parts[2:])
+    except OSError:
+        pass
+    return path
+
+
 def verify_no_symlink_ancestors(path: Path) -> None:
     """Reject symlinked path components along any existing ancestor of `path`."""
-    cur = path
+    cur = _normalize_macos_system_prefix(path)
     visited: set[Path] = set()
     while cur not in visited:
         visited.add(cur)
@@ -207,10 +237,11 @@ def ensure_private_dir(path: Path) -> Path:
 
 
 def _open_nofollow(path: Path) -> int:
+    norm_path = _normalize_macos_system_prefix(path)
     if not (hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_DIRECTORY")):
-        verify_no_symlink_ancestors(path)
-        return os.open(str(path), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
-    parts = [p for p in os.path.abspath(path).split(os.sep) if p]
+        verify_no_symlink_ancestors(norm_path)
+        return os.open(str(norm_path), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    parts = [p for p in os.path.abspath(norm_path).split(os.sep) if p]
     if not parts:
         raise SecurityError(f"Expected regular file, refused: {path}")
     *dirs, leaf = parts

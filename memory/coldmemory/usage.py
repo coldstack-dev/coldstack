@@ -40,6 +40,7 @@ _HOOK_DECISION_CITE_RE = re.compile(
     r"^- (?:(?:NEW|CHANGED): )?[^\n(]{1,120}\(\d{4}-\d{2}-\d{2}, ([^\s,)\n]+:\d+(?:-\d+)?)\):",
     re.M,
 )
+_HOOK_CARD_CITE_RE = re.compile(r'^- ".*" \((.+?:\d+)\)$', re.M)
 _HOOK_QUOTE_CITE_RE = re.compile(
     r'^- ([^\s\n].*?:\d+(?:-\d+)?): "',
     re.M,
@@ -103,9 +104,13 @@ def extract_cited_refs(text):
             seen.add(cite)
             found.append(cite)
 
+    for match in re.finditer(r'\[eid:([^\]\n]+)\]', text):
+        _add('eid:' + match[1])
     for item in citations.parse_citations(text):
         _add(item.ref)
     for m in _HOOK_DECISION_CITE_RE.finditer(text):
+        _add(m.group(1))
+    for m in _HOOK_CARD_CITE_RE.finditer(text):
         _add(m.group(1))
     for m in _HOOK_QUOTE_CITE_RE.finditer(text):
         _add(m.group(1))
@@ -267,6 +272,7 @@ def record_recall(
     ts=None,
     nonblocking=False,
     skip_rotate=False,
+    provider=None,
 ):
     """Append one compact recall-usage event. Returns the number of recorded citations."""
     if is_disabled(env):
@@ -290,6 +296,8 @@ def record_recall(
         "scope": _CTRL_OR_ANSI_RE.sub("", str(scope or ""))[:64],
         "cites": cleaned,
     }
+    if provider:
+        event["provider"] = _CTRL_OR_ANSI_RE.sub("", str(provider))[:48]
     encoded = (json.dumps(event, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
 
     dir_fd = _open_parent_dirfd(path, create=True)
@@ -330,6 +338,7 @@ def record_from_answer(
     ts=None,
     nonblocking=False,
     skip_rotate=False,
+    provider=None,
 ):
     """Extract citations from a ColdMemory answer/hook output and record them if logging is enabled."""
     if is_disabled(env) or not text:
@@ -347,6 +356,7 @@ def record_from_answer(
         ts=ts,
         nonblocking=nonblocking,
         skip_rotate=skip_rotate,
+        provider=provider,
     )
 
 

@@ -843,6 +843,9 @@ class Engine:
                     mult = _temporal_multiplier(idx_obj.get_note_date(number), temporal_hint, min_o, max_o)
                     if mult != 1.0:
                         ceiling[number] *= mult
+        tiers = idx_obj.path_tiers()
+        for number in tiers.keys() & ceiling.keys():
+            ceiling[number] *= tiers[number]
         scored = []
         for number in sorted(ceiling, key=ceiling.__getitem__, reverse=True):
             highest = ceiling[number] * (1 + 1e-9)
@@ -854,8 +857,9 @@ class Engine:
                 best = self._best(key, present, weights)
                 if best is not None:
                     neg_score, doc = best
-                    if temporal_hint is not None:
-                        neg_score *= _temporal_multiplier(idx_obj.get_note_date(number), temporal_hint, min_o, max_o)
+                    mult = (_temporal_multiplier(idx_obj.get_note_date(number), temporal_hint, min_o, max_o)
+                            if temporal_hint is not None else 1.0)
+                    neg_score *= mult * tiers.get(number, 1.0)
                     heapq.heappush(scored, (neg_score, doc, key))
         while scored:
             score, doc, key = heapq.heappop(scored)
@@ -887,7 +891,8 @@ class Engine:
             return
 
         k_limit = max(int(top_hint), 1)
-        mult_cap = _temporal_cap(temporal_hint)
+        tiers = idx_obj.path_tiers()
+        mult_cap = _temporal_cap(temporal_hint) * max([1.0, *tiers.values()])
         eps = 1.0 + 1e-12
         min_o, max_o = self._min_date_ord, self._max_date_ord
         top = []  # min-heap of (score, -doc, doc, nid)
@@ -949,7 +954,7 @@ class Engine:
                 _temporal_multiplier_ord(date_ords_mv[nid], temporal_hint, min_o, max_o)
                 if temporal_hint is not None
                 else 1.0
-            )
+            ) * tiers.get(nid, 1.0)
             full_top = len(top) == k_limit
             rem_ub = max_all_ub
             if full_top:
@@ -1262,6 +1267,7 @@ class Engine:
         for _, _, key in ranked:
             count_notes += 1
             mult = _temporal_multiplier(notes[key].date, temporal_hint, min_o, max_o) if temporal_hint else 1.0
+            mult *= idx_obj.path_tiers().get(self.key_index[key], 1.0)
             bonus = self._note_bonus(self.key_index[key], present, weights)
             sec_scores = self._section_scores(key, present, weights)
             top_secs = sorted(sec_scores.items(), key=lambda pair: -pair[1])

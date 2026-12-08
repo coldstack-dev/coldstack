@@ -1,7 +1,7 @@
 """Zero-forget auto-recall hook for Claude Code, Codex, Cursor, OpenCode, and T3 Code.
 
-Reads a hook event JSON on stdin (UserPromptSubmit, SessionStart, PostCompact, PreCompact) or a direct
---prompt query, skips trivial replies in milliseconds with zero tokens, and injects verified live
+Reads a hook event JSON on stdin (UserPromptSubmit, SessionStart, PostCompact, PreCompact; Antigravity's
+SessionStart and PreInvocation with --format antigravity) or a direct --prompt query, skips trivial replies in milliseconds with zero tokens, and injects verified live
 file:line pointers within a tight token cap (default 150 tokens) so an agent cannot forget to check
 ColdMemory after compaction. Cursor's beforeSubmitPrompt event counts as UserPromptSubmit. Non-empty output
 ends with a one-line meter that fits inside the same cap (--no-meter drops it).
@@ -17,8 +17,9 @@ DEFAULT_MAX_TOKENS = 150
 DEFAULT_DEADLINE = 1.5
 DEFAULT_PROMPT_DEADLINE = 2.0
 HOOK_CLIENTS = ("claude-code", "codex", "cursor", "opencode", "t3code", "all")
-FORMATS = ("json", "text", "cursor")
+FORMATS = ("json", "text", "cursor", "antigravity", "claude", "codex")
 _SCOPE_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+CLEAN_SLATE_PREFIX = re.compile(r"^\s*(?:/clean-slate\b|clean slate:|brainstorm mode:)", re.I)
 _VALID_EVENTS = ("UserPromptSubmit", "SessionStart", "PostCompact", "PreCompact")
 CURSOR_EVENT = "beforeSubmitPrompt"
 METER = "[ColdMemory: {tokens} tok | {quotes} quote(s) | {decisions} decision(s)]"
@@ -88,6 +89,9 @@ def hook_command(store, *, scope="private", trust_key=None, local_unsigned=False
 
     root = package_root or Path(__file__).resolve().parent.parent
     args = _store_args(store, scope=scope, trust_key=trust_key, local_unsigned=local_unsigned, max_tokens=max_tokens)
+    fast = Path(root) / 'coldmemory/fast_hook.py'
+    if fast.is_file():
+        return shlex.join([python, '-I', '-S', str(fast), *args])
     return shlex.join(["env", f"PYTHONPATH={root}", python, "-m", "coldmemory", "hook", *args])
 
 
@@ -138,6 +142,9 @@ def render_snippet(client, store, *, scope="private", trust_key=None, local_unsi
         ), indent=2)
     if client == "opencode":
         root = str(package_root or Path(__file__).resolve().parent.parent)
+        fast = Path(root) / 'coldmemory/fast_hook.py'
+        launcher = ["-I", "-S", str(fast)] if fast.is_file() else ["-m", "coldmemory", "hook"]
+        launcher_args = ', '.join(json.dumps(arg) for arg in launcher)
         cmd = hook_command(
             store, scope=scope, trust_key=trust_key, local_unsigned=local_unsigned,
             max_tokens=max_tokens, package_root=package_root, python=python,
@@ -153,7 +160,7 @@ def render_snippet(client, store, *, scope="private", trust_key=None, local_unsi
             "    if (!prompt) return;\n"
             "    try {\n"
             f"      const recall = execFileSync({json.dumps(python)}, [\n"
-            f"        \"-m\", \"coldmemory\", \"hook\", \"--format\", \"text\", \"--prompt\", prompt,\n"
+            f"        {launcher_args}, \"--format\", \"text\", \"--prompt\", prompt,\n"
             + "".join(f"        {json.dumps(tok)},\n" for tok in _store_args(
                 store, scope=scope, trust_key=trust_key, local_unsigned=local_unsigned, max_tokens=max_tokens
             ))
@@ -514,19 +521,19 @@ def _scope_allowed(scope, trust_keys, local_unsigned):
 
 
 def _run_stateless_prompt(store, scope, trust_keys, local_unsigned, prompt, *,
-                          max_tokens=DEFAULT_MAX_TOKENS, skip_trivial=True):
+                          max_tokens=DEFAULT_MAX_TOKENS, skip_trivial=True, packet_tokens=None, receipt=True):
     from functools import partial
     from . import ledger, push
 
-    if skip_trivial and push.is_trivial_prompt(prompt):
-        return ""
     folder = ledger.book(store, scope)
     archive = partial(push.open_archive, store, scope, trust_keys, local_unsigned)
     state = {"epoch": 0, "now": {}, "seen": [], "ever": []}
-    return push.turn(
+    delta = "" if skip_trivial and push.is_trivial_prompt(prompt) else push.turn(
         folder, state, ledger.owner_words(prompt), archive,
-        capture=False, budget=max_tokens, skip_trivial=skip_trivial,
+        capture=False, budget=max_tokens, skip_trivial=skip_trivial, owner=False,
     )
+    head = push.owner_layers(folder, state, None)[0] if folder.exists() else ""
+    return push.packet(head, delta, packet_tokens, receipt) if head else delta
 
 
 def _with_deadline(deadline, fn):
@@ -545,16 +552,42 @@ def _with_deadline(deadline, fn):
             signal.signal(signal.SIGALRM, prev_handler)
 
 
-def _record_hook_usage(event_name, store, scope, text):
+def _provider(args, event=None, env=None):
+    env = os.environ if env is None else env
+    event = event or {}
+    fmt = args.format
+    if fmt in ('antigravity', 'claude', 'codex'):
+        return fmt
+    hint = str(event.get('provider') or event.get('client') or '').casefold()
+    if 'antigravity' in hint or 'invocationNum' in event or 'conversationId' in event:
+        return 'antigravity'
+    if 'claude' in hint:
+        return 'claude'
+    if 'codex' in hint or env.get('CODEX_THREAD_ID') or env.get('CODEX_SESSION_ID'):
+        return 'codex'
+    return 'claude'
+
+
+def _record_hook_usage(event_name, store, scope, text, provider="json", env=None):
+    env = os.environ if env is None else env
     if not text or event_name == "PreCompact":
         return
-    if os.environ.get("COLDMEMORY_NO_USAGE_LOG", "").strip().lower() in ("1", "true", "yes", "on"):
+    if env.get("COLDMEMORY_NO_USAGE_LOG", "").strip().lower() in ("1", "true", "yes", "on"):
         return
     try:
         from . import usage
-        usage.record_from_answer(f"hook_{event_name or 'turn'}", store, scope, text, nonblocking=True, skip_rotate=True)
+        usage.record_from_answer(f"hook_{event_name or 'turn'}", store, scope, text, nonblocking=True, skip_rotate=True, provider=provider, env=env)
     except Exception:
         pass
+
+
+def clean_slate_env(env=None):
+    env = os.environ if env is None else env
+    return env.get("COLDMEMORY_CLEAN_SLATE", "").strip().casefold() in ("1", "true", "yes", "on")
+
+
+def _clean_slate_prompt(prompt):
+    return bool(CLEAN_SLATE_PREFIX.match(prompt or ""))
 
 
 def _local_unsigned(args):
@@ -582,6 +615,9 @@ def _metered_hook(args, stdin_text=None):
     if not (40 <= limit <= 1000):
         raise ValueError("--max-tokens must be between 40 and 1000")
     reserve = tokens(METER.format(tokens=1000, quotes=99, decisions=999)) + 1
+    args.hook_limit = limit
+    args.card_handled = False
+    args.compact_event = False
     metered = not args.no_meter
     if metered:
         args.max_tokens = max(12, limit - reserve)
@@ -589,15 +625,19 @@ def _metered_hook(args, stdin_text=None):
         name, text = _execute_hook(args, stdin_text, _min_tokens=12 if metered else 40)
     finally:
         args.max_tokens = limit
-    if metered and text and name != "PreCompact":
+        args.hook_limit = None
+    if metered and not args.card_handled and text and name != "PreCompact" and "| L1:" not in text.rpartition("\n")[2]:
         with_meter = f"{text}\n{meter(text)}"
-        if tokens(with_meter) <= limit:
+        meter_limit = min(limit, 150) if (name == "PostCompact" or getattr(args, "compact_event", False)) else limit
+        if tokens(with_meter) <= meter_limit:
             text = with_meter
     return name, text
 
 
 def _emit(name, text, fmt):
-    if fmt == "cursor":
+    if fmt == "antigravity":
+        print(json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": text}}]} if text else {}))
+    elif fmt == "cursor":
         print(json.dumps({"continue": True, **({"additional_context": text} if text else {})}))
     elif not text:
         return
@@ -615,11 +655,54 @@ def _run(args):
         name, text = _metered_hook(args)
     except (OSError, ValueError) as error:
         sys.stderr.write(f"coldmemory hook: {error}\n")
-        if fmt != "cursor":
+        if fmt not in ("cursor", "antigravity"):
             return 2
         name, text = "", ""
     _emit(name, text, fmt)
     return 0
+
+
+def _views_state(args):
+    if args.scope != "private" or not args.local_unsigned:
+        return None
+    folder = os.path.join(args.store, "_ledger", "private")
+    try:
+        with open(os.path.join(folder, "views", 'streams.json'), encoding='utf-8') as stream:
+            streams = json.load(stream)
+        with open(os.path.join(folder, "views", 'owner-card-global.txt'), encoding='utf-8') as stream:
+            owner = stream.read().strip()
+        if owner or any(card.get('state') == 'active' for card in streams.values()):
+            return "live"
+    except (OSError, ValueError, AttributeError):
+        pass
+    spare = ("archive.sqlite", "missed_hunts.sqlite")
+    return "archive" if any(os.path.isfile(os.path.join(folder, name)) for name in spare) else None
+
+
+def _has_views(args):
+    return _views_state(args) is not None
+    root = os.path.join(args.store, "_ledger", "private", "views")
+    try:
+        with open(os.path.join(root, 'streams.json'), encoding='utf-8') as stream:
+            streams = json.load(stream)
+        with open(os.path.join(root, 'owner-card-global.txt'), encoding='utf-8') as stream:
+            owner = stream.read().strip()
+        archive = os.path.isfile(os.path.join(args.store, "_ledger", "private", "archive.sqlite"))
+        return bool(owner or archive or any(card.get('state') == 'active' for card in streams.values()))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def _pending_ledger(folder, session):
+    from . import owner_memory
+
+    try:
+        marker = (folder / 'views/streams.json').stat().st_mtime_ns
+    except FileNotFoundError:
+        return False
+    paths = [*folder.glob('*.md'), *owner_memory.rules_folder(folder).glob('*.md'),
+             owner_memory.card_path(folder), owner_memory.rules_folder(folder)]
+    return any(path.exists() and path.stat().st_mtime_ns > marker for path in paths)
 
 
 def _execute_hook(args, stdin_text=None, *, _min_tokens=40):
@@ -644,14 +727,18 @@ def _execute_hook(args, stdin_text=None, *, _min_tokens=40):
             )
         return "", ""
 
+    if args.local_unsigned and args.scope == 'private' and os.path.isfile(os.path.join(args.store, '_ledger/private/views/streams.json')):
+        args.packet_tokens = min(getattr(args, "hook_limit", None) or args.max_tokens, 495)
     direct_prompt = args.prompt is not None
+    clean_slate = getattr(args, "clean_slate", False) or clean_slate_env()
     if direct_prompt:
         if not os.path.exists(os.path.expanduser(args.store)):
             raise ValueError(f"store folder not found: {args.store}")
         event_name = args.event
         if event_name != "UserPromptSubmit" and args.session is None:
             raise ValueError(f"--event {event_name} with --prompt requires an explicit --session ID")
-        if event_name == "UserPromptSubmit" and args.session is None and not args.capture:
+        clean_slate = clean_slate or _clean_slate_prompt(args.prompt)
+        if event_name == "UserPromptSubmit" and args.session is None and not args.capture and not clean_slate and not _has_views(args):
             from . import push
 
             try:
@@ -660,11 +747,12 @@ def _execute_hook(args, stdin_text=None, *, _min_tokens=40):
                     lambda: _run_stateless_prompt(
                         args.store, args.scope, args.trust_key, args.local_unsigned, args.prompt,
                         max_tokens=args.max_tokens, skip_trivial=not args.no_skip_trivial,
+                        packet_tokens=getattr(args, "packet_tokens", None), receipt=not args.no_meter,
                     ),
                 )
             except push.Late:
                 return event_name, ""
-            _record_hook_usage(event_name, args.store, args.scope, text)
+            _record_hook_usage(event_name, args.store, args.scope, text, _provider(args))
             return event_name, text
         event = {
             "hook_event_name": event_name,
@@ -688,9 +776,17 @@ def _execute_hook(args, stdin_text=None, *, _min_tokens=40):
     archive = partial(push.open_archive, args.store, args.scope, args.trust_key, args.local_unsigned)
 
     try:
+        folder = ledger.book(args.store, args.scope)
+        provider = _provider(args, event)
+        if provider == "antigravity":
+            event = push.antigravity_event(folder, event)
+            if event is None:
+                return "", ""
         name = push._event_name(event)
         session = push.session_of(event)
-        folder = ledger.book(args.store, args.scope)
+        args.compact_event = name == "PostCompact" or (
+            name == "SessionStart" and (event.get("source") or event.get("trigger")) == "compact"
+        )
         raw_prompt = event.get("prompt")
         prompt_str = raw_prompt if isinstance(raw_prompt, str) else ""
 
@@ -707,22 +803,82 @@ def _execute_hook(args, stdin_text=None, *, _min_tokens=40):
 
         # Complete atomic ledger capture BEFORE arming the deadline timer so SIGALRM never splits a turn write.
         if capture_enabled and name == "UserPromptSubmit":
-            ledger.capture(
+            push.record(
                 folder, prompt_str, source=session,
-                previous=push._previous_assistant(event.get("transcript_path")),
+                previous=push._previous_assistant(event.get("transcript_path")), project=push.project_of(folder, event),
             )
         elif capture_enabled and name == "PreCompact":
+            from . import wip_state
             push.save_marked(folder, event.get("transcript_path"), session)
+            wip_state.capture_precompact(folder, event, session=session)
+
+        if clean_slate or _clean_slate_prompt(prompt_str):
+            from . import card_router, owner_memory
+            view = folder / "views/owner-card-global.txt"
+            if view.is_file() and not _pending_ledger(folder, session):
+                owner = view.read_text(encoding="utf-8").strip()
+            else:
+                owner = owner_memory.card(folder)[0] if folder.exists() else ""
+            is_post_compact = name == "PostCompact" or (name == "SessionStart" and event.get("source") == "compact")
+            cs_cap = 150 if is_post_compact else 495
+            text = card_router._clean_slate(owner, min(getattr(args, "hook_limit", None) or args.max_tokens, cs_cap))
+            args.card_handled = True
+            if args.no_meter and text.rpartition('\n')[2].startswith('[ColdMemory:'):
+                text = text.rpartition('\n')[0]
+            _record_hook_usage(name, args.store, args.scope, text, provider)
+            return name, text
+
+        views_state = _views_state(args)
+        if views_state and name != "PreCompact" and not _pending_ledger(folder, session):
+            from . import card_router, watch_socket
+            kind = {"SessionStart": "session_start", "PostCompact": "post_compact"}.get(name, "turn")
+            if name == "SessionStart" and event.get("source") == "compact":
+                kind = "post_compact"
+            state_path = push._state_path(folder, session)
+            state = push._load_state(state_path)
+            if not state.get("cards_seen") and kind == "turn":
+                kind = "first_turn"
+            request = dict(prompt=prompt_str, cwd=event.get("cwd"), turn_kind=kind,
+                           max_tokens=min(getattr(args, "hook_limit", None) or args.max_tokens, 495))
+            if kind == "post_compact":
+                from . import wip_state
+                tasks = wip_state.open_tasks(folder, cwd=push._project_dir(event), session=session)
+                if tasks:
+                    request["open_tasks"] = tasks
+            def deliver():
+                text = watch_socket.query_watch_socket(args.store, request,
+                                                       timeout_ms=min(15, args.deadline * 1000))
+                archive, hunts = folder / "archive.sqlite", folder / "missed_hunts.sqlite"
+                return text if text is not None else card_router.route_prompt(
+                    folder / "views", **request, archive_path=archive if archive.is_file() else None,
+                    missed_hunt_path=hunts if hunts.is_file() else None)
+            text = _with_deadline(args.deadline, deliver)
+        else:
+            text = None
+        if text or text is not None and views_state == "live":
+            args.card_handled = True
+            if args.no_meter and text.rpartition('\n')[2].startswith('[ColdMemory:'):
+                text = text.rpartition('\n')[0]
+            state["cards_seen"] = True
+            if event.get("turn"):
+                state["turn"] = event["turn"]
+            push._save_state(state_path, state)
+            _record_hook_usage(name, args.store, args.scope, text, provider)
+            return name, text
 
         ev_name, text = _with_deadline(
             args.deadline,
             lambda: push.handle(
                 folder, event, archive, captured=True,
+                refresh_context=provider == "antigravity" or name == "PostCompact" or event.get("source") == "compact",
                 turn_tokens=args.max_tokens, now_tokens=args.max_tokens,
                 skip_trivial=not args.no_skip_trivial, cap_combined=True,
+                l3_deadline=(args.deadline if getattr(args, "explicit_deadline", False) else push.L3_DEADLINE)
+                if args.format == "antigravity" else None,
+                packet_tokens=getattr(args, "packet_tokens", None), receipt=not args.no_meter,
             ),
         )
-        _record_hook_usage(ev_name, args.store, args.scope, text)
+        _record_hook_usage(ev_name, args.store, args.scope, text, provider)
         return ev_name, text
     except push.Late:
         return "", ""
@@ -736,12 +892,13 @@ class _FastArgs:
     __slots__ = (
         "store", "scope", "trust_key", "local_unsigned", "max_tokens", "deadline",
         "prompt", "event", "session", "capture", "no_capture", "no_skip_trivial", "format",
-        "no_meter", "require_signed",
+        "no_meter", "require_signed", "packet_tokens", "explicit_deadline", "hook_limit", "card_handled",
+        "clean_slate", "compact_event",
     )
 
     def __init__(self, store, scope, trust_key, local_unsigned, max_tokens, deadline,
                  prompt, event, session, capture, no_capture, no_skip_trivial, fmt,
-                 no_meter=False, require_signed=False):
+                 no_meter=False, require_signed=False, clean_slate=False):
         self.store = store
         self.scope = scope
         self.trust_key = trust_key
@@ -757,6 +914,10 @@ class _FastArgs:
         self.format = fmt
         self.no_meter = no_meter
         self.require_signed = require_signed
+        self.hook_limit = None
+        self.card_handled = False
+        self.clean_slate = clean_slate
+        self.compact_event = False
 
 
 def _fast_parse_exec_args(argv):
@@ -775,6 +936,7 @@ def _fast_parse_exec_args(argv):
     no_skip_trivial = False
     no_meter = False
     require_signed = False
+    clean_slate = False
     fmt = None
     i, n = 0, len(argv)
     while i < n:
@@ -797,6 +959,10 @@ def _fast_parse_exec_args(argv):
             continue
         if arg == "--no-meter":
             no_meter = True
+            i += 1
+            continue
+        if arg == "--clean-slate":
+            clean_slate = True
             i += 1
             continue
         if arg in ("--require-signed", "--signed"):
@@ -857,7 +1023,7 @@ def _fast_parse_exec_args(argv):
     return _FastArgs(
         store, scope, trust_keys, local_unsigned, max_tokens, deadline,
         prompt, event, session, capture, no_capture, no_skip_trivial, fmt,
-        no_meter=no_meter, require_signed=require_signed,
+        no_meter=no_meter, require_signed=require_signed, clean_slate=clean_slate,
     )
 
 
@@ -880,9 +1046,11 @@ def build_parser():
     parser.add_argument("--require-signed", "--signed", action="store_true",
                         help="never fall back to the unsigned private default")
     parser.add_argument("--max-tokens", type=int, default=DEFAULT_MAX_TOKENS,
-                        help=f"maximum tokens injected per prompt turn (default: {DEFAULT_MAX_TOKENS})")
+                        help=f"maximum tokens injected per prompt turn (default: {DEFAULT_MAX_TOKENS}); when given, "
+                             "it also caps the whole owner packet")
     parser.add_argument("--deadline", type=float, default=None,
-                        help=f"fail-open timeout in seconds (default: {DEFAULT_DEADLINE} stdin, {DEFAULT_PROMPT_DEADLINE} --prompt)")
+                        help=f"fail-open timeout in seconds (default: {DEFAULT_DEADLINE} stdin, {DEFAULT_PROMPT_DEADLINE} --prompt); "
+                             "with --format antigravity it also bounds L3 quotes, which otherwise get 0.45")
     parser.add_argument("--prompt", help="run direct auto-recall for a prompt string instead of reading hook JSON on stdin")
     parser.add_argument("--event", choices=_VALID_EVENTS, default="UserPromptSubmit",
                         help="hook event name when using --prompt (default: UserPromptSubmit)")
@@ -892,9 +1060,12 @@ def build_parser():
     parser.add_argument("--no-skip-trivial", action="store_true", help="do not skip short/filler prompts")
     parser.add_argument("--no-meter", action="store_true",
                         help="do not end non-empty output with the one-line context meter")
+    parser.add_argument("--clean-slate", action="store_true",
+                        help="emit only standing owner rules, no stream cards (also COLDMEMORY_CLEAN_SLATE=1)")
     parser.add_argument("--format", choices=FORMATS, default=None,
                         help="output format (default: json for stdin hook events, text for --prompt; "
-                             "cursor for Cursor's beforeSubmitPrompt hook)")
+                             "cursor for Cursor's beforeSubmitPrompt hook; antigravity for Antigravity's "
+                             "SessionStart and PreInvocation hooks)")
     parser.add_argument("--print", dest="print_config", action="store_true",
                         help="print auto-recall hook config/plugin for --client without editing files")
     parser.add_argument("--install", action="store_true",
@@ -913,12 +1084,18 @@ def build_parser():
 
 def main(argv=None):
     raw_argv = sys.argv[1:] if argv is None else list(argv)
+    explicit = any(a == "--max-tokens" or a.startswith("--max-tokens=") for a in raw_argv)
+    explicit_deadline = any(a == "--deadline" or a.startswith("--deadline=") for a in raw_argv)
     fast = _fast_parse_exec_args(raw_argv)
     if fast is not None:
+        fast.packet_tokens = fast.max_tokens if explicit else None
+        fast.explicit_deadline = explicit_deadline
         return _run(fast)
 
     parser = build_parser()
     args = parser.parse_args(raw_argv)
+    args.packet_tokens = args.max_tokens if explicit else None
+    args.explicit_deadline = explicit_deadline
     modes = sum(bool(x) for x in (args.print_config, args.install, args.uninstall))
     if modes > 1:
         parser.error("choose at most one of --print, --install, or --uninstall")

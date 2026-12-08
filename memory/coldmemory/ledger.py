@@ -31,6 +31,7 @@ WHY_NOT_MAX = 8
 CONFIRM = re.compile(r"^\s*(yes|yep|yeah|ok|okay|go|go ahead|do it|approved|agreed|sounds good|ship it|lgtm|"
                      r"launch it|merge it)\b", re.I)
 RELAYED = "sent this message, not the user"
+SYSTEM_NOTICES = ("Delegated task ", "Update on pull request #", "Pull request #", "[T3 Code:")
 OPENBOT_MESSAGE = "\n--- current message ---\n"
 RECENT_SECONDS = 48 * 3600
 SAME_TURN_SECONDS = 120
@@ -263,23 +264,36 @@ def _seconds(when):
 
 def remember_turn(folder, text, *, source="", previous="", when=None):
     """Append one owner turn to turns.jsonl, where the query tool finds it at once. A short confirmation keeps the
-    end of the proposal it answered. Returns False for a relayed turn, or one this session already recorded with
-    the same proposal within two minutes (the hook and the tailer can both see a turn). Writers take the lock."""
-    if not text.strip() or RELAYED in text:
-        return False
+    end of the proposal it answered. Returns False for a relayed turn, one this session already recorded with the
+    same proposal within two minutes (the hook and the tailer can both see a turn), or one the T3 poll already
+    recorded with the same words within two minutes. Writers take the lock."""
+    return _remember_turn(folder, text, source, previous, when) == "new"
+
+
+def _is_relayed(text):
+    """True for a turn the owner did not type: a relayed agent message or a T3 system or delegation notice."""
+    return RELAYED in text or text.lstrip().startswith(SYSTEM_NOTICES)
+
+
+def _remember_turn(folder, text, source, previous, when):
+    if not text.strip() or _is_relayed(text):
+        return "relayed"
     folder = Path(folder)
     row = {"when": when or now_iso(), "quote": scrub(text.strip()), "source": source}
     if len(text) <= 80 and CONFIRM.match(text) and previous.strip():
         row["context"] = _one_line(previous[-400:], 400)
-    same, at = ("quote", "source", "context"), _seconds(row["when"])
+    same, at, words_of = ("quote", "source", "context"), _seconds(row["when"]), lambda q: " ".join(str(q).lower().split())
     with _locked(folder):
-        if any(all(r.get(k) == row.get(k) for k in same) and abs(_seconds(r["when"]) - at) <= SAME_TURN_SECONDS
-               for r in _turns(folder, last=65536)):
-            return False
+        near = [r for r in _turns(folder, last=65536) if abs(_seconds(r.get("when")) - at) <= SAME_TURN_SECONDS]
+        if any(all(r.get(k) == row.get(k) for k in same) for r in near):
+            return "seen"
+        if any(str(r.get("key", "")).startswith("t3:") and words_of(r.get("quote")) == words_of(row["quote"])
+               for r in near):
+            return "polled"
         fd = os.open(folder / "turns.jsonl", os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "a", encoding="utf-8") as out:
             out.write(json.dumps(row) + "\n")
-    return True
+    return "new"
 
 
 def owner_words(text):
@@ -304,9 +318,10 @@ def capture(folder, text, *, source="", previous="", when=None):
 
     `decided: some-key: words` sets that key; without a key the first content words name it. Messages relayed
     from another agent are not the owner's words and are not kept. A turn already recorded is not applied again,
-    and an older turn never replaces a newer decision."""
+    and an older turn never replaces a newer decision. A turn the T3 poll recorded first still has its marked lines
+    applied, since the poll only keeps the words."""
     text = owner_words(text)
-    if not remember_turn(folder, text, source=source, previous=previous, when=when):
+    if _remember_turn(folder, text, source, previous, when) not in ("new", "polled"):
         return []
     written = []
     for rest, why_not in marked(text):
@@ -400,6 +415,8 @@ def main(argv=None):
     sub.add_argument("--locked", action="store_true",
                      help="an org law: no other scope in a server's stack can override this key")
     sub.add_argument("--json", action="store_true", help="print the recorded decision as one JSON object")
+    sub.add_argument("--role", help="refuse unless this role may write --scope in the access policy")
+    sub.add_argument("--rbac", metavar="POLICY", help="access policy file (default: STORE/_ledger/rbac.json)")
     command("list", "decisions in force, newest first")
     command("forget", "delete a decision (same as rm)", "key")
     command("history", "superseded decisions for a key", "key")
@@ -407,6 +424,13 @@ def main(argv=None):
     sub.add_argument("--every", type=float, default=0, help="keep polling every N seconds")
     sub.add_argument("root", nargs="*", type=Path, help="default: ~/.claude/projects and ~/.codex/sessions")
     args = parser.parse_args(argv)
+    from .rbac import AccessDeniedError, role_stack
+    try:
+        if args.command == "decide":
+            role_stack(args.store or default_store(), args.role, args.rbac, [args.scope], access="write")
+    except AccessDeniedError as error:
+        sys.stderr.write(f"coldmemory: {error}\n")
+        sys.exit(2)
     try:
         folder = book(args.store or default_store(), args.scope)
         if args.command == "decide":

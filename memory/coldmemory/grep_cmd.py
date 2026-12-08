@@ -149,13 +149,14 @@ def _clip(rows):
     return [row[:TEXT_CHARS] for row in rows]
 
 
-def grep_store(pattern, *, store=None, scope="private", regex=False, ignore_case=False, max_matches=25,
+def grep_store(pattern, *, store=None, scope=None, regex=False, ignore_case=False, max_matches=25,
                context_lines=0, count_only=False, include_superseded=False, trust_key=(), local_unsigned=False,
-               require_signed=False):
+               require_signed=False, role=None, rbac_policy=None):
     """Every line of a live note that holds pattern, as {pattern, regex, count, matched, matches, truncated,
     timed_out, skipped_long_lines, elapsed_ms}. count counts every matching line scanned; matches keeps the first
     max_matches of them. truncated is set when the scan budget ran out or a regex skipped an over-long line."""
     from .mcp_server import Server, resolve_unsigned
+    from . import rbac
     from .recall_cmd import _store
 
     started = time.perf_counter()
@@ -166,12 +167,15 @@ def grep_store(pattern, *, store=None, scope="private", regex=False, ignore_case
     store = _store(store)
     if not Path(store).is_dir():
         raise ValueError(f"store folder not found: {store}")
+    stack = rbac.role_stack(store, role, rbac_policy, scope) or [scope or "private"]
     trust_key = [trust_key] if isinstance(trust_key, str) else list(trust_key)
-    unsigned = resolve_unsigned(store, [scope], trust_key, local_unsigned, require_signed)
+    if role is not None:
+        trust_key = rbac.keys_for(stack, trust_key)
+    unsigned = resolve_unsigned(store, stack, trust_key, local_unsigned, require_signed)
     result = {"pattern": scrub(pattern), "regex": bool(regex), "count": 0, "matched": False, "matches": [],
               "truncated": False, "skipped_long_lines": 0}
     try:
-        server = Server(store, [scope], trust_keys=trust_key, local_unsigned=unsigned)
+        server = Server(store, stack, trust_keys=trust_key, local_unsigned=unsigned)
         tiers = [server._in(names) for names in server._tiers()]
     except ValueError as error:
         if str(error) != NO_BUNDLE or not unsigned:
@@ -240,10 +244,14 @@ def _text(result):
 def main(argv=None):
     import argparse
 
+    from .rbac import AccessDeniedError
+
     parser = argparse.ArgumentParser(prog="coldmemory grep", description=__doc__)
     parser.add_argument("pattern")
     parser.add_argument("--store", help="store folder (default: ~/.local/share/coldmemory)")
-    parser.add_argument("--scope", default="private")
+    parser.add_argument("--scope", help="scope to search (default: private, or every scope --role may read)")
+    parser.add_argument("--role", help="search only the scopes this role may read in the access policy")
+    parser.add_argument("--rbac", metavar="POLICY", help="access policy file (default: STORE/_ledger/rbac.json)")
     parser.add_argument("--regex", "-E", action="store_true", help=f"bounded regex (at most {MAX_PATTERN} characters)")
     parser.add_argument("--ignore-case", "-i", action="store_true")
     parser.add_argument("--count", "-c", action="store_true", help="print only the number of matching lines")
@@ -262,7 +270,10 @@ def main(argv=None):
                             ignore_case=args.ignore_case, max_matches=args.max_matches, context_lines=args.context,
                             count_only=args.count, include_superseded=args.include_superseded,
                             trust_key=args.trust_key, local_unsigned=args.local_unsigned,
-                            require_signed=args.require_signed)
+                            require_signed=args.require_signed, role=args.role, rbac_policy=args.rbac)
+    except AccessDeniedError as error:
+        sys.stderr.write(f"coldmemory: {scrub(str(error))}\n")
+        return 2
     except (OSError, ValueError) as error:
         sys.exit(f"coldmemory: {scrub(str(error))}")
     if args.json:

@@ -157,7 +157,7 @@ def test_untracked_repo_note_is_searchable_at_once_without_git_add(tmp_path, mon
 
 
 def test_long_quote_is_clipped_to_the_budget_not_dropped(tmp_path):
-    quote = ("Decision (2026-12-01): the *primary* DB — PostgreSQL 16.4, port 5432 — keeps `wal_level=replica`; "
+    quote = ("Decision (2026-12-01): the *primary* DB \u2014 PostgreSQL 16.4, port 5432 \u2014 keeps `wal_level=replica`; "
              "nightly `pg_basebackup` (02:00 UTC), [drills](ops/drills.md) on Fri; never: drop `archive_mode`, "
              "skip checksums, or (worst!) set `fsync=off`... ok? see #4412, #4413 & #4419 (A/B/C).")
     quote = (quote * 2)[:320]
@@ -187,7 +187,7 @@ def test_long_quote_is_clipped_to_the_budget_not_dropped(tmp_path):
 def test_long_quote_reaches_the_hook_cli_at_150_tokens(tmp_path):
     vault = tmp_path / "vault"
     vault.mkdir()
-    line = ("Decision: the *primary* database — PostgreSQL 16, port 5432 — keeps `wal_level=replica`; nightly "
+    line = ("Decision: the *primary* database \u2014 PostgreSQL 16, port 5432 \u2014 keeps `wal_level=replica`; nightly "
             "`pg_basebackup` runs at 02:00 UTC, [restore drills](ops/drills.md) run every Friday, and nobody "
             "disables fsync, checksums or archive_mode (ever!) without a signed change ticket #4412.")
     (vault / "db.md").write_text(f"# Database\n\n{line}\n")

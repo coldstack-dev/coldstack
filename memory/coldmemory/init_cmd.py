@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import sqlite3
 import site
 import stat
 import sys
@@ -120,6 +121,59 @@ def _t3code_userdata_dir(home_dir, env):
     return base / "userdata"
 
 
+def _invokes_coldmemory(command):
+    """`coldmemory ...`, `python* [flags] -m coldmemory...`, a coldmemory `fast_hook.py`, or a script under a coldmemory folder or named coldmemory*."""
+    try:
+        argv = shlex.split(command)
+    except ValueError:
+        argv = command.split()
+    while argv and (argv[0] == "env" or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", argv[0])):
+        argv = argv[1:]
+    if len(argv) > 1 and Path(argv[0]).name in ("sh", "bash", "zsh") and not argv[1].startswith("-"):
+        argv = argv[1:]
+    if not argv:
+        return False
+    program = Path(argv[0])
+    if program.name.startswith("python"):
+        args = argv[1:]
+        while args and re.fullmatch(r"-[BEIOPRSbdqsuvx]+", args[0]):
+            args = args[1:]
+        if len(args) > 1 and args[0] == "-m":
+            return args[1].split(".")[0] == "coldmemory"
+        return bool(args) and Path(args[0]).name == "fast_hook.py" and "coldmemory" in Path(args[0]).parts
+    return program.name.startswith("coldmemory") or "coldmemory" in program.parts[:-1]
+
+
+def _runs_coldmemory(hooks):
+    return isinstance(hooks, list) and any(
+        isinstance(h, dict) and h.get("type", "command") == "command" and isinstance(h.get("command"), str)
+        and _invokes_coldmemory(h["command"]) for h in hooks)
+
+
+def antigravity_t3_hook_checks(home=None, env=None):
+    """`coldmemory doctor` lines for each Antigravity-in-T3 provider dir; none when T3 has no Antigravity provider.
+    T3 starts Antigravity with --gemini-dir <provider dir>, so only <provider dir>/config/hooks.json is read."""
+    env = os.environ if env is None else env
+    root = _t3code_userdata_dir(Path.home() if home is None else Path(home), env) / "providers" / "antigravity"
+    if not root.is_dir():
+        return []
+    lines = []
+    for provider in sorted(p for p in root.iterdir() if p.is_dir()):
+        path = provider / "config" / "hooks.json"
+        try:
+            hooks = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            hooks = None
+        entry = hooks.get("coldmemory") if isinstance(hooks, dict) else None
+        if isinstance(entry, dict) and all(_runs_coldmemory(entry.get(event)) for event in ("SessionStart", "PreInvocation")):
+            lines.append(f"[OK] antigravity_t3_hooks: {path}")
+        else:
+            lines.append(f"[WARN] antigravity_t3_hooks: no ColdMemory hooks in {path}; T3 runs Antigravity with "
+                         "--gemini-dir, so ~/.gemini/config/hooks.json is never read. Add a \"coldmemory\" entry "
+                         "with SessionStart and PreInvocation command hooks to this file.")
+    return lines
+
+
 def _package_root():
     return Path(__file__).resolve().parent.parent
 
@@ -180,6 +234,15 @@ def _check_sessions_out(store_path, sessions_out):
     resolved_out = sessions_out.resolve(strict=False)
     if resolved_store == resolved_out or resolved_store in resolved_out.parents or resolved_out in resolved_store.parents:
         raise ValueError(f"sessions folder ({sessions_out}) and store ({store_path}) must not overlap")
+
+
+def _check_notion_out(store_path, notion_out):
+    if notion_out.is_symlink():
+        raise ValueError(f"refusing symlinked Notion mirror folder: {notion_out}")
+    resolved_store = store_path.resolve(strict=False)
+    resolved_out = notion_out.resolve(strict=False)
+    if resolved_store == resolved_out or resolved_store in resolved_out.parents or resolved_out in resolved_store.parents:
+        raise ValueError(f"Notion mirror folder ({notion_out}) and store ({store_path}) must not overlap")
 
 
 def _ensure_private_store(store_path):
@@ -784,6 +847,8 @@ def _split_coldmemory_hook_tokens(tokens):
                 j += 1
             else:
                 return None
+        if j < len(rest) and Path(rest[j]).name == 'fast_hook.py' and Path(rest[j]).parent.name == 'coldmemory':
+            return 'hook', has_custom_env, rest[j + 1:]
     return None
 
 
@@ -2142,7 +2207,7 @@ def _preflight_clients(clients, store_path, package_root, *, force=False, home=N
             form = hooks_snippet.snippet("openbot", store_path, package_root=package_root, python=python,
                                          scope="private", local_unsigned=True, tools=DEFAULT_TOOLS)
             openbot_notes = [
-                "Manual step required — in OpenBot Desktop (Settings -> MCP servers -> Connect to a custom MCP), paste:",
+                "Manual step required - in OpenBot Desktop (Settings -> MCP servers -> Connect to a custom MCP), paste:",
                 *[f"  {line}" for line in form.splitlines()],
             ]
             if "claude" in clients:
@@ -2175,7 +2240,7 @@ def _preflight_clients(clients, store_path, package_root, *, force=False, home=N
                 "Native Hermes MemoryProvider plugin (files copied; env + config.yaml manual step remaining)",
                 hermes_ops,
                 [
-                    "Manual step remaining — set in your Hermes environment and config:",
+                    "Manual step remaining - set in your Hermes environment and config:",
                     f"  export COLDMEMORY_STORE={shlex.quote(str(store_path))}",
                     "  export COLDMEMORY_SCOPE=private",
                     "  export COLDMEMORY_LOCAL_UNSIGNED=1",
@@ -2329,6 +2394,14 @@ def _format_retry_flags(args):
         parts.append("--sessions")
     if getattr(args, "sessions_out", None):
         parts += ["--sessions-out", shlex.quote(str(args.sessions_out))]
+    if getattr(args, "notion", False):
+        parts.append("--notion")
+    if getattr(args, "notion_out", None):
+        parts += ["--notion-out", shlex.quote(str(args.notion_out))]
+    if getattr(args, "notion_token_env", None):
+        parts += ["--notion-token-env", shlex.quote(str(args.notion_token_env))]
+    for db_id in getattr(args, "notion_database_id", None) or []:
+        parts += ["--notion-database-id", shlex.quote(str(db_id))]
     if args.store:
         parts += ["--store", shlex.quote(str(args.store))]
     if args.id:
@@ -2390,7 +2463,38 @@ def _empty_sessions_message(session_roots, args, *, cli="coldmemory"):
     ])
 
 
-def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which, stdout=None, stderr=None):
+def _empty_notion_message(notion_out, args, *, cli="coldmemory"):
+    return "\n".join([
+        f"ColdMemory found 0 shared Notion pages or databases to sync into {notion_out}.",
+        "In Notion, open a page or database, click '...' -> Connections, share it with your integration, then re-run:",
+        f"  {cli} init{_format_retry_flags(args)}",
+    ])
+
+
+def _obsidian_vaults(sources, forced):
+    def marked(root):
+        config = Path(root) / ".obsidian"
+        return config.is_dir() and not config.is_symlink()
+    return [src.root for src in sources if src.kind == "obsidian" and (forced or marked(src.root))]
+
+
+def _build_live_cards(store_path, vaults):
+    from . import cold_archive, event_log, live_cards, obsidian_vault
+    folder = store_path / "_ledger" / "private"
+    store = event_log.EventStore(store_path)
+    try:
+        notes = sum(obsidian_vault.scan_obsidian_vault(store, root)["files_scanned"] for root in vaults)
+        views = live_cards.resolve_streams(store)
+        archive = cold_archive.build_cold_archive(store, folder / "archive.sqlite", precomputed_views=views)
+        views = live_cards.materialize_views(store, folder / "views", views=views)
+    finally:
+        store.close()
+    return dict(vaults=len(vaults), notes=notes, hot_cards=len(views["streams"]),
+                indexed_streams=archive["cards"], archived_streams=archive["archived_cards"])
+
+
+def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which, stdout=None, stderr=None,
+        notion_client=None):
     started = time.perf_counter()
     out = sys.stdout if stdout is None else stdout
     err = sys.stderr if stderr is None else stderr
@@ -2401,12 +2505,19 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
                   if args.store else default_store(home=home_dir, env=env))
     use_sessions = bool(getattr(args, "sessions", False))
     sessions_out_arg = getattr(args, "sessions_out", None)
+    use_notion = bool(getattr(args, "notion", False))
+    notion_out_arg = getattr(args, "notion_out", None)
+    notion_token_env = getattr(args, "notion_token_env", None)
+    raw_notion_db_ids = getattr(args, "notion_database_id", None)
+    notion_database_ids = list(raw_notion_db_ids or [])
     preset = getattr(args, "preset", None)
     if sessions_out_arg and not use_sessions:
         raise ValueError("--sessions-out requires --sessions")
+    if (notion_out_arg or notion_token_env or raw_notion_db_ids is not None) and not use_notion:
+        raise ValueError("--notion-out, --notion-token-env, and --notion-database-id require --notion")
     raw_vaults = list(getattr(args, "vault", None) or [])
-    if not raw_vaults and not use_sessions:
-        raise ValueError("pass at least one notes folder, or pass --sessions to index Claude Code and Codex history")
+    if not raw_vaults and not use_sessions and not use_notion:
+        raise ValueError("pass at least one notes folder, or pass --sessions or --notion to index live sources")
 
     vault_sources = _resolve_sources(raw_vaults) if raw_vaults else []
     wiki_audits = []
@@ -2426,6 +2537,10 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
     sessions_out = None
     session_roots = None
     sessions_label = "sessions"
+    notion_out = None
+    notion_label = "notion"
+    used_labels = {s.label for s in vault_sources}
+    check_sources = list(vault_sources)
     if use_sessions:
         sessions_out = (
             Path(sessions_out_arg).expanduser().absolute()
@@ -2433,16 +2548,26 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
             else default_sessions_out(home=home_dir, env=env)
         )
         session_roots = default_session_roots(home=home_dir, env=env)
-        used_labels = {s.label for s in vault_sources}
         candidates = ("sessions", "coldmemory-sessions", *(f"coldmemory-sessions-{i}" for i in range(2, 1000)))
         sessions_label = next(name for name in candidates if name not in used_labels)
+        used_labels.add(sessions_label)
         _check_sessions_out(store_path, sessions_out)
-        _check_store_outside_sources(
-            store_path,
-            [*vault_sources, ingest.Source("obsidian", sessions_label, str(sessions_out))],
+        check_sources.append(ingest.Source("obsidian", sessions_label, str(sessions_out)))
+    parsed_notion_db_ids = None
+    if use_notion:
+        from . import notion_sync
+        parsed_notion_db_ids = notion_sync._parse_database_ids(raw_notion_db_ids)
+        notion_out = (
+            Path(notion_out_arg).expanduser().absolute()
+            if notion_out_arg
+            else notion_sync.default_notion_out(home=home_dir, env=env)
         )
-    else:
-        _check_store_outside_sources(store_path, vault_sources)
+        candidates = ("notion", "coldmemory-notion", *(f"coldmemory-notion-{i}" for i in range(2, 1000)))
+        notion_label = next(name for name in candidates if name not in used_labels)
+        used_labels.add(notion_label)
+        _check_notion_out(store_path, notion_out)
+        check_sources.append(ingest.Source("notion", notion_label, str(notion_out)))
+    _check_store_outside_sources(store_path, check_sources)
 
     if store_path.exists():
         try:
@@ -2459,13 +2584,33 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
         hooks=not getattr(args, "no_hooks", False),
     )
 
-    default_id = "sessions" if (use_sessions and not vault_sources) else DEFAULT_ID
+    if use_notion and not vault_sources and not use_sessions:
+        default_id = "notion"
+    elif use_sessions and not vault_sources and not use_notion:
+        default_id = "sessions"
+    else:
+        default_id = DEFAULT_ID
+
+    obsidian_vaults = _obsidian_vaults(vault_sources, bool(getattr(args, "obsidian", False)))
 
     if args.dry_run:
         dry_sources = list(vault_sources)
         session_file_count = _count_session_files(session_roots) if use_sessions else 0
+        notion_dry = None
         if use_sessions:
             dry_sources.append(ingest.Source("obsidian", sessions_label, str(sessions_out)))
+        if use_notion:
+            from . import notion_sync
+            notion_dry = notion_sync.sync_notion(
+                notion_out,
+                token_env=notion_token_env,
+                dry_run=True,
+                database_ids=parsed_notion_db_ids,
+                client=notion_client,
+                env=env,
+                home=home_dir,
+            )
+            dry_sources.append(ingest.Source("notion", notion_label, str(notion_out)))
         bundle_id, id_state, _ = _resolve_bundle_id(
             store_path, args.id, dry_sources, force=args.force, default_id=default_id
         )
@@ -2479,34 +2624,62 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
             skipped = corpus.skipped
         else:
             skipped = {}
-        if note_count == 0 and session_file_count == 0:
-            if use_sessions and not vault_sources:
+        notion_ready = (notion_dry["added"] + notion_dry["updated"] + notion_dry["unchanged"]) if notion_dry else 0
+        if note_count == 0 and session_file_count == 0 and notion_ready == 0:
+            if use_notion and not vault_sources and not use_sessions:
+                print(_empty_notion_message(notion_out, args, cli=cli), file=err)
+            elif use_sessions and not vault_sources:
                 print(_empty_sessions_message(session_roots, args, cli=cli), file=err)
             else:
                 print(_empty_vault_message(dry_sources, skipped, args, cli=cli), file=err)
             return 1
         elapsed = time.perf_counter() - started
-        print(f"ColdMemory dry run ({elapsed:.2f}s) — no store or client files were written", file=out)
+        print(f"ColdMemory dry run ({elapsed:.2f}s) - no store or client files were written", file=out)
         print(f"  Store:   {store_path} (0700)", file=out)
         print(f"  Bundle:  {bundle_id} ({note_count} readable notes, {id_state})", file=out)
         if use_sessions:
             print(f"  Sessions: {session_file_count} transcript file(s) ready to ingest -> {sessions_out}", file=out)
+        if notion_dry is not None:
+            print(
+                f"  Notion:  {notion_ready} page(s) ready to sync "
+                f"({notion_dry['added']} to add, {notion_dry['updated']} to update, "
+                f"{notion_dry['unchanged']} unchanged, {notion_dry['retired']} to remove) -> {notion_out}",
+                file=out,
+            )
         for src in dry_sources:
             print(f"  Source:  {src.kind}:{src.root}", file=out)
+        if obsidian_vaults:
+            print(f"  Obsidian: {len(obsidian_vaults)} vault(s) would get live cards and a cold archive", file=out)
         for wa in wiki_audits:
             for line in wiki_preset.format_wiki_audit_lines(wa):
                 print(f"  {line}", file=out)
         _print_client_reports(preview_reports, apply_changes=False, dry_run=True, sources=vault_sources,
                               store_path=store_path, bundle_id=bundle_id, clients_arg=args.clients, force=args.force,
                               query=args.query, use_sessions=use_sessions, sessions_out_arg=sessions_out_arg,
+                              use_notion=use_notion, notion_out_arg=notion_out_arg,
+                              notion_token_env=notion_token_env, notion_database_ids=notion_database_ids,
                               cli=cli, out=out)
         return 0
 
     session_counts = None
+    notion_counts = None
     sources = list(vault_sources)
     if use_sessions:
         session_counts = sessions_mod.ingest(roots=session_roots, out=sessions_out)
         sources.append(ingest.Source("obsidian", sessions_label, str(sessions_out.resolve())))
+        _check_store_outside_sources(store_path, sources)
+    if use_notion:
+        from . import notion_sync
+        notion_counts = notion_sync.sync_notion(
+            notion_out,
+            token_env=notion_token_env,
+            dry_run=False,
+            database_ids=parsed_notion_db_ids,
+            client=notion_client,
+            env=env,
+            home=home_dir,
+        )
+        sources.append(ingest.Source("notion", notion_label, str(notion_out.resolve())))
         _check_store_outside_sources(store_path, sources)
 
     initial_corpus = None
@@ -2514,7 +2687,9 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
         initial_corpus = ingest.Corpus(sources)
         initial_corpus.refresh()
         if not initial_corpus.notes:
-            if use_sessions and not vault_sources:
+            if use_notion and not vault_sources and not use_sessions:
+                print(_empty_notion_message(notion_out, args, cli=cli), file=err)
+            elif use_sessions and not vault_sources:
                 print(_empty_sessions_message(session_roots, args, cli=cli), file=err)
             else:
                 print(_empty_vault_message(sources, initial_corpus.skipped, args, cli=cli), file=err)
@@ -2586,7 +2761,7 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
             else:
                 disposition = f"New unactivated candidate revision {failed.revision[:12]} was discarded before activation"
             print(
-                f"coldmemory init: live verification failed — query {failed.query!r} returned no verified file:line quote "
+                f"coldmemory init: live verification failed - query {failed.query!r} returned no verified file:line quote "
                 f"from bundle '{failed.bundle_id}'. {disposition} and client configs were not modified.",
                 file=err,
             )
@@ -2599,7 +2774,9 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
             )
             return 1
     if empty_skipped is not None:
-        if use_sessions and not vault_sources:
+        if use_notion and not vault_sources and not use_sessions:
+            print(_empty_notion_message(notion_out, args, cli=cli), file=err)
+        elif use_sessions and not vault_sources:
             print(_empty_sessions_message(session_roots, args, cli=cli), file=err)
         else:
             print(_empty_vault_message(sources, empty_skipped, args, cli=cli), file=err)
@@ -2607,6 +2784,14 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
 
     query, answer = verified_result["query"], verified_result["answer"]
     staged_only = active_bundle.revision != bundle.revision
+    live = None
+    if obsidian_vaults and staged_only:
+        live = dict(error="bundle staged, not active")
+    elif obsidian_vaults:
+        try:
+            live = _build_live_cards(store_path, obsidian_vaults)
+        except (OSError, ValueError, sqlite3.Error) as error:
+            live = dict(error=str(error))
     apply_deferred = bool(args.apply and staged_only)
     reports = _apply_preflighted_clients(preflighted_plan) if (args.apply and not apply_deferred) else preview_reports
     elapsed = time.perf_counter() - started
@@ -2624,10 +2809,16 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
             f"({session_counts['changed']} updated, {session_counts['messages']} new messages)",
             file=out,
         )
+    if notion_counts is not None:
+        print(
+            f"  Notion:  {notion_counts['added']} added, {notion_counts['updated']} updated, "
+            f"{notion_counts['unchanged']} unchanged, {notion_counts['retired']} removed -> {notion_counts['out']}",
+            file=out,
+        )
     if staged_only:
         label = "active trained rev kept" if active_bundle.trained else "active rev differs"
         note_tag = (
-            f" ({label}; revision {bundle.revision[:12]} staged — "
+            f" ({label}; revision {bundle.revision[:12]} staged - "
             f"run '{cli} activate --store {shlex.quote(str(store_path))} --id {bundle_id} "
             f"--revision {bundle.revision}' to switch)"
         )
@@ -2641,6 +2832,12 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
         note_tag = ""
     print(f"  Bundle:  {bundle_id} ({counts['notes']} notes, active rev {active_bundle.revision[:12]}){note_tag}",
           file=out)
+    if live and "error" in live:
+        print(f"  Obsidian: live cards skipped ({live['error']})", file=out)
+    elif live:
+        print(f"  Obsidian: {live['notes']} notes from {live['vaults']} vault(s) -> {live['hot_cards']} live cards, "
+              f"{live['indexed_streams']} streams indexed, {live['archived_streams']} archived for wake-on-demand",
+              file=out)
     for wa in wiki_audits:
         for line in wiki_preset.format_wiki_audit_lines(wa):
             print(f"  {line}", file=out)
@@ -2656,13 +2853,17 @@ def run(args, *, home=None, env=None, python=sys.executable, which=shutil.which,
                           sources=vault_sources, store_path=store_path, bundle_id=bundle_id,
                           clients_arg=args.clients, force=args.force, query=args.query,
                           deferred_revision=(bundle.revision if apply_deferred else None),
-                          use_sessions=use_sessions, sessions_out_arg=sessions_out_arg, cli=cli, out=out)
+                          use_sessions=use_sessions, sessions_out_arg=sessions_out_arg,
+                          use_notion=use_notion, notion_out_arg=notion_out_arg,
+                          notion_token_env=notion_token_env, notion_database_ids=notion_database_ids,
+                          cli=cli, out=out)
     return 0
 
 
 def _print_client_reports(reports, *, apply_changes, dry_run, sources, store_path, bundle_id, clients_arg,
                           force=False, query=None, deferred_revision=None, use_sessions=False,
-                          sessions_out_arg=None, cli="coldmemory", out=None):
+                          sessions_out_arg=None, use_notion=False, notion_out_arg=None,
+                          notion_token_env=None, notion_database_ids=None, cli="coldmemory", out=None):
     src_parts = []
     if sources:
         src_parts.append(_format_source_args(sources))
@@ -2670,6 +2871,14 @@ def _print_client_reports(reports, *, apply_changes, dry_run, sources, store_pat
         src_parts.append("--sessions")
         if sessions_out_arg:
             src_parts.append(f"--sessions-out {shlex.quote(str(sessions_out_arg))}")
+    if use_notion:
+        src_parts.append("--notion")
+        if notion_out_arg:
+            src_parts.append(f"--notion-out {shlex.quote(str(notion_out_arg))}")
+        if notion_token_env:
+            src_parts.append(f"--notion-token-env {shlex.quote(str(notion_token_env))}")
+        for db_id in notion_database_ids or []:
+            src_parts.append(f"--notion-database-id {shlex.quote(str(db_id))}")
     src_args = " ".join(src_parts)
     clients_flag = f" --clients {shlex.quote(clients_arg)}" if clients_arg and clients_arg != "auto" else ""
     force_flag = " --force" if force else ""
@@ -2685,9 +2894,9 @@ def _print_client_reports(reports, *, apply_changes, dry_run, sources, store_pat
               f"--store {shlex.quote(str(store_path))} --id {bundle_id}{hint_clients}{force_flag}{query_flag} --apply", file=out)
         return
     if deferred_revision:
-        heading = "Clients deferred (staged revision not yet active — no client config edited):"
+        heading = "Clients deferred (staged revision not yet active - no client config edited):"
     else:
-        heading = "Clients:" if apply_changes else "Clients detected (preview — no client config edited):"
+        heading = "Clients:" if apply_changes else "Clients detected (preview - no client config edited):"
     print(heading, file=out)
     any_pending = False
     for report in reports:
@@ -2725,8 +2934,18 @@ def register(commands):
                      help="ingest local Claude Code (~/.claude/projects) and Codex (~/.codex/sessions) transcripts")
     sub.add_argument("--sessions-out",
                      help="folder for redacted session Markdown (default: $XDG_DATA_HOME/coldmemory-sessions; requires --sessions)")
+    sub.add_argument("--notion", action="store_true",
+                     help="sync shared Notion pages and databases into a local mirror folder and index them")
+    sub.add_argument("--notion-out",
+                     help="folder for synced Notion Markdown (default: $XDG_DATA_HOME/coldmemory-notion; requires --notion)")
+    sub.add_argument("--notion-token-env",
+                     help="environment variable holding your Notion integration token (requires --notion)")
+    sub.add_argument("--notion-database-id", action="append",
+                     help="sync only specific Notion database ID(s) (repeatable; requires --notion)")
     sub.add_argument("--preset", choices=("llm-wiki",),
                      help="vault layout preset (llm-wiki: validates raw/ + wiki/ + CLAUDE.md and flags stale wiki pages)")
+    sub.add_argument("--obsidian", action="store_true",
+                     help="build live cards and a cold archive from the vault(s); automatic when a folder has .obsidian/")
     sub.add_argument("--store", help="store folder (default: $XDG_DATA_HOME/coldmemory or ~/.local/share/coldmemory)")
     sub.add_argument("--id", help=f"bundle ID (default: {DEFAULT_ID}, auto-suffixed on collision)")
     sub.add_argument("--force", action="store_true",

@@ -429,12 +429,77 @@ def _reason(path, findings):
     return f"ColdMemory guard blocked a write to context file {path}: {shown}{more}"
 
 
-def run_hook(stdin, stdout, *, all_files=False, fmt="json"):
+def _action_targets(payload):
+    targets = []
+    for source in (payload, payload.get("tool_input")):
+        if not isinstance(source, dict):
+            continue
+        for key in ("file_path", "path", "notebook_path", "filePath", "command", "url"):
+            if isinstance(source.get(key), str):
+                targets.append(source[key])
+        for key in ("command", "input", "patch"):
+            value = source.get(key)
+            if isinstance(value, str) and "*** Begin Patch" in value:
+                targets += [path for path, _ in _patch_writes(value)]
+    return list(dict.fromkeys(targets)) or [""]
+
+
+def action_guardrails(store, tool_name, targets):
+    import sqlite3
+    from pathlib import Path
+    if not store or not (Path(store) / "_ledger/private/events.sqlite").is_file():
+        return []
+    from . import event_log, live_cards
+    try:
+        events = event_log.EventStore(store)
+        try:
+            rules = live_cards.resolve_streams(events)["action_rules"]
+        finally:
+            events.close()
+    except (OSError, sqlite3.Error):
+        return []
+    hits, seen = [], set()
+    for target in targets:
+        for rule in live_cards.match_action_guardrails(rules, tool_name, target):
+            if rule["rule_key"] not in seen:
+                seen.add(rule["rule_key"])
+                hits.append((target, rule))
+    return hits
+
+
+def _rule_reason(tool_name, hits):
+    def cite(target, rule):
+        span = (rule.get("spans") or [None])[0]
+        where = f"({span['source_path']}:{span['line_lo']})" if span else f"[eid:{rule['eid']}]"
+        return f"{target}: {rule['rule_key']}: \"{rule['quote']}\" {where}"
+    return f"ColdMemory guard: owner rule blocks {tool_name} on " + "; ".join(cite(*hit) for hit in hits)
+
+
+def _deny(reason, stdout, fmt):
+    if fmt == "cursor":
+        json.dump({"permission": "deny", "user_message": reason, "agent_message": reason}, stdout)
+        stdout.write("\n")
+        print(reason, file=sys.stderr)
+        return 2
+    json.dump({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                      "permissionDecisionReason": reason}}, stdout)
+    stdout.write("\n")
+    return 0
+
+
+def run_hook(stdin, stdout, *, all_files=False, fmt="json", store=None):
     try:
         payload = json.load(stdin)
     except (ValueError, UnicodeDecodeError):
         return 0
-    if not isinstance(payload, dict) or payload.get("tool_name") in READ_TOOLS:
+    if not isinstance(payload, dict):
+        return 0
+    tool_name = payload.get("tool_name")
+    if store and isinstance(tool_name, str):
+        hits = action_guardrails(store, tool_name, _action_targets(payload))
+        if hits:
+            return _deny(_rule_reason(tool_name, hits), stdout, fmt)
+    if tool_name in READ_TOOLS:
         return 0
     for path, text in _proposed_writes(payload):
         if not all_files and classify_zone(path) is None:
@@ -443,16 +508,7 @@ def run_hook(stdin, stdout, *, all_files=False, fmt="json"):
         blocking = [f for f in findings if f["severity"] in BLOCKING]
         if not blocking:
             continue
-        reason = _reason(path, blocking)
-        if fmt == "cursor":
-            json.dump({"permission": "deny", "user_message": reason, "agent_message": reason}, stdout)
-            stdout.write("\n")
-            print(reason, file=sys.stderr)
-            return 2
-        json.dump({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                          "permissionDecisionReason": reason}}, stdout)
-        stdout.write("\n")
-        return 0
+        return _deny(_reason(path, blocking), stdout, fmt)
     return 0
 
 
@@ -503,12 +559,13 @@ def main(argv=None, stdin=None, stdout=None):
     parser.add_argument("--all-files", action="store_true", help="--hook: scan writes to every file, not only Zone 2")
     parser.add_argument("--format", choices=("json", "cursor"), default="json", help="--hook output format")
     parser.add_argument("--snippet", choices=("claude", "codex", "cursor"), help="print a PreToolUse hook config")
+    parser.add_argument("--store", help="--hook: also block tool calls that match the owner's action rules in this store")
     args = parser.parse_args(argv)
     if args.snippet:
         print(snippet(args.snippet), file=stdout)
         return 0
     if args.hook:
-        return run_hook(stdin, stdout, all_files=args.all_files, fmt=args.format)
+        return run_hook(stdin, stdout, all_files=args.all_files, fmt=args.format, store=args.store)
     report = scan_paths(args.paths)
     if args.json:
         print(json.dumps(report, indent=2), file=stdout)

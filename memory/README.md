@@ -109,6 +109,19 @@ python3 -m coldmemory.mcp_server --store "$STORE" --scope coldvoice:rw,auto --sc
 - When two scopes hold the same decision key, the earlier scope's decision is in force, unless one is `decide --locked`: a locked decision always wins, is listed first, and is shown in the brief. Later versions of a key keep its lock; `forget` the key to drop it.
 - With more than one scope, `memory_ask` and `memory_locate` take a `scope` argument, a `NO_MATCH` names the scopes it searched and those it did not, and `memory_status` prints the stack.
 
+### Department roles
+
+A team store can hold one scope per department or client and an access policy at `STORE/_ledger/rbac.json`:
+
+```json
+{"version": 1, "scopes": ["shared", "pricing", "sales", "hr", "payroll"],
+ "roles": {"owner": {"admin": true},
+           "sales": {"read": ["shared", "pricing", "sales"], "write": ["sales"], "deny": []},
+           "front-desk": {"read": ["shared"], "write": [], "deny": ["payroll", "hr"]}}}
+```
+
+A role reads every scope it may read or write and writes only its `write` scopes. `deny` always wins, even over `admin`. Pass `--role ROLE` (and `--rbac POLICY` for a policy file elsewhere) to `recall`, `grep`, `decide` and `mcp`; give the trust keys for every scope and each role uses only its own. Without `--scope` a role searches all its scopes. With `--scope`, each mount keeps its own mode (`ro`, `explicit`, `fallback`) and is writable only if it asks for `rw` and the role may write it. Asking for any scope it may not read exits with status 2 and never says whether that scope exists. Every refusal says only `access denied`. A missing or malformed policy, a symlink anywhere in the policy path, an unknown role and a scope name that is not lowercase `[a-z0-9._-]` are all refused. `coldmemory rbac show --store STORE` prints what each role may do, and `coldmemory rbac check --store STORE --role sales --scope pricing --access write` exits 0 when allowed, 1 when denied (and says why) and 2 for a bad policy or bad arguments. `HubServer(store, role_tokens={"sales": TOKEN}, rbac_policy=POLICY)` gives each role its own bearer token (role tokens need a policy): `/v1/route`, `/v1/sync` and `/v1/health` cover only that role's scopes, `/v1/events` takes a `scope` the role may write, and only the `owner` role may write `T0_OWNER` events. A store that has `_ledger/rbac.json` cannot be served without that policy, so `coldmemory hub serve` refuses it with status 2.
+
 ## Use your own notes
 
 Keep the store outside every source folder and off shared drives. It must be a local folder you own with mode `0700`; on a shared mount owned by another user, `compile` refuses it. A `repo:` source must be a git checkout; plain paths default to `obsidian:` in `coldmemory init`.
@@ -130,6 +143,30 @@ python3 -m coldmemory compile --store "${XDG_DATA_HOME:-$HOME/.local/share}/cold
 ```
 
 `sessions` copies the user and assistant text from `~/.claude/projects` and `~/.codex/sessions` into Markdown notes in `${XDG_DATA_HOME:-~/.local/share}/coldmemory-sessions` (change with `--out`, or pass other folders). Tool output, injected context and secrets are left out. It keeps how far it has read in each file, so later runs read only new lines, even when a sync tool replaces the file with a longer copy. A file is rebuilt when it shrinks or when the first or last 4 KiB it already read have changed; an edit only in the middle of an old transcript, or one that keeps both its size and modification time, is not noticed. It reads one line at a time, so memory stays flat however many gigabytes of transcripts you have. Only one run writes to an output folder at a time. Each note part stays under 512 KiB so `compile` can read it. New folders and notes are private to you (0700/0600); folders and notes that already exist keep their permissions.
+
+### Live Notion sync
+
+Connect a live Notion workspace using an official Notion Internal Integration Token (pure Python standard library, no extra packages). Create an integration in Notion, share the pages or databases you want indexed via Notion's `...` → **Connections** menu, and export your token:
+
+```bash
+export NOTION_TOKEN="ntn_..."
+
+# Sync shared pages & databases to a local Markdown mirror and refresh ColdMemory right away
+coldmemory sync-notion --out ~/.local/share/coldmemory-notion --reindex
+
+# Preview changes without writing or deleting any files
+coldmemory sync-notion --out ~/.local/share/coldmemory-notion --dry-run
+
+# Sync only one database or only pages edited since a date
+coldmemory sync-notion --out ~/.local/share/coldmemory-notion --database-id "<database-id>" --since 2026-12-01
+
+# One-step setup: sync Notion, build a store, verify a live quote, and preview client configs
+coldmemory init --notion --notion-out ~/.local/share/coldmemory-notion
+```
+
+- **Zero recall slowdown:** Notion pages are mirrored into plain local Markdown files with YAML frontmatter and indexed as a normal `notion:` source, keeping ColdMemory's sub-2 ms recall path untouched. Notes larger than ColdMemory's 1 MiB per-note cap are truncated with an explicit warning so they remain indexable.
+- **Mirror sync vs `--reindex`:** Running `coldmemory sync-notion` without `--reindex` updates and deletes Markdown files in the local mirror folder only (unchanged pages are skipped without refetching blocks, and archived, trashed, deleted, or unshared pages are removed from the mirror). Add `--reindex` to also refresh matching local unsigned private bundles right away (or clear an unsigned bundle if its last mirrored note was retired). Signed (`v2`) and trained bundles are never modified automatically by `--reindex` (a warning is printed instead); recompile and sign a new revision explicitly to update signed scopes.
+- **Token safety:** Pass your token through `COLDMEMORY_NOTION_TOKEN`, `NOTION_TOKEN`, a custom `--token-env VAR`, or an owner-only `chmod 600` JSON file at `~/.config/coldmemory/notion.json` (`{"token": "..."}`). Tokens are never written to Markdown or sync state, and requests only talk to `https://api.notion.com` with redirects disabled.
 
 | Client | Name to use | Where the output goes | Checked so far |
 |---|---|---|---|
@@ -255,11 +292,37 @@ Limits to know about:
 - **If your agent runs in the cloud, its provider receives the returned brief,** including its quotes and paths.
 - Redaction uses patterns. It can miss secrets written as ordinary words and unlabelled hex strings.
 - `--scope` limits what one server process can read. It doesn't protect against other programs running as the same OS user. Use separate OS accounts for a real boundary.
-- Deleting a note removes it from live answers, but not from trained weights or kept revisions. Compile a clean bundle, then remove the old revisions.
+- Deleting a note removes it from live answers, but not from trained weights or kept revisions. Build and train a clean bundle, then remove the old revisions.
 - Folders are `0700` and files are `0600` on Linux and macOS. Windows doesn't enforce those modes.
 
-## Serve a cartridge you already have
-1. Copy the revision's `obsidian.cold` folder to the server machine. Keep `<revision>/obsidian.cold/adapter.gguf` at the end of its path, because ColdMemory uses that to identify the revision.
+## Train a private cartridge on a GPU host (not run yet)
+
+Replace each `<...>` with your own value. Nothing below has been run.
+
+**Before you start**
+1. Check that no other job is using the GPU, and take whatever lock your GPU host uses. ColdMemory doesn't take one. The trainer stops if more than 3072 MiB of GPU memory is already in use.
+2. Create the signing key once:
+
+```bash
+mkdir -p -m 700 ~/.config/coldmemory
+(umask 077; set -o noclobber; openssl genpkey -algorithm ed25519 > ~/.config/coldmemory/signing-key.pem)
+```
+
+**Train `obsidian.cold` with one command.** This compiles the notes, sends redacted training text to `<YOUR_GPU_HOST>` over SSH, trains there, copies the adapter back and signs it. It doesn't make the cartridge live.
+
+```bash
+python3 -m coldmemory train --store ~/.local/share/coldmemory --id obsidian --source obsidian:<VAULT_PATH> --host <YOUR_GPU_HOST> --python '<REMOTE_PYTHON>' --model-dir '<QWEN3.5-9B_SNAPSHOT_DIR>' --base-gguf '<BASE_Q4_K_M.gguf>' --llama-source '<LLAMA_CPP_SOURCE_DIR>' --llama-server '<LLAMA_SERVER_BINARY>' --key ~/.config/coldmemory/signing-key.pem --creator owner
+```
+
+- **Do a synthetic run first.** Use the same command with `--id synthetic --source obsidian:"$PWD/tests/fixtures/synthetic_company/engineering-vault"`.
+- **Preview the remote steps** by adding `--dry-run`. It contacts no other machine, but it does compile locally and may make that disk-only revision live.
+- **For a repo cartridge,** use one `--source repo:<REPO_PATH>` for each repo.
+- **Delete the remote data afterwards.** It stays in `coldmemory-<revision>` in the SSH home folder on `<YOUR_GPU_HOST>`, even if training fails.
+- **The SSH command is quoted for `cmd.exe`** when the host is Windows. Windows doesn't enforce `0600`, so check the SSH home folder's access rules.
+- **License:** cartridges are `private-local` with kind `memory` by default. Today's v2 hosts reject that value, so the cartridge can't be loaded by a v2 host by mistake. Pass `--license Apache-2.0` (or `MIT`, `BSD-2-Clause`, `BSD-3-Clause`) only for a cartridge you mean to share; it is then labelled `expert` and v2 hosts accept it.
+
+**Serve it and compare**
+1. Copy the trained revision's `obsidian.cold` folder to the server machine. Keep `<revision>/obsidian.cold/adapter.gguf` at the end of its path, because ColdMemory uses that to identify the revision.
 2. Start llama-server with that adapter:
 
    ```text
@@ -278,13 +341,13 @@ Run `activate` without `--revision` to go back to the previous live revision.
 
 ## Nightly updates
 
-Run `compile` each night from your own scheduler. **ColdMemory doesn't install a schedule.**
+Run `compile` each night from your own scheduler. **ColdMemory doesn't install a schedule, continue training an existing LoRA or run the anchor-set drift check.** `train` always starts a new adapter.
 
 - Live answers use edited files straight away, before the next compile.
 - If the live revision is disk only, a new compile replaces it in one step.
 - If the live revision has weights, the new one waits for `activate`. The text and weights always switch together.
 
-Notes saved by agents go into the bundle only after you approve them, and only while their sources stay unchanged. They are never Verified Sources, and disk search doesn't search them.
+Notes saved by agents go into training only after you approve them, and only while their sources stay unchanged. They are never Verified Sources, and disk search doesn't search them.
 
 ```bash
 python3 -m coldmemory queue --store ~/.local/share/coldmemory --id work
@@ -300,9 +363,9 @@ python3 -m coldmemory approve --store ~/.local/share/coldmemory --id work <entry
 <store>/<id>/queue.jsonl                     notes waiting for approval
 <store>/<id>/<revision>/memory.json          base model, source hashes, build time, scope and file hashes
 <store>/<id>/<revision>/graph.json           links, backlinks and compile-time file hashes
-<store>/<id>/<revision>/{train,val}.jsonl    redacted question rows
+<store>/<id>/<revision>/{train,val}.jsonl    redacted training and validation rows
 <store>/<id>/<revision>/SHA256SUMS
-<store>/<id>/<revision>/<id>.cold/           signed five-file v2 cartridge, only when one is attached
+<store>/<id>/<revision>/<id>.cold/           signed five-file v2 cartridge, only after training
 ```
 
 Private cartridges say `"kind": "memory"` and `"license": {"adapter": "private-local", "commercial_safe": false}`, and `LICENSE.txt` says not to share them. The v2 format doesn't know either value yet, so a v2 host refuses a private cartridge. A cartridge built with an open `--license` uses `expert` and passes the v2 check.

@@ -333,9 +333,17 @@ def _with_scope(tool, names):
 
 
 class Server:
-    def __init__(self, store, scopes=("private",), backend="disk", url=None, *, trust_keys=(), local_unsigned=False,
-                 tools=None):
-        self.stack = parse_stack(scopes)
+    def __init__(self, store, scopes=None, backend="disk", url=None, *, trust_keys=(), local_unsigned=False,
+                 tools=None, role=None, rbac_policy=None, allowed_scopes=None):
+        """With role set, the stack is what that role may read in the access policy: every allowed scope when
+        scopes is None, else exactly the scopes asked for, each of which must be allowed."""
+        if role is not None:
+            from .rbac import keys_for, role_stack
+            scopes = role_stack(store, role, rbac_policy, scopes)
+            allowed_scopes = [spec.partition(":")[0] for spec in scopes]
+            trust_keys = keys_for(scopes, trust_keys)
+        self.allowed_scopes = None if allowed_scopes is None else frozenset(allowed_scopes)
+        self.stack = parse_stack(scopes or ("private",))
         self.store, self.scopes = store, tuple(s.name for s in self.stack)
         if unknown := set(tools or ()) - SCHEMAS.keys():
             raise ValueError(f"unknown tools: {', '.join(sorted(unknown))}")
@@ -365,10 +373,11 @@ class Server:
             self.trusted, self.anchor_bytes = anchors(self.trust_keys, self.scopes, current), current
         bundles, self.broken = list_bundles(self.store, self.scopes, trusted=self.trusted, cache=self.checked)
         engine_type = DiskEngine if self.backend == "disk" else Engine
+        had_engines = bool(self.engines)
         self.engines = {
             b.id: old if (old := self.engines.get(b.id)) and old.bundle.revision == b.revision
             else engine_type(b, make_backend(self.backend, b, self.url)) for b in bundles}
-        if not self.engines:
+        if not self.engines and (self.trust_keys is not None or self.broken or had_engines):
             raise ValueError("no memory bundle is available")
         return self.engines
 
@@ -381,7 +390,8 @@ class Server:
         elif scope in self.scopes:
             tiers = [[scope]]
         else:
-            raise ValueError(f"scope denied: {scope!r} is not mounted on this server")
+            raise ValueError("access denied" if self.allowed_scopes is not None
+                             else f"scope denied: {scope!r} is not mounted on this server")
         engines = self._engines()
         if cartridge != "auto" and not any(cartridge in engines and engines[cartridge].bundle.manifest["scope"] in names
                                            for names in tiers):
@@ -421,19 +431,38 @@ class Server:
         return f"\nScopes searched: {', '.join(searched)}{skipped}"
 
     def memory_ask(self, query, cartridge="auto", max_words=180, scope=None):
+        tiers = self._tiers(scope, cartridge)
+        views = Path(self.store) / "_ledger/private/views"
+        live = ""
+        if (self.trust_keys is None and cartridge == "auto" and max_words > 0
+                and scope in (None, "private") and (views / "streams.json").is_file()
+                and (self.allowed_scopes is None or "private" in self.allowed_scopes)):
+            from .card_router import route_prompt
+            packet = route_prompt(views, query, max_tokens=min(240, max_words * 2), allowed_scopes=self.allowed_scopes)
+            if packet and "L2:0 cards" not in packet:
+                live = packet.rpartition('\n')[0]
+                if len(live.split()) > max_words // 3:
+                    live = ' '.join(live.split()[:max_words // 3])
         searched, answer = [], NO_MATCH
-        for names in self._tiers(scope, cartridge):
+        archive_budget = max(1, max_words - len(live.split()))
+        for names in tiers:
             searched += names
-            answer = ledger_answer(self.store, names, query, self._archive(names, query, cartridge, max_words),
+            answer = ledger_answer(self.store, names, query, self._archive(names, query, cartridge, archive_budget),
                                    [s.name for s in self.stack if not s.writable])
             if not answer.startswith(NO_MATCH):
-                if os.environ.get("COLDMEMORY_NO_USAGE_LOG", "").strip().lower() not in ("1", "true", "yes", "on"):
-                    try:
-                        from . import usage
-                        usage.record_from_answer("mcp_ask", self.store, ",".join(names), answer)
-                    except Exception:
-                        pass
-                return answer
+                break
+        if live:
+            answer = live + ('\n' + answer if not answer.startswith(NO_MATCH) else '') + self._coverage(searched)
+            if len(answer.split()) > max_words:
+                answer = ' '.join(answer.split()[:max_words])
+        if not answer.startswith(NO_MATCH):
+            if os.environ.get("COLDMEMORY_NO_USAGE_LOG", "").strip().lower() not in ("1", "true", "yes", "on"):
+                try:
+                    from . import usage
+                    usage.record_from_answer("mcp_ask", self.store, ",".join(searched), answer)
+                except Exception:
+                    pass
+            return answer
         return answer + self._coverage(searched)
 
     def archive_ask(self, query, cartridge="auto", max_words=180, scope=None):
@@ -584,6 +613,8 @@ class Server:
     def writable(self, scope):
         """Raise unless this server mounts the scope read-write."""
         if not any(s.name == scope and s.writable for s in self.stack):
+            if self.allowed_scopes is not None:
+                raise ValueError("access denied")
             raise ValueError(f"scope {scope} is read-only" if scope in self.scopes else f"scope {scope} is not mounted")
 
     def memory_record_note(self, title, decision, source_paths):
@@ -758,7 +789,8 @@ def main(argv=None):
     import argparse
 
     parser = argparse.ArgumentParser(prog="coldmemory.mcp_server", description=__doc__)
-    parser.add_argument("--store", required=True)
+    from .hook_cmd import default_store
+    parser.add_argument("--store", default=str(default_store()))
     parser.add_argument("--scope", action="append",
                         help="scope to serve, as name[:rw|ro][,auto|fallback|explicit]; repeat or separate with "
                              "commas for an ordered stack (default: private, same as private:rw,auto)")
@@ -771,12 +803,21 @@ def main(argv=None):
     parser.add_argument("--require-signed", "--signed", action="store_true",
                         help="never fall back to the unsigned private default")
     parser.add_argument("--tools", type=lambda text: text.split(","), help="comma-separated tools to serve (default: all)")
+    parser.add_argument("--role", help="serve only the scopes this role may read, writable only where it may write")
+    parser.add_argument("--rbac", metavar="POLICY", help="access policy file (default: STORE/_ledger/rbac.json)")
     args = parser.parse_args(raw_argv)
+    if not any(arg == '--store' or arg.startswith('--store=') for arg in raw_argv):
+        Path(args.store).mkdir(parents=True, exist_ok=True, mode=0o700)
+        (Path(args.store) / '_ledger/private').mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
-        scopes = args.scope or ["private"]
+        scopes = args.scope or (None if args.role else ["private"])
+        if args.role is not None:
+            from .rbac import keys_for, role_stack
+            scopes = role_stack(args.store, args.role, args.rbac, scopes)
+            args.trust_key = keys_for(scopes, args.trust_key)
         local_unsigned = resolve_unsigned(args.store, scopes, args.trust_key, args.local_unsigned, args.require_signed)
-        server = Server(args.store, scopes, args.backend, args.url,
-                        trust_keys=args.trust_key, local_unsigned=local_unsigned, tools=args.tools)
+        server = Server(args.store, scopes, args.backend, args.url, trust_keys=args.trust_key,
+                        local_unsigned=local_unsigned, tools=args.tools, role=args.role, rbac_policy=args.rbac)
     except (OSError, ValueError) as error:
         parser.exit(2, f"coldmemory: {scrub(str(error))}\n")
     serve(server, sys.stdin.buffer, sys.stdout.buffer)

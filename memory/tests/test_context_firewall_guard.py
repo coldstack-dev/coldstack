@@ -153,17 +153,17 @@ def test_snippet_redacts_secrets_in_other_categories():
 
 
 @pytest.mark.parametrize("path, zone", [
-    ("/home/you/.local/share/coldmemory/_ledger/private/note-1.md", "zone1"),
+    ("/home/u/.local/share/coldmemory/_ledger/private/note-1.md", "zone1"),
     ("store/_ledger/orch/decisions.jsonl", "zone1"),
-    ("/home/you/.local/share/coldmemory/notes/bundles/abc/memory.json", "zone1"),
+    ("/home/u/.local/share/coldmemory/notes/bundles/abc/memory.json", "zone1"),
     ("/data/coldmemory/notes/active", None),
     ("/data/coldmemory/notes/active/pointer.json", "zone1"),
     ("store/notes/abc/MANIFEST", "zone1"),
     ("trust.keys", "zone1"),
     ("CLAUDE.md", "zone2"),
     ("/repo/AGENTS.md", "zone2"),
-    ("/home/you/.claude/CLAUDE.md", "zone2"),
-    ("/home/you/.codex/AGENTS.md", "zone2"),
+    ("/home/u/.claude/CLAUDE.md", "zone2"),
+    ("/home/u/.codex/AGENTS.md", "zone2"),
     ("MEMORY.md", "zone2"),
     (".cursorrules", "zone2"),
     ("C:\\repo\\.windsurfrules", "zone2"),

@@ -2,6 +2,7 @@
 
 import json
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -300,7 +301,10 @@ def test_init_wires_cursor_hook_and_no_hooks_opt_out(tmp_path):
             assert not cursor_hooks.exists() and not settings.exists()
             continue
         command = json.loads(cursor_hooks.read_text(encoding="utf-8"))["hooks"]["beforeSubmitPrompt"][0]["command"]
-        assert "coldmemory hook" in command and command.endswith("--local-unsigned --format cursor")
+        tokens = shlex.split(command)
+        assert tokens[1:3] == ["-I", "-S"]
+        assert tokens[3].endswith("/coldmemory/fast_hook.py")
+        assert command.endswith("--local-unsigned --format cursor")
         assert init_cmd._is_coldmemory_hook_command(command)
         assert "UserPromptSubmit" in json.loads(settings.read_text(encoding="utf-8"))["hooks"]
         before = cursor_hooks.read_text(encoding="utf-8")

@@ -321,6 +321,66 @@ class OAuthTests(unittest.TestCase):
                     read_regular_file_bytes(Path(tmp) / "link" / "tok.json")
 
 
+class MacosSystemPrefixTests(unittest.TestCase):
+    def setUp(self) -> None:
+        if not (hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_DIRECTORY")):
+            self.skipTest("needs POSIX O_NOFOLLOW/O_DIRECTORY")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.private_var = Path(tmp.name).resolve() / "private" / "var"
+        self.cache = self.private_var / "folders" / "ab" / "T" / "coldmemory"
+        self.cache.mkdir(parents=True)
+        (self.cache / "tok.json").write_bytes(b"secret")
+        outside = Path(tmp.name).resolve() / "outside"
+        outside.mkdir()
+        (outside / "tok.json").write_bytes(b"planted")
+        os.symlink(outside, self.cache / "evil_symlink")
+        os.symlink(outside / "tok.json", self.cache / "evil_link.json")
+        self.var_cache = Path("/var/folders/ab/T/coldmemory")
+
+    def _as_macos(self, platform: str = "darwin"):
+        real_islink, real_readlink = os.path.islink, os.readlink
+        target = str(self.private_var).lstrip("/")
+        patches = [
+            mock.patch.object(security.sys, "platform", platform),
+            mock.patch.dict(security._MACOS_SYSTEM_ROOT_SYMLINKS, {"var": target}),
+            mock.patch.object(security.os.path, "islink", lambda p: str(p) == "/var" or real_islink(p)),
+            mock.patch.object(security.os, "readlink", lambda p: target if str(p) == "/var" else real_readlink(p)),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_var_root_symlink_passes_but_user_symlinks_fail_closed(self) -> None:
+        self._as_macos()
+        self.assertEqual(security._normalize_macos_system_prefix(self.var_cache / "tok.json"), self.cache / "tok.json")
+        security.verify_no_symlink_ancestors(self.var_cache / "tok.json")
+        self.assertEqual(read_regular_file_bytes(self.var_cache / "tok.json"), b"secret")
+        with self.assertRaises(SecurityError):
+            security.verify_no_symlink_ancestors(self.var_cache / "evil_symlink" / "tok.json")
+        with self.assertRaises(SecurityError):
+            read_regular_file_bytes(self.var_cache / "evil_symlink" / "tok.json")
+        with self.assertRaises(SecurityError):
+            read_regular_file_bytes(self.var_cache / "evil_link.json")
+
+    def test_dotdot_through_a_user_symlink_fails_closed(self) -> None:
+        self._as_macos()
+        (self.cache / "target.json").write_bytes(b"target")
+        sneaky = Path(str(self.var_cache) + "/evil_symlink/../target.json")
+        with self.assertRaises(SecurityError):
+            security.verify_no_symlink_ancestors(sneaky)
+        with self.assertRaises(SecurityError):
+            read_regular_file_bytes(sneaky)
+
+    def test_only_darwin_and_only_the_verified_target_are_normalized(self) -> None:
+        self._as_macos(platform="linux")
+        self.assertEqual(security._normalize_macos_system_prefix(self.var_cache), self.var_cache)
+        with mock.patch.object(security.sys, "platform", "darwin"), mock.patch.object(security.os, "readlink", lambda p: "elsewhere/var"):
+            self.assertEqual(security._normalize_macos_system_prefix(self.var_cache), self.var_cache)
+        with mock.patch.object(security.sys, "platform", "darwin"):
+            self.assertEqual(security._normalize_macos_system_prefix(Path("/Users/me/x")), Path("/Users/me/x"))
+
+
 class SsrfTests(unittest.TestCase):
     def test_dns_rebinding_to_loopback_or_tailscale_is_blocked(self) -> None:
         for addr in ("127.0.0.1", RFC6598_SHARED_HOST, "10.1.2.3", "::ffff:127.0.0.1"):
@@ -525,7 +585,7 @@ class FindMeTests(unittest.TestCase):
             "http://10.0.0.5/internal",
             "http://169.254.169.254/latest/meta-data/",
             f"http://{RFC6598_SHARED_HOST}/tailscale",
-            "https://mybox.ts" ".net/api",
+            "https://mybox.ts.net/api",
             "https://printer.local/",
             "https://user:pass@example.com/",
             "https://example.com/\nX-Injected: 1",

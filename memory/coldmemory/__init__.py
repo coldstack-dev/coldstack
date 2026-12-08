@@ -2,9 +2,8 @@
 
 import os
 
-from .citations import Citation, parse_citations
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 __all__ = ["Citation", "decide", "grep", "parse_citations", "recall", "resolve_v2_spec_path"]
 
 
@@ -37,3 +36,14 @@ def resolve_v2_spec_path(env=None):
     from pathlib import Path
 
     return Path(path)
+
+
+def __getattr__(name):
+    if name in ('Citation', 'parse_citations'):
+        from . import citations
+        return getattr(citations, name)
+    raise AttributeError(name)
+
+
+def __dir__():
+    return sorted(set(globals()) | set(__all__))

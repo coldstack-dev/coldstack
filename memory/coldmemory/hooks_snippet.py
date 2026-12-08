@@ -82,6 +82,17 @@ def push_hooks(store, package_root=None, python=sys.executable, *, scope="privat
     return json.dumps({"hooks": hooks}, indent=2)
 
 
+def antigravity_hooks(store, package_root=None, python=sys.executable, *, scope="private", trust_key=None,
+                      local_unsigned=False):
+    """Antigravity hooks.json entry (flat SessionStart and PreInvocation handlers): the owner card, project diary
+    and recall once per owner turn, never on tool-loop model calls. Paste it into <gemini-dir>/config/hooks.json
+    or .agents/hooks.json."""
+    command = _hook_command(package_root, python, "coldmemory", "hook",
+                            *_store_args(store, scope, trust_key, local_unsigned), "--format", "antigravity")
+    handler = [{"type": "command", "command": command, "timeout": 5}]
+    return json.dumps({"coldmemory": {"SessionStart": handler, "PreInvocation": handler}}, indent=2)
+
+
 def server_config(store, package_root=None, python=sys.executable, *, scope="private", trust_key=None,
                   local_unsigned=False, tools=None):
     """Build the stdio MCP server config shared by hooks_snippet and coldmemory init."""
@@ -161,20 +172,24 @@ def main(argv=None):
     parser.add_argument("--hooks", action="store_true",
                         help="claude-code only: print SessionStart and PostCompact hooks to merge into settings.json")
     parser.add_argument("--push", action="store_true",
-                        help="claude-code or codex: print the NOW and per-turn push hooks (use instead of --hooks)")
+                        help="claude-code or codex: print the NOW and per-turn push hooks (use instead of --hooks); "
+                             "antigravity: print the hooks.json entry")
     parser.add_argument("--pre-compact", action="store_true",
                         help="with --push: also print the PreCompact hook that saves marked owner lines first")
     parser.add_argument("--tools", help="comma-separated MCP tools to serve (e.g. memory_ask)")
     args = parser.parse_args(argv)
     if args.hooks and args.client != "claude-code":
         parser.error("--hooks is for claude-code")
-    if args.push and args.client not in ("claude-code", "codex"):
-        parser.error("--push is for claude-code and codex")
+    if args.push and args.client not in ("claude-code", "codex", "antigravity"):
+        parser.error("--push is for claude-code, codex and antigravity")
+    if args.pre_compact and args.client == "antigravity":
+        parser.error("--pre-compact is for claude-code and codex")
     if args.pre_compact and not args.push:
         parser.error("--pre-compact needs --push")
     if args.tools and (args.hooks or args.push):
         parser.error("--tools applies to MCP server snippets, not --hooks or --push")
-    make = (partial(push_hooks, pre_compact=args.pre_compact) if args.push else claude_hooks if args.hooks
+    make = (antigravity_hooks if args.push and args.client == "antigravity"
+            else partial(push_hooks, pre_compact=args.pre_compact) if args.push else claude_hooks if args.hooks
             else partial(snippet, args.client, tools=args.tools))
     try:
         print(make(args.store, scope=args.scope, trust_key=args.trust_key, local_unsigned=args.local_unsigned))

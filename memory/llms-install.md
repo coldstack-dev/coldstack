@@ -1,4 +1,4 @@
-# ColdMemory — Automated Installation Guide (`llms-install.md`)
+# ColdMemory - Automated Installation Guide (`llms-install.md`)
 
 Use these exact steps when setting up ColdMemory as a local MCP server from an AI coding agent such as Cline. ColdMemory runs locally on CPU using only the Python 3.11+ standard library (`dependencies = []`, zero API keys).
 

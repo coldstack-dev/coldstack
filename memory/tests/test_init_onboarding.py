@@ -1371,8 +1371,8 @@ def test_staged_defer_mixed_dotted_remote_env_walk_cache_and_newline_hook(tmp_pa
         "python3 -m coldmemory.push --store /tmp/st --local-unsigned # note\necho keep-me"
     )
 
-    # 6. Hook matcher round-trips '@' in PYTHONPATH (e.g. /opt/alice@example.com/coldmemory) idempotently
-    at_hooks = init_cmd._push_hooks_dict(store, Path("/opt/alice@example.com/coldmemory"))
+    # 6. Hook matcher round-trips '@' in PYTHONPATH (e.g. /home/alice@example.com/coldmemory) idempotently
+    at_hooks = init_cmd._push_hooks_dict(store, Path("/home/alice@example.com/coldmemory"))
     merged_1, ch1 = init_cmd._merge_json_hooks("", at_hooks, Path("settings.json"))
     merged_2, ch2 = init_cmd._merge_json_hooks(merged_1, at_hooks, Path("settings.json"))
     assert ch1 and not ch2
