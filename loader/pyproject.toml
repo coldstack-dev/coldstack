@@ -8,7 +8,7 @@ version = "0.1.2"
 description = "Static GGUF security scanner and Ed25519-signed .cold v2 LoRA cartridge verifier, receipt checker, and runner for llama.cpp"
 readme = "README.md"
 license = "Apache-2.0"
-license-files = ["LICENSE", "NOTICE.txt"]
+license-files = ["LICENSE", "NOTICE", "NOTICE.txt"]
 authors = [{name = "ColdStack"}]
 requires-python = ">=3.10"
 dependencies = ["cryptography>=42"]
