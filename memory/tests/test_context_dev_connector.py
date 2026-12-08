@@ -1230,7 +1230,7 @@ class LivingMemoryTests(unittest.TestCase):
         real_atomic_write = living_memory.atomic_write_text
 
         def fail_on_active(path: Path, text: str, *, mode: int | None = None) -> None:
-            if path == active_path:
+            if path.resolve() == active_path.resolve():
                 raise OSError("simulated disk error on active write")
             real_atomic_write(path, text, mode=mode)
 
