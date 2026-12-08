@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "proof_date": "2026-12-08",
+  "coldmemory_version": "0.6.0",
+  "synthetic_workspace": "Aurora Billing (50 Obsidian notes, 20 hot billing decoys, 3,500 settled threads)",
+  "obsidian_onboarding": {
+    "wall_ms": 246.41,
+    "is_obsidian_detected": true,
+    "markdown_files": 50,
+    "vault_events_added": 51,
+    "vault_wikilinks": 49,
+    "cli_first_line": "ColdMemory ready in 0.13s"
+  },
+  "archive_and_turn1": {
+    "total_streams_indexed": 351,
+    "archived_cards": 19,
+    "hot_billing_decoys": 20,
+    "archive_build_ms": 43.32,
+    "archive_bytes": 2355200,
+    "archive_mode": "0o600",
+    "coldmemory_turn1_tokens": 236,
+    "naive_single_md_ledger_tokens": 141752,
+    "turn1_size_reduction_x": 600.6
+  },
+  "dusty_wake": {
+    "prompt": "What did we decide on Aurora Billing?",
+    "runs": 30,
+    "median_ms": 2.155,
+    "min_ms": 2.068,
+    "max_ms": 2.94,
+    "tokens": 468,
+    "woke_aurora_billing": true,
+    "cited_file_line": true,
+    "packet": "- \"Always reply in plain English with short concrete steps.\" (_ledger/private/rules/plain-english.md:3)\n- \"Never store raw payment card numbers in application databases.\" (_ledger/private/rules/zero-card-storage.md:3)\n- \"Run automated tests and verify outputs before merging any branch.\" (_ledger/private/rules/verify-before-merge.md:3)\naurora-billing (owner, stale by 262208 min)\n- \"Owner decision (2026-06-12): Lock Aurora Billing to Stripe webhooks only; never store raw card numbers. See [[Pricing Model]].\" (<synthetic-vault>/Aurora Billing.md:6)\n- \"Owner decision (2026-06-12): Lock Aurora Billing to Stripe webhooks only; never store raw card numbers. See [[Pricing Model]].\" (<synthetic-vault>/Aurora Billing.md:6)\n- \"- Status: settled 182 days ago after security review.\" (<synthetic-vault>/Aurora Billing.md:7)\nagent says codex None aurora-billing: Completed Aurora Billing webhook check 19. [t3:t-0019]\nagent says codex None aurora-billing: Completed Aurora Billing webhook check 18. [t3:t-0018]\nagent says codex None aurora-billing: Completed Aurora Billing webhook check 17. [t3:t-0017]\n[ColdMemory: 468 tok | L0:3 rules | L1:0 streams | L2:1 cards | verified 5/5]"
+  },
+  "compaction_soak": {
+    "cycles": 500,
+    "owner_rules_kept": 500,
+    "owner_rules_kept_pct": 100,
+    "max_tokens": 145,
+    "budget_cap_tokens": 480
+  },
+  "openbot_live_preturn_hook": {
+    "transport": "python3 -I -S <coldmemory>/fast_hook.py -> WatchSocket (AF_UNIX)",
+    "default_budget_ms": 50,
+    "max_budget_ms": 100,
+    "budgets": [
+      {
+        "budget_ms": 50,
+        "runs": 20,
+        "injected": 20,
+        "injection_rate_pct": 100,
+        "median_ms": 20.43,
+        "p95_ms": 29.78,
+        "min_ms": 16.71,
+        "max_ms": 37.68,
+        "context_bytes": 1408,
+        "estimated_tokens": 352
+      },
+      {
+        "budget_ms": 100,
+        "runs": 20,
+        "injected": 20,
+        "injection_rate_pct": 100,
+        "median_ms": 20.17,
+        "p95_ms": 29.23,
+        "min_ms": 16.5,
+        "max_ms": 33.07,
+        "context_bytes": 1408,
+        "estimated_tokens": 352
+      }
+    ],
+    "live_turn_verified": true,
+    "raw_user_prompt_unchanged": true,
+    "untrusted_block_framed": true,
+    "cited_file_line": "Aurora Billing.md:6",
+    "injected_context": "- \"Always reply in plain English with short concrete steps.\" (_ledger/private/rules/plain-english.md:3)\n- \"Never store raw payment card numbers in application databases.\" (_ledger/private/rules/zero-card-storage.md:3)\n- \"Run automated tests and verify outputs before merging any branch.\" (_ledger/private/rules/verify-before-merge.md:3)\naurora-billing (owner, stale by 262208 min)\n- \"Owner decision (2026-06-12): Lock Aurora Billing to Stripe webhooks only; never store raw card numbers. See [redacted-unscanned].\" (<synthetic-vault>/Aurora Billing.md:6)\n- \"Owner decision (2026-06-12): Lock Aurora Billing to Stripe webhooks only; never store raw card numbers. See [redacted-unscanned].\" (<synthetic-vault>/Aurora Billing.md:6)\n- \"- Status: settled 182 days ago after security review.\" (<synthetic-vault>/Aurora Billing.md:7)\nagent says codex None aurora-billing: Completed Aurora Billing webhook check 19. [t3:t-0019]\nagent says codex None aurora-billing: Completed Aurora Billing webhook check 18. [t3:t-0018]\nagent says codex None aurora-billing: Completed Aurora Billing webhook check 17. [t3:t-0017]\n[ColdMemory: 468 tok | L0:3 rules | L1:0 streams | L2:1 cards | verified 5/5]"
+  },
+  "passed": true
+}
