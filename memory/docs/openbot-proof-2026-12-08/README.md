@@ -35,13 +35,13 @@ Every figure below matches [`results.json`](./results.json) and [`openbot_hook_t
 
 | Mode (on the same 3,520-thread synthetic workspace) | Runtime Dependencies | Turn-1 Est. Tokens | Warm Recall / Hook Median | `50 ms` Budget (`injected` / `wall<=50ms`) | `100 ms` Budget (`injected` / `wall<=100ms`) | Live Disk `file:line` & Instant `rm` Forget |
 |---|---|---|---|---|---|---|
-| **ColdMemory Stage-2 (`fast_hook.py -> WatchSocket`)** | **0** (Python 3.11+ stdlib) | **`236`** | **`2.077 ms`** in-proc / **`20.27 ms`** hook | **`20/20`** / **`20/20`** (`100%`) | **`20/20`** / **`20/20`** (`100%`) | Verified live against disk; instant `rm` forget verified with control |
-| **ColdMemory Cold CLI (`python -m coldmemory hook --local-unsigned`)** | **0** (Python 3.11+ stdlib) | **`236`** | **`52.93 ms`** (`50 ms` cap) / **`101.41 ms`** (`100 ms` cap) | `0/20` / `0/20` (`0%`) | `11/20` (`55%`) / `10/20` (`50%`) | Verified live against disk; instant `rm` forget verified with control |
+| **ColdMemory Stage-2 (`fast_hook.py -> WatchSocket`)** | **0** (Python 3.11+ stdlib) | **`236`** | **`2.077 ms`** in-proc / **`20.27 ms`** hook | **`20/20`** / **`20/20`** (`100%`) | **`20/20`** / **`20/20`** (`100%`) | Live `file:line` verified (`Aurora Billing.md:6`); controlled instant `rm` forget verified via standard CLI hook in `reproduce.sh` |
+| **ColdMemory Cold CLI (`python -m coldmemory hook --local-unsigned`)** | **0** (Python 3.11+ stdlib) | **`236`** | **`52.93 ms`** (`50 ms` cap) / **`101.41 ms`** (`100 ms` cap) | `0/20` / `0/20` (`0%`) | `11/20` (`55%`) / `10/20` (`50%`) | Live `file:line` verified (`Aurora Billing.md:6`); controlled instant `rm` forget verified via standard CLI hook in `reproduce.sh` |
 | **Giant Single `.md` Ledger (same 3,520 threads)** | None | **`142,272`** (`602.8x` larger) | Full context prefill every turn | N/A (not a hook) | N/A (not a hook) | Manual hand-editing required |
 
 ## Reproduce the ColdMemory checks yourself
 
-Requirements: `bash` and `python3` (Python 3.11+). Zero pip installs, zero API keys, zero network calls. All files and hook state (`XDG_STATE_HOME`) are isolated inside `mktemp -d` and deleted automatically on exit.
+Requirements: `bash` and `python3` (Python 3.11+). Zero pip installs, zero API keys, zero network calls. Python bytecode writes are disabled (`-B` / `PYTHONDONTWRITEBYTECODE=1`), and all files and hook state (`XDG_STATE_HOME`) are isolated inside `mktemp -d` and deleted automatically on exit.
 
 ```bash
 git clone https://github.com/ColdStack-dev/coldstack.git

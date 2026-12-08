@@ -5,8 +5,8 @@ set -euo pipefail
 # accompanying the captured OpenBot Stage-3 receipts (2026-12-08).
 #
 # Runs cleanly on Python 3.11+ with zero pip installs, zero API keys, and zero
-# network access. Keeps all store files and hook state (XDG_STATE_HOME) inside
-# a temporary directory and deletes everything on exit.
+# network access. Disables Python bytecode writes (-B / PYTHONDONTWRITEBYTECODE=1),
+# isolates XDG_STATE_HOME inside a temporary directory, and deletes everything on exit.
 #
 # Usage:
 #   bash memory/docs/openbot-proof-2026-12-08/reproduce.sh
@@ -18,6 +18,8 @@ REPO_MEMORY_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 TMPDIR_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/cm-openbot-proof-XXXXXX")"
 trap 'rm -rf "${TMPDIR_ROOT}"' EXIT
 
+unset PYTHONOPTIMIZE
+export PYTHONDONTWRITEBYTECODE=1
 export XDG_STATE_HOME="${TMPDIR_ROOT}/xdg-state"
 mkdir -p "${XDG_STATE_HOME}"
 export COLDMEMORY_NO_USAGE_LOG=1
@@ -32,7 +34,7 @@ elif [[ "${COLDMEMORY_FORCE_REPO:-0}" == "1" ]]; then
   USE_REPO_PYTHONPATH=1
 else
   # 1. Probe active python3 first (handles venvs and env-shebang installs cleanly)
-  if command -v python3 >/dev/null 2>&1 && python3 -c "import coldmemory.watch_socket" >/dev/null 2>&1; then
+  if command -v python3 >/dev/null 2>&1 && python3 -B -c "import coldmemory.watch_socket" >/dev/null 2>&1; then
     PYTHON_BIN="python3"
   # 2. Otherwise inspect an installed `coldmemory` CLI shebang (handles direct python and /usr/bin/env)
   elif command -v coldmemory >/dev/null 2>&1; then
@@ -44,7 +46,7 @@ else
       if [[ "$(basename "${FIRST}")" == "env" ]] && [[ -n "${SECOND:-}" ]]; then
         CANDIDATE="$(command -v "${SECOND}" 2>/dev/null || true)"
       fi
-      if [[ -n "${CANDIDATE}" ]] && [[ -x "${CANDIDATE}" ]] && "${CANDIDATE}" -c "import coldmemory" >/dev/null 2>&1; then
+      if [[ -n "${CANDIDATE}" ]] && [[ -x "${CANDIDATE}" ]] && "${CANDIDATE}" -B -c "import coldmemory" >/dev/null 2>&1; then
         PYTHON_BIN="${CANDIDATE}"
       fi
     fi
@@ -60,7 +62,7 @@ if [[ "${USE_REPO_PYTHONPATH}" == "1" ]]; then
   export PYTHONPATH="${REPO_MEMORY_DIR}${PYTHONPATH:+:${PYTHONPATH}}"
 fi
 
-"${PYTHON_BIN}" - "${TMPDIR_ROOT}" <<'PY'
+"${PYTHON_BIN}" -B - "${TMPDIR_ROOT}" <<'PY'
 import hashlib
 import importlib.util
 import json
@@ -78,10 +80,23 @@ from pathlib import Path
 import coldmemory
 from coldmemory.push import tokens
 
+
+def check(condition: bool, message: str) -> None:
+    """Explicit runtime check that cannot be stripped by Python optimization flags."""
+    if not condition:
+        raise RuntimeError(message)
+
+
 root = Path(sys.argv[1])
 vault = root / "vault"
 onboard_store = root / "onboard-store"
-env = dict(os.environ, COLDMEMORY_NO_USAGE_LOG="1", XDG_STATE_HOME=str(root / "xdg-state"))
+env = dict(
+    os.environ,
+    COLDMEMORY_NO_USAGE_LOG="1",
+    PYTHONDONTWRITEBYTECODE="1",
+    XDG_STATE_HOME=str(root / "xdg-state"),
+)
+env.pop("PYTHONOPTIMIZE", None)
 
 # 1. Build 100% synthetic Obsidian vault (50 Markdown notes, YAML frontmatter, [[wikilinks]], #tags)
 (vault / ".obsidian").mkdir(parents=True, exist_ok=True)
@@ -134,7 +149,7 @@ for idx in range(1, 49):
 t_init = time.perf_counter()
 init_proc = subprocess.run(
     [
-        sys.executable, "-m", "coldmemory", "init",
+        sys.executable, "-B", "-m", "coldmemory", "init",
         "--store", str(onboard_store),
         "--clients", "none",
         str(vault),
@@ -146,18 +161,18 @@ init_proc = subprocess.run(
 )
 init_wall_ms = round((time.perf_counter() - t_init) * 1000.0, 2)
 notes_match = re.search(r"(\d+)\s+notes", init_proc.stdout)
-assert notes_match and int(notes_match.group(1)) == 50, f"Expected 50 indexed notes in init output:\n{init_proc.stdout}"
+check(bool(notes_match and int(notes_match.group(1)) == 50), f"Expected 50 indexed notes in init output:\n{init_proc.stdout}")
 cli_indexed_notes = int(notes_match.group(1))
 
 # 3. Verify OpenBot PreTurn / UserPromptSubmit JSON contract + live file:line recall + controlled instant delete
 hook_store = root / "hook-store"
 control_decision = "Billing control rule: keep invoice receipts in UTC across all billing services."
 subprocess.run(
-    [sys.executable, "-m", "coldmemory", "decide", "--store", str(hook_store), "aurora-billing", aurora_decision],
+    [sys.executable, "-B", "-m", "coldmemory", "decide", "--store", str(hook_store), "aurora-billing", aurora_decision],
     capture_output=True, text=True, env=env, check=True,
 )
 subprocess.run(
-    [sys.executable, "-m", "coldmemory", "decide", "--store", str(hook_store), "billing-control", control_decision],
+    [sys.executable, "-B", "-m", "coldmemory", "decide", "--store", str(hook_store), "billing-control", control_decision],
     capture_output=True, text=True, env=env, check=True,
 )
 
@@ -172,7 +187,7 @@ def run_preturn_cli(store_dir: Path, session_id: str, prompt: str, timeout_s: fl
         "cwd": str(vault),
     })
     return subprocess.run(
-        [sys.executable, "-m", "coldmemory", "hook", "--store", str(store_dir), "--max-tokens", "480", "--no-capture"],
+        [sys.executable, "-B", "-m", "coldmemory", "hook", "--store", str(store_dir), "--max-tokens", "480", "--no-capture"],
         input=payload,
         capture_output=True,
         text=True,
@@ -184,28 +199,30 @@ def run_preturn_cli(store_dir: Path, session_id: str, prompt: str, timeout_s: fl
 hook_proc = run_preturn_cli(hook_store, "openbot-repro-1", "What did we decide on Aurora Billing?")
 hook_json = json.loads(hook_proc.stdout)
 hook_ctx = hook_json.get("hookSpecificOutput", {}).get("additionalContext", "")
-assert "Stripe webhooks only" in hook_ctx, f"Missing target decision in hook output: {hook_ctx}"
-assert "aurora-billing.md:" in hook_ctx, f"Missing live file:line citation: {hook_ctx}"
-assert "keep invoice receipts in UTC" in hook_ctx, f"Missing control decision before delete: {hook_ctx}"
+check("Stripe webhooks only" in hook_ctx, f"Missing target decision in hook output: {hook_ctx}")
+check("aurora-billing.md:" in hook_ctx, f"Missing live file:line citation: {hook_ctx}")
+check("keep invoice receipts in UTC" in hook_ctx, f"Missing control decision before delete: {hook_ctx}")
 
-# Prove instant delete with control: remove aurora-billing.md, require parsed JSON with control present and deleted absent
+# Prove instant delete with control: remove aurora-billing.md, require parsed JSON with control present and deleted decision + citation absent
 decision_file = hook_store / "_ledger" / "private" / "aurora-billing.md"
-assert decision_file.is_file(), f"Expected ledger file at {decision_file}"
+check(decision_file.is_file(), f"Expected ledger file at {decision_file}")
 decision_file.unlink()
 after_del = run_preturn_cli(hook_store, "openbot-repro-2", "What did we decide on Aurora Billing?")
 after_del_json = json.loads(after_del.stdout)
 after_del_ctx = after_del_json.get("hookSpecificOutput", {}).get("additionalContext", "")
-assert "Stripe webhooks only" not in after_del_ctx, f"Deleted decision leaked after rm: {after_del_ctx}"
-assert "keep invoice receipts in UTC" in after_del_ctx, f"Control decision missing after rm: {after_del_ctx}"
-assert "billing-control.md:" in after_del_ctx, f"Control citation missing after rm: {after_del_ctx}"
+check("Stripe webhooks only" not in after_del_ctx, f"Deleted decision text leaked after rm: {after_del_ctx}")
+check("aurora-billing.md" not in after_del_ctx, f"Stale aurora-billing.md citation leaked after rm: {after_del_ctx}")
+check("keep invoice receipts in UTC" in after_del_ctx, f"Control decision missing after rm: {after_del_ctx}")
+check("billing-control.md:" in after_del_ctx, f"Control citation missing after rm: {after_del_ctx}")
 
-# Timed subprocess budget checks reporting injection and wall-clock compliance separately + miss reasons
+# Timed subprocess budget checks reporting injection, independent wall compliance, and timely injections separately
 def bench_hook_budgets(cmd, session_prefix: str, prompt: str, expected_substr: str, runs: int = 20):
     results = []
     for budget_ms in (50, 100):
         times = []
         injected = 0
         within_wall = 0
+        timely_injected = 0
         misses = {"timeout": 0, "nonzero_exit": 0, "empty_stdout": 0, "missing_citation": 0}
         for run in range(runs):
             payload = json.dumps({
@@ -224,6 +241,8 @@ def bench_hook_budgets(cmd, session_prefix: str, prompt: str, expected_substr: s
                 )
                 dt = (time.perf_counter() - t0) * 1000.0
                 times.append(dt)
+                if dt <= budget_ms:
+                    within_wall += 1
                 if proc.returncode != 0:
                     misses["nonzero_exit"] += 1
                 elif not proc.stdout.strip():
@@ -234,7 +253,7 @@ def bench_hook_budgets(cmd, session_prefix: str, prompt: str, expected_substr: s
                     if expected_substr in ctx:
                         injected += 1
                         if dt <= budget_ms:
-                            within_wall += 1
+                            timely_injected += 1
                     else:
                         misses["missing_citation"] += 1
             except subprocess.TimeoutExpired:
@@ -248,6 +267,8 @@ def bench_hook_budgets(cmd, session_prefix: str, prompt: str, expected_substr: s
             "injection_rate_pct": round(injected / runs * 100.0, 1),
             "within_wall_budget": within_wall,
             "within_wall_budget_pct": round(within_wall / runs * 100.0, 1),
+            "timely_injected": timely_injected,
+            "timely_injected_pct": round(timely_injected / runs * 100.0, 1),
             "miss_reasons": misses,
             "median_ms": round(statistics.median(times), 2),
             "p95_ms": round(times[int(runs * 0.95) - 1], 2),
@@ -291,6 +312,7 @@ report = {
         "hook_json_valid": True,
         "live_file_line_cited": True,
         "instant_rm_forget_verified_with_control": True,
+        "stale_citation_absent_after_rm": True,
         "hook_estimated_tokens": tokens(hook_ctx),
         "naive_single_md_ledger_estimated_tokens": naive_ledger_tokens,
     },
@@ -309,8 +331,8 @@ if has_stage2:
 
     report["stage2_modules_available"] = True
     detected = obsidian_vault.detect_obsidian_vault(vault)
-    assert detected["is_obsidian"] is True, detected
-    assert detected["markdown_files"] == 50, detected
+    check(detected["is_obsidian"] is True, f"Expected is_obsidian=True, got {detected}")
+    check(detected["markdown_files"] == 50, f"Expected 50 markdown files, got {detected}")
     report["obsidian_onboarding"]["is_obsidian_detected"] = detected["is_obsidian"]
     report["obsidian_onboarding"]["markdown_files"] = detected["markdown_files"]
 
@@ -363,7 +385,7 @@ if has_stage2:
         )],
     )
     vault_scan = obsidian_vault.scan_obsidian_vault(store, vault)
-    assert vault_scan["files_scanned"] == 50, vault_scan
+    check(vault_scan["files_scanned"] == 50, f"Expected 50 scanned files, got {vault_scan}")
     report["obsidian_onboarding"]["vault_wikilinks"] = vault_scan["wikilinks"]
 
     hot_events, hot_spans = [], []
@@ -432,7 +454,7 @@ if has_stage2:
         ))
     store.checkpoint(dict(fid="agents"), agent_events)
     distinct_threads = store.db.execute("SELECT count(DISTINCT thread_id) FROM event WHERE tier=2").fetchone()[0]
-    assert distinct_threads == 3520, f"Expected 3520 distinct threads, got {distinct_threads}"
+    check(distinct_threads == 3520, f"Expected 3520 distinct threads, got {distinct_threads}")
 
     views_dir = ledger_dir / "views"
     archive_path = ledger_dir / "archive.sqlite"
@@ -441,19 +463,19 @@ if has_stage2:
     arch_stats = cold_archive.build_cold_archive(store, archive_path, now=now, precomputed_views=views)
     archive_build_ms = round((time.perf_counter() - t_arch) * 1000.0, 2)
     hot = live_cards.materialize_views(store, views_dir, now, views=views)
-    assert arch_stats["cards"] >= 300, arch_stats
-    assert arch_stats["archived_cards"] >= 1, arch_stats
-    assert arch_stats["bytes"] == archive_path.stat().st_size, arch_stats
-    assert stat.S_IMODE(archive_path.stat().st_mode) == 0o600
+    check(arch_stats["cards"] >= 300, f"Expected >=300 archive cards, got {arch_stats}")
+    check(arch_stats["archived_cards"] >= 1, f"Expected >=1 archived card, got {arch_stats}")
+    check(arch_stats["bytes"] == archive_path.stat().st_size, f"Archive byte size mismatch: {arch_stats}")
+    check(stat.S_IMODE(archive_path.stat().st_mode) == 0o600, "Archive file mode is not 0o600")
     with sqlite3.connect(archive_path) as conn:
-        fts_tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND lower(sql) LIKE '%fts5%'").fetchall()]
-    assert fts_tables, "archive.sqlite missing FTS5 virtual table"
-    assert "aurora-billing" not in hot["streams"]
+        row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='archive_fts'").fetchone()
+    check(bool(row and row[0] and "fts5" in row[0].lower()), f"archive_fts FTS5 virtual table missing: {row}")
+    check("aurora-billing" not in hot["streams"], "aurora-billing must be archived, not in hot view")
 
     # Verify materialize_views natively wrote all 3 owner rules into owner-card-global.txt
     materialized_owner = (views_dir / "owner-card-global.txt").read_text(encoding="utf-8")
     for _, rule_text in owner_rules:
-        assert rule_text in materialized_owner, f"materialize_views dropped owner rule: {rule_text!r}"
+        check(rule_text in materialized_owner, f"materialize_views dropped owner rule: {rule_text!r}")
 
     snapshot = card_router.load_views(views_dir)
     cold_archive.warm_reader(archive_path, timeout_ms=25)
@@ -463,7 +485,7 @@ if has_stage2:
     )
     turn1_tokens = tokens(turn1_pkt)
 
-    # Assert card #1 = aurora-billing and live Aurora Billing.md:6 citation on ALL 30 wake runs
+    # Verify card #1 = aurora-billing and live Aurora Billing.md:6 citation on ALL 30 wake runs
     wake_times = []
     wake_pkt = ""
     for run_idx in range(30):
@@ -474,8 +496,8 @@ if has_stage2:
         )
         wake_times.append((time.perf_counter() - t0) * 1000.0)
         card_headers = [ln.split(" (", 1)[0] for ln in pkt.splitlines() if " (" in ln and not ln.startswith("- ")]
-        assert card_headers and card_headers[0] == "aurora-billing", f"run {run_idx}: expected card #1 aurora-billing, got {card_headers}"
-        assert aurora_decision in pkt and "Aurora Billing.md:6" in pkt, f"run {run_idx}: missing Aurora Billing.md:6"
+        check(bool(card_headers and card_headers[0] == "aurora-billing"), f"run {run_idx}: expected card #1 aurora-billing, got {card_headers}")
+        check(aurora_decision in pkt and "Aurora Billing.md:6" in pkt, f"run {run_idx}: missing Aurora Billing.md:6")
         wake_pkt = pkt
     wake_times.sort()
 
@@ -538,30 +560,30 @@ if has_stage2:
         )
         tok = tokens(pkt)
         max_soak_tokens = max(max_soak_tokens, tok)
-        assert tok <= 480
+        check(tok <= 480, f"cycle {cycle} exceeded 480 estimated tokens: {tok}")
         if all(rule_text in pkt for _, rule_text in owner_rules):
             rules_kept += 1
         if active_decision in pkt:
             active_kept += 1
-    assert rules_kept == 500 and active_kept == 500
+    check(rules_kept == 500 and active_kept == 500, f"Soak mismatch: rules={rules_kept}, active={active_kept}")
     soak_store.close()
     store.close()
 
     # Timed cold CLI baseline BEFORE WatchSocket starts (uses --local-unsigned to route views + archive)
     cold_cli_budgets = bench_hook_budgets(
-        [sys.executable, "-m", "coldmemory", "hook", "--local-unsigned", "--store", str(demo_store), "--max-tokens", "480", "--no-capture"],
+        [sys.executable, "-B", "-m", "coldmemory", "hook", "--local-unsigned", "--store", str(demo_store), "--max-tokens", "480", "--no-capture"],
         "repro-cold", "What did we decide on Aurora Billing?", "Aurora Billing.md:6",
     )
 
-    # Timed fast_hook.py -> WatchSocket subprocess benchmark (50 ms and 100 ms)
+    # Timed fast_hook.py -> WatchSocket subprocess benchmark (50 ms and 100 ms); pass criteria require timely injections
     ws = WatchSocket(demo_store).start()
     try:
         fast_budgets = bench_hook_budgets(
-            [sys.executable, "-I", "-S", fast_hook.__file__, "--store", str(demo_store), "--max-tokens", "480", "--no-capture"],
+            [sys.executable, "-I", "-S", "-B", fast_hook.__file__, "--store", str(demo_store), "--max-tokens", "480", "--no-capture"],
             "repro-ws", "What did we decide on Aurora Billing?", "Aurora Billing.md:6",
         )
-        assert fast_budgets[0]["injected"] >= 15, fast_budgets[0]
-        assert fast_budgets[1]["injected"] >= 18, fast_budgets[1]
+        check(fast_budgets[0]["timely_injected"] >= 15, f"Insufficient timely 50ms injections: {fast_budgets[0]}")
+        check(fast_budgets[1]["timely_injected"] >= 18, f"Insufficient timely 100ms injections: {fast_budgets[1]}")
     finally:
         ws.close()
 
@@ -572,7 +594,7 @@ if has_stage2:
         "archive_build_ms": archive_build_ms,
         "archive_bytes": arch_stats["bytes"],
         "archive_mode": "0o600",
-        "archive_fts5_tables": fts_tables,
+        "archive_fts5_table": "archive_fts",
         "coldmemory_turn1_estimated_tokens": turn1_tokens,
         "naive_single_md_ledger_estimated_tokens": naive_ledger_tokens,
         "turn1_size_reduction_x": round(naive_ledger_tokens / max(turn1_tokens, 1), 1),
@@ -588,7 +610,7 @@ if has_stage2:
     }
 else:
     report["openbot_preturn_contract"]["cold_cli_baseline_budgets"] = bench_hook_budgets(
-        [sys.executable, "-m", "coldmemory", "hook", "--store", str(hook_store), "--max-tokens", "480", "--no-capture"],
+        [sys.executable, "-B", "-m", "coldmemory", "hook", "--store", str(hook_store), "--max-tokens", "480", "--no-capture"],
         "repro-v060-cold", "What did we decide on Aurora Billing?", "billing-control.md:",
     )
 
