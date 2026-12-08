@@ -19,6 +19,7 @@ TMPDIR_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/cm-openbot-proof-XXXXXX")"
 trap 'rm -rf "${TMPDIR_ROOT}"' EXIT
 
 unset PYTHONOPTIMIZE
+unset COLD_ALLOWED_SCOPES
 export PYTHONDONTWRITEBYTECODE=1
 export XDG_STATE_HOME="${TMPDIR_ROOT}/xdg-state"
 mkdir -p "${XDG_STATE_HOME}"
@@ -97,6 +98,7 @@ env = dict(
     XDG_STATE_HOME=str(root / "xdg-state"),
 )
 env.pop("PYTHONOPTIMIZE", None)
+env.pop("COLD_ALLOWED_SCOPES", None)
 
 # 1. Build 100% synthetic Obsidian vault (50 Markdown notes, YAML frontmatter, [[wikilinks]], #tags)
 (vault / ".obsidian").mkdir(parents=True, exist_ok=True)
@@ -187,7 +189,7 @@ def run_preturn_cli(store_dir: Path, session_id: str, prompt: str, timeout_s: fl
         "cwd": str(vault),
     })
     return subprocess.run(
-        [sys.executable, "-B", "-m", "coldmemory", "hook", "--store", str(store_dir), "--max-tokens", "480", "--no-capture"],
+        [sys.executable, "-B", "-m", "coldmemory", "hook", "--local-unsigned", "--store", str(store_dir), "--max-tokens", "480", "--no-capture"],
         input=payload,
         capture_output=True,
         text=True,
@@ -198,7 +200,9 @@ def run_preturn_cli(store_dir: Path, session_id: str, prompt: str, timeout_s: fl
 
 hook_proc = run_preturn_cli(hook_store, "openbot-repro-1", "What did we decide on Aurora Billing?")
 hook_json = json.loads(hook_proc.stdout)
-hook_ctx = hook_json.get("hookSpecificOutput", {}).get("additionalContext", "")
+hook_out = hook_json.get("hookSpecificOutput", {})
+check(hook_out.get("hookEventName") == "UserPromptSubmit", f"Unexpected hookEventName: {hook_out.get('hookEventName')!r}")
+hook_ctx = hook_out.get("additionalContext", "")
 check("Stripe webhooks only" in hook_ctx, f"Missing target decision in hook output: {hook_ctx}")
 check("aurora-billing.md:" in hook_ctx, f"Missing live file:line citation: {hook_ctx}")
 check("keep invoice receipts in UTC" in hook_ctx, f"Missing control decision before delete: {hook_ctx}")
@@ -209,7 +213,9 @@ check(decision_file.is_file(), f"Expected ledger file at {decision_file}")
 decision_file.unlink()
 after_del = run_preturn_cli(hook_store, "openbot-repro-2", "What did we decide on Aurora Billing?")
 after_del_json = json.loads(after_del.stdout)
-after_del_ctx = after_del_json.get("hookSpecificOutput", {}).get("additionalContext", "")
+after_del_out = after_del_json.get("hookSpecificOutput", {})
+check(after_del_out.get("hookEventName") == "UserPromptSubmit", f"Unexpected post-delete hookEventName: {after_del_out.get('hookEventName')!r}")
+after_del_ctx = after_del_out.get("additionalContext", "")
 check("Stripe webhooks only" not in after_del_ctx, f"Deleted decision text leaked after rm: {after_del_ctx}")
 check("aurora-billing.md" not in after_del_ctx, f"Stale aurora-billing.md citation leaked after rm: {after_del_ctx}")
 check("keep invoice receipts in UTC" in after_del_ctx, f"Control decision missing after rm: {after_del_ctx}")
@@ -469,7 +475,10 @@ if has_stage2:
     check(stat.S_IMODE(archive_path.stat().st_mode) == 0o600, "Archive file mode is not 0o600")
     with sqlite3.connect(archive_path) as conn:
         row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='archive_fts'").fetchone()
-    check(bool(row and row[0] and "fts5" in row[0].lower()), f"archive_fts FTS5 virtual table missing: {row}")
+    check(
+        bool(row and row[0] and re.match(r"^\s*create\s+virtual\s+table\b.*\busing\s+fts5\b", row[0], re.I | re.S)),
+        f"archive_fts is not an FTS5 virtual table: {row}",
+    )
     check("aurora-billing" not in hot["streams"], "aurora-billing must be archived, not in hot view")
 
     # Verify materialize_views natively wrote all 3 owner rules into owner-card-global.txt
@@ -569,9 +578,28 @@ if has_stage2:
     soak_store.close()
     store.close()
 
+    # Verify cold CLI baseline can actually recall Aurora Billing.md:6 with a generous timeout before timing tight budgets
+    cold_cli_cmd = [sys.executable, "-B", "-m", "coldmemory", "hook", "--local-unsigned", "--store", str(demo_store), "--max-tokens", "480", "--no-capture"]
+    sanity_proc = subprocess.run(
+        cold_cli_cmd,
+        input=json.dumps({
+            "event": "PreTurn",
+            "hook_event_name": "UserPromptSubmit",
+            "sessionId": "repro-cold-sanity",
+            "session_id": "repro-cold-sanity",
+            "turnId": "t-sanity",
+            "prompt": "What did we decide on Aurora Billing?",
+            "cwd": str(vault),
+        }),
+        capture_output=True, text=True, env=env, timeout=5.0, check=True,
+    )
+    sanity_out = json.loads(sanity_proc.stdout).get("hookSpecificOutput", {})
+    check(sanity_out.get("hookEventName") == "UserPromptSubmit", f"Cold CLI sanity wrong hookEventName: {sanity_out}")
+    check("Aurora Billing.md:6" in sanity_out.get("additionalContext", ""), f"Cold CLI sanity missed Aurora Billing.md:6: {sanity_out}")
+
     # Timed cold CLI baseline BEFORE WatchSocket starts (uses --local-unsigned to route views + archive)
     cold_cli_budgets = bench_hook_budgets(
-        [sys.executable, "-B", "-m", "coldmemory", "hook", "--local-unsigned", "--store", str(demo_store), "--max-tokens", "480", "--no-capture"],
+        cold_cli_cmd,
         "repro-cold", "What did we decide on Aurora Billing?", "Aurora Billing.md:6",
     )
 
@@ -610,7 +638,7 @@ if has_stage2:
     }
 else:
     report["openbot_preturn_contract"]["cold_cli_baseline_budgets"] = bench_hook_budgets(
-        [sys.executable, "-B", "-m", "coldmemory", "hook", "--store", str(hook_store), "--max-tokens", "480", "--no-capture"],
+        [sys.executable, "-B", "-m", "coldmemory", "hook", "--local-unsigned", "--store", str(hook_store), "--max-tokens", "480", "--no-capture"],
         "repro-v060-cold", "What did we decide on Aurora Billing?", "billing-control.md:",
     )
 
