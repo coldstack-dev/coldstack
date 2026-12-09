@@ -23,10 +23,12 @@ def _ensure_runtime():
         g["serve"] = importlib.import_module(".serve", __package__)
     if "registry" not in g:
         g["registry"] = importlib.import_module(".registry", __package__)
+    if "wrap" not in g:
+        g["wrap"] = importlib.import_module(".wrap", __package__)
 
 
 def __getattr__(name):
-    if name in ("bundle", "serve", "registry"):
+    if name in ("bundle", "serve", "registry", "wrap"):
         _ensure_runtime()
         return globals()[name]
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
@@ -290,7 +292,10 @@ def _serve_parser():
     p = argparse.ArgumentParser(prog="cold-serve",
                                 description="Verify cartridges and serve them behind one OpenAI-compatible endpoint.",
                                 epilog="Arguments after -- go to llama-server, e.g. -- -c 8192 -ngl 99")
-    p.add_argument("bundles", nargs="+", type=Path, help="bundle paths or installed cartridge IDs")
+    p.add_argument("bundles", nargs="*", type=Path, help="bundle paths or installed cartridge IDs")
+    p.add_argument("--cartridge-dir", action="append", default=[], type=Path, metavar="DIR",
+                   help="also serve every <id>.cold bundle in DIR (repeatable); one base stays loaded and "
+                        "requests pick an adapter with model, the cartridge field, or the X-Cold-Cartridge header")
     _add_base(p)
     p.add_argument("--trust", type=Path, default=None,
                    help="trust keys file (default: bundled ColdStack keys)")
@@ -311,6 +316,12 @@ def _serve(a):
     if a.backend_url and not a.backend_url.startswith(("http://", "https://")):
         raise serve.ServeError("--backend-url must be an http:// or https:// URL")
     extra = serve.check_extra(a.extra, mode="server")
+    for folder in a.cartridge_dir:
+        if not folder.is_dir():
+            raise serve.ServeError(f"--cartridge-dir {folder} is not a directory")
+        a.bundles = [*a.bundles, *sorted(p for p in folder.iterdir() if p.suffix == ".cold" and p.is_dir())]
+    if not a.bundles:
+        raise serve.ServeError("name at least one cartridge, or a --cartridge-dir that holds <id>.cold bundles")
     if a.dry_run:
         verified = _verify_all(a.bundles, a.trust, a.base, certified_key_ids=a.certified_key_id or None)
         plan = {"verified": [_summary(v) for v in verified],
@@ -547,6 +558,7 @@ verify = _main(_verify_parser, _verify)
 run = _main(_run_parser, _run)
 serve_main = _main(_serve_parser, _serve)
 sign_receipt = _main(_sign_receipt_parser, _sign_receipt)
+wrap_main = _main(lambda: wrap.parser(), lambda a: wrap.run(a))
 verify_receipt = _main(_verify_receipt_parser, _verify_receipt)
 pull_main = _main(_pull_parser, _pull)
 list_main = _main(_list_parser, _list)
@@ -557,6 +569,7 @@ def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
     commands = {
         "scan": gguf_scan.main,
+        "wrap": wrap_main,
         "pull": pull_main,
         "list": list_main,
         "keygen": keygen,
@@ -568,7 +581,8 @@ def main(argv=None):
         "verify-receipt": verify_receipt,
     }
     if not args or args[0] in ("-h", "--help"):
-        print("usage: cold-cartridge {scan,pull,list,keygen,pack,verify,run,serve,sign-receipt,verify-receipt} [args...]")
+        print("usage: cold-cartridge {scan,wrap,pull,list,keygen,pack,verify,run,serve,sign-receipt,verify-receipt}"
+              " [args...]")
         return 0
     cmd, rest = args[0], args[1:]
     if cmd not in commands:

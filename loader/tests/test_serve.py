@@ -885,3 +885,92 @@ def test_stack_chat_rejects_a_bridge_that_returns_non_text(pipeline):
     with pytest.raises(serve.ServeError, match="must return a string"):
         serve.stack_chat(pipeline.backend.url, pipeline.verified, "outliner>>voice",
                          [{"role": "user", "content": "brief"}], stage_bridges=lambda text: None)
+
+
+def post_with(url, body, headers=None):
+    request = urllib.request.Request(url, data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json", **(headers or {})}, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=10) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read()
+
+
+def scales(sent):
+    return [a["scale"] for a in sent["lora"]]
+
+
+@pytest.mark.parametrize("model, expected", [
+    ("base", [0.0, 0.0]), ("none", [0.0, 0.0]), ("cold/none", [0.0, 0.0]), ("cartridge:none", [0.0, 0.0]),
+    ("cartridge:beta", [0.0, 1.0]), ("base+alpha", [1.0, 0.0]), ("cold/base+beta", [0.0, 1.0]),
+])
+def test_model_selects_base_or_cartridge(stack, model, expected):
+    url, backend = stack
+    status, _ = post(url + "/v1/chat/completions", {"model": model, "messages": [{"role": "user", "content": "hi"}]})
+    assert status == 200
+    assert scales(backend.bodies[-1][1]) == expected
+
+
+def test_cartridge_field_and_header_pick_the_adapter(stack):
+    url, backend = stack
+    msg = [{"role": "user", "content": "hi"}]
+    assert post_with(url + "/v1/chat/completions", {"model": "gpt-4o", "cartridge": "beta", "messages": msg})[0] == 200
+    sent = backend.bodies[-1][1]
+    assert scales(sent) == [0.0, 1.0] and "cartridge" not in sent and sent["model"] == "gpt-4o"
+    assert post_with(url + "/v1/completions", {"prompt": "x"}, {"X-Cold-Cartridge": "alpha"})[0] == 200
+    assert scales(backend.bodies[-1][1]) == [1.0, 0.0]
+    assert post_with(url + "/v1/completions", {"model": "cold/alpha", "prompt": "x"},
+                     {"X-Cold-Cartridge": "none"})[0] == 200
+    assert scales(backend.bodies[-1][1]) == [0.0, 0.0]
+    assert post_with(url + "/v1/completions", {"cartridge": "beta", "prompt": "x"},
+                     {"X-Cold-Cartridge": "alpha"})[0] == 200
+    assert scales(backend.bodies[-1][1]) == [0.0, 1.0]
+
+
+@pytest.mark.parametrize("body, headers, code", [
+    ({"cartridge": "gamma", "prompt": "x"}, None, 404),
+    ({"prompt": "x"}, {"X-Cold-Cartridge": "gamma"}, 404),
+    ({"cartridge": "", "prompt": "x"}, None, 400),
+    ({"cartridge": 7, "prompt": "x"}, None, 400),
+    ({"prompt": "x"}, None, 400),
+])
+def test_bad_or_missing_cartridge_never_reaches_backend(stack, body, headers, code):
+    url, backend = stack
+    status, raw = post_with(url + "/v1/completions", body, headers)
+    assert status == code
+    assert "error" in json.loads(raw)
+    assert backend.bodies == []
+
+
+def test_adapter_switch_turns_off_prompt_cache(stack):
+    url, backend = stack
+    for model in ("cold/alpha", "cold/alpha", "cold/beta", "base", "base", "alpha+beta", "cold/alpha"):
+        post(url + "/v1/chat/completions", {"model": model, "cache_prompt": True,
+                                            "messages": [{"role": "user", "content": "same prefix"}]})
+    assert [b["cache_prompt"] for _, b in backend.bodies] == [True, True, False, False, True, False, False]
+
+
+def test_pipeline_stages_turn_off_prompt_cache_on_switch(stack):
+    url, backend = stack
+    status, body = post(url + "/v1/chat/completions",
+                        {"model": "base>>alpha", "messages": [{"role": "user", "content": "draft"}]})
+    assert status == 200
+    assert [scales(b) for _, b in backend.bodies] == [[0.0, 0.0], [1.0, 0.0]]
+    assert "cache_prompt" not in backend.bodies[0][1] and backend.bodies[1][1]["cache_prompt"] is False
+    assert json.loads(body)["cold_pipeline_stages"][0]["adapters"] == []
+
+
+def test_cartridges_endpoint_lists_hot_swappable_adapters(stack, two):
+    url, _ = stack
+    with urllib.request.urlopen(url + "/v1/cartridges") as r:
+        data = json.load(r)
+    assert data["base_aliases"] == ["base", "none"]
+    assert [(c["id"], c["model"], c["base_sha256"]) for c in data["data"]] == [
+        (v.manifest["id"], "cold/" + v.manifest["id"], v.manifest["base"]["sha256"]) for v in two]
+    assert all(c["adapter_bytes"] > 0 for c in data["data"])
+
+
+def test_a_cartridge_named_base_wins_over_the_alias(env):
+    verified = [bundle.verify(env.make("base"), env.trust)]
+    assert serve.parse_model_spec("base", serve.routes(verified)) == [[(0, 1.0)]]

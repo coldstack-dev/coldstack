@@ -262,6 +262,7 @@ MAX_KEY_SEGMENT_LEN = 80
 MAX_FINDINGS_PER_FILE = 256
 MAX_AGGREGATE_FINDINGS = 512
 SKIP_DIRS = frozenset({".git", "__pycache__"})
+WEIGHT_SUFFIXES = (".gguf", ".safetensors")
 HF_REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 HF_ALLOWED_HOST_SUFFIXES = (".huggingface.co", ".hf.co")
 HF_ALLOWED_EXACT_HOSTS = frozenset({"huggingface.co"})
@@ -991,6 +992,117 @@ def scan_gguf(path: Path | str, *, compute_sha256: bool = True, _fd: int | None 
         "findings": findings,
     }
 
+SAFETENSORS_HEADER_LIMIT = 100 << 20
+SAFETENSORS_DTYPE_BYTES = {
+    "F64": 8, "F32": 4, "F16": 2, "BF16": 2, "I64": 8, "I32": 4, "I16": 2, "I8": 1,
+    "U64": 8, "U32": 4, "U16": 2, "U8": 1, "BOOL": 1, "F8_E4M3": 1, "F8_E5M2": 1, "F8_E8M0": 1,
+}
+
+
+def _safetensors_tensor_problem(name: Any, entry: Any) -> str | None:
+    if not isinstance(name, str) or not name or STEALTH_UNICODE_RE.search(name) or len(name) > 512:
+        return "tensor name is empty, too long, or holds hidden Unicode"
+    if not isinstance(entry, dict) or set(entry) != {"dtype", "shape", "data_offsets"}:
+        return "tensor entry must hold exactly dtype, shape, data_offsets"
+    size = SAFETENSORS_DTYPE_BYTES.get(entry["dtype"])
+    shape, offsets = entry["shape"], entry["data_offsets"]
+    if size is None:
+        return f"unsupported dtype {_bound_text(str(entry['dtype']), 32)!r}"
+    if (not isinstance(shape, list) or not all(type(d) is int and d >= 0 for d in shape)
+            or not isinstance(offsets, list) or len(offsets) != 2
+            or not all(type(o) is int and o >= 0 for o in offsets) or offsets[0] > offsets[1]):
+        return "malformed shape or data_offsets"
+    if offsets[1] - offsets[0] != math.prod(shape) * size:
+        return "data_offsets length does not match dtype and shape"
+    return None
+
+
+def scan_safetensors(path: Path | str, *, compute_sha256: bool = True, _fd: int | None = None) -> dict[str, Any]:
+    """Check a .safetensors file: bounded JSON header, exact tensor spans, no appended bytes, clean metadata."""
+    p = Path(path)
+    findings: list[dict[str, Any]] = []
+    n_tensors = n_meta = 0
+    expected_eof: int | None = None
+    trailing: int | None = None
+    eof_status = "invalid_header"
+    digest = None
+
+    def bad(code: str, detail: str, location: str = "header") -> None:
+        _append_finding(findings, {"severity": "CRITICAL", "code": code, "location": location, "detail": detail})
+
+    fd = _fd if _fd is not None else _open_regular_fd(p, follow=False)
+    with os.fdopen(fd, "rb") as fh:
+        size = os.fstat(fh.fileno()).st_size
+        head = fh.read(8)
+        header_len = int.from_bytes(head, "little") if len(head) == 8 else -1
+        if header_len < 2 or header_len > SAFETENSORS_HEADER_LIMIT or 8 + header_len > size:
+            bad("invalid_safetensors_header", "header length is missing, too large, or past the end of the file")
+        else:
+            try:
+                header = json.loads(fh.read(header_len).decode("utf-8"))
+            except (UnicodeDecodeError, ValueError, RecursionError):
+                header = None
+            if not isinstance(header, dict):
+                bad("invalid_safetensors_header", "header is not a JSON object")
+            else:
+                meta = header.pop("__metadata__", None)
+                if meta is not None:
+                    if not isinstance(meta, dict) or not all(isinstance(v, str) for v in meta.values()):
+                        bad("invalid_safetensors_metadata", "__metadata__ must map strings to strings")
+                    else:
+                        n_meta = len(meta)
+                        side = scan_sidecar_text(json.dumps(meta), name="__metadata__.json", is_json=True)
+                        for f in side["findings"]:
+                            _append_finding(findings, f)
+                spans = []
+                for name, entry in header.items():
+                    problem = _safetensors_tensor_problem(name, entry)
+                    if problem:
+                        bad("invalid_safetensors_tensor", problem, _bound_text(str(name)))
+                    else:
+                        spans.append(tuple(entry["data_offsets"]))
+                n_tensors = len(header)
+                spans.sort()
+                end = 0
+                for start, stop in spans:
+                    if start != end:
+                        bad("safetensors_tensor_gap", "tensor data overlaps or leaves a gap", f"offset:{start}")
+                        break
+                    end = stop
+                expected_eof = 8 + header_len + end
+                trailing = size - expected_eof
+                eof_status = "ok"
+                if trailing > 0:
+                    fh.seek(expected_eof)
+                    magic = _detect_tail_magic(fh.read(64))
+                    eof_status = "trailing_bytes"
+                    bad("trailing_bytes_after_tensors",
+                        f"Found {trailing} unexpected trailing bytes after last tensor"
+                        + (f" (detected {magic} signature)" if magic else ""), f"offset:{expected_eof}")
+                elif trailing < 0:
+                    eof_status = "truncated"
+                    bad("truncated_safetensors", "file ends before its last tensor", f"offset:{size}")
+        if compute_sha256:
+            fh.seek(0)
+            digest = sha256_stream(fh)
+    status = _aggregate_status(findings)
+    return {
+        "file": str(p),
+        "bytes": size,
+        "sha256": digest,
+        "kind": "safetensors",
+        "architecture": None,
+        "n_tensors": n_tensors,
+        "n_metadata_keys": n_meta,
+        "chat_template_keys": [],
+        "eof_check": eof_status,
+        "expected_eof": expected_eof,
+        "trailing_bytes": trailing,
+        "status": status,
+        "flagged": status in ("SUSPICIOUS", "DANGEROUS"),
+        "findings": findings,
+    }
+
 
 def scan_gguf_header_bytes(buf: bytes, *, name: str) -> dict[str, Any]:
     """Scan a partial remote GGUF header prefix (e.g. first 16 MiB via HTTP Range) without full weights."""
@@ -1256,7 +1368,13 @@ def _scan_dir_entry_file(
     findings: list[dict[str, Any]],
     retention_budget: list[int],
 ) -> None:
-    if fname.lower().endswith(".gguf"):
+    if fname.lower().endswith(".safetensors"):
+        rep = scan_safetensors(fp, compute_sha256=compute_sha256, _fd=fd)
+        rep["relative_path"] = rel
+        _merge_tagged_findings(findings, rep["findings"], rel)
+        _apply_report_retention_budget(rep, retention_budget)
+        gguf_reports.append(rep)
+    elif fname.lower().endswith(".gguf"):
         try:
             rep = scan_gguf(fp, compute_sha256=compute_sha256, _fd=fd)
             rep["relative_path"] = rel
@@ -1354,7 +1472,7 @@ def scan_directory(
                 finally:
                     os.close(sub_fd)
                 continue
-            if not (entry.lower().endswith(".gguf") or is_sidecar_filename(entry)):
+            if not (entry.lower().endswith(WEIGHT_SUFFIXES) or is_sidecar_filename(entry)):
                 continue
             if not stat.S_ISREG(st.st_mode):
                 skipped_files.append({"file": rel, "reason": "non-regular file"})
@@ -1407,7 +1525,7 @@ def scan_directory(
             dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not (cur_path / d).is_symlink())
             for fname in sorted(files):
                 fp = cur_path / fname
-                if fp.is_symlink() or not (fname.lower().endswith(".gguf") or is_sidecar_filename(fname)):
+                if fp.is_symlink() or not (fname.lower().endswith(WEIGHT_SUFFIXES) or is_sidecar_filename(fname)):
                     continue
                 rel = fp.relative_to(root_path).as_posix()
                 try:
@@ -1454,7 +1572,7 @@ def scan_directory(
 
 
 def scan_path(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any]:
-    """Scan either a `.gguf` file, a sidecar config/template/eval file, or a directory."""
+    """Scan either a `.gguf` or `.safetensors` file, a sidecar config/template/eval file, or a directory."""
     p = Path(path)
     if p.is_dir():
         return scan_directory(p, compute_sha256=compute_sha256)
@@ -1462,6 +1580,8 @@ def scan_path(path: Path | str, *, compute_sha256: bool = True) -> dict[str, Any
         raise FileNotFoundError(f"Path not found: {p}")
     if p.name.lower().endswith(".gguf"):
         return scan_gguf(p, compute_sha256=compute_sha256)
+    if p.name.lower().endswith(".safetensors"):
+        return scan_safetensors(p, compute_sha256=compute_sha256)
     if is_sidecar_filename(p.name):
         return scan_sidecar_file(p)
     return scan_gguf(p, compute_sha256=compute_sha256)

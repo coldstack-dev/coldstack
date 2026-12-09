@@ -315,3 +315,18 @@ def test_sigterm_during_failed_attach_cleanup_preserves_verification_error(env, 
     assert code == 1
     assert "NOTICE.txt does not match" in capsys.readouterr().err
     assert len(cleaned) == 1 and not cleaned[0].exists()
+
+
+def test_serve_cartridge_dir_loads_every_bundle(env, capsys):
+    for cid in ("alpha", "beta"):
+        env.make(cid)
+    code = cli.serve_main(["--cartridge-dir", str(env.tmp / "bundles"), "--base", str(env.base),
+                           "--trust", str(env.trust_file), "--dry-run"])
+    assert code == 0
+    assert json.loads(capsys.readouterr().out)["models"] == ["cold/alpha", "cold/beta"]
+
+
+def test_serve_needs_at_least_one_cartridge(env, capsys):
+    code = cli.serve_main(["--cartridge-dir", str(env.tmp), "--base", str(env.base), "--dry-run"])
+    assert code == 1
+    assert "at least one cartridge" in capsys.readouterr().err
