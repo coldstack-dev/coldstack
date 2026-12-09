@@ -17,6 +17,7 @@ from pathlib import Path
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
+from . import pipeline
 from .gguf import read_index, strings, write_minimal_adapter
 
 MANIFEST = "manifest.v2.json"
@@ -42,7 +43,7 @@ REPRO_CMD_LIMIT = 1024
 MANIFEST_REQUIRED = frozenset(
     "type version id release creator kind parent_sha256 registers plugins license base files".split()
 )
-MANIFEST_OPTIONAL = frozenset({"eval_receipt", "prompt_profile"})
+MANIFEST_OPTIONAL = frozenset({"eval_receipt", "prompt_profile", "pipeline"})
 PROMPT_PROFILE_FIELDS = frozenset({"system_prompt", "temperature", "top_p", "enable_thinking", "max_tokens", "stop"})
 SYSTEM_PROMPT_LIMIT = 16384
 DEFAULT_CERTIFIED_KEY_IDS = frozenset({
@@ -282,7 +283,7 @@ def validate(m):
     if type(m) is not dict or not (MANIFEST_REQUIRED <= m.keys() <= MANIFEST_REQUIRED | MANIFEST_OPTIONAL):
         raise BundleError(
             "expected exactly these fields: type version id release creator kind parent_sha256 "
-            "registers plugins license base files (plus optional eval_receipt, prompt_profile)"
+            "registers plugins license base files (plus optional eval_receipt, prompt_profile, pipeline)"
         )
     if (m["type"] != "coldvoice-cartridge" or type(m["version"]) is not int or m["version"] != 2
             or not matches(m["id"], SLUG) or not matches(m["creator"], SLUG)
@@ -326,6 +327,11 @@ def validate(m):
         validate_eval_receipt(m["eval_receipt"], standalone=False)
     if "prompt_profile" in m:
         validate_prompt_profile(m["prompt_profile"])
+    if "pipeline" in m:
+        try:
+            pipeline.normalize(m["pipeline"])
+        except ValueError as exc:
+            raise BundleError(f"invalid pipeline: {exc}") from None
 
 
 def default_trust_path():

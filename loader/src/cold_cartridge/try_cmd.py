@@ -20,6 +20,8 @@ SLUGS = {
     "substack-editor": "Coldstack/substack-editor-v2-9b",
     "context-compactor": "Coldstack/context-compactor-v1-9b",
     "ui-editorial": "Coldstack/ui-editorial-v2-9b",
+    "coldvoice-rewrite": "Coldstack/coldvoice-rewrite-v3-9b",
+    "invoice-extract": "Coldstack/invoice-extract-v2-9b",
 }
 TAR = ".cold.tar.gz"
 SUMS = "SHA256SUMS"
@@ -204,6 +206,7 @@ def parser():
     p.add_argument("--cache-dir", type=Path, default=None, help="where verified bundles are kept (default: "
                                                                 "~/.cache/coldstack/try)")
     p.add_argument("--no-open", action="store_true", help="do not open a browser")
+    cli._add_pipeline(p)
     return p
 
 
@@ -225,7 +228,7 @@ def run(a, opener=None):
     s = argparse.Namespace(bundles=[path], cartridge_dir=[], base=a.base_model, base_in_place=False, trust=trust,
                            certified_key_id=[], llama_server=a.llama_server, backend_url=a.backend_url,
                            host=serve.LOOPBACK, port=a.port, no_ui=False, dry_run=False, extra=a.extra,
-                           on_ready=ready)
+                           pipeline=a.pipeline, on_ready=ready)
     return cli._serve(s)
 
 

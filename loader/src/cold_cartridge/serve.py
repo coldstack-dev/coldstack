@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address
 from pathlib import Path
 
-from cold_cartridge import webui
+from cold_cartridge import pipeline, webui
 from cold_cartridge.bridge import STAGE_BRIDGES
 
 LOOPBACK = str(IPv4Address(socket.INADDR_LOOPBACK))
@@ -400,6 +400,52 @@ def _bridge_output(bridge, text):
     return out, name
 
 
+def _post_chat(backend, path, req, stage_loras, switched, label, *, timeout=600, always_fresh=False):
+    """Send one non-streaming chat request under the switch guard; return (result dict, reply text)."""
+    if switched is None:
+        status, _, raw = _post_backend_json(backend, path, req, timeout=timeout)
+    else:
+        with switched(stage_loras) as changed:
+            if changed or always_fresh:
+                req["cache_prompt"] = False
+            status, _, raw = _post_backend_json(backend, path, req, timeout=timeout)
+    if status != 200:
+        raise ServeError(f"pipeline {label} returned HTTP {status}")
+    try:
+        result = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise ServeError(f"pipeline {label} returned non-JSON response: {exc}") from None
+    if not isinstance(result, dict):
+        raise ServeError(f"pipeline {label} returned non-object JSON response")
+    choices = result.get("choices")
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        raise ServeError(f"pipeline {label} returned missing or malformed choices")
+    msg = choices[0].get("message")
+    if not isinstance(msg, dict) or not isinstance(msg.get("content"), str) or not msg["content"].strip():
+        raise ServeError(f"pipeline {label} returned empty or malformed assistant message")
+    return result, msg["content"]
+
+
+def run_rewrite_pipeline(backend, body, slot, config, verified, switched, *, timeout=600):
+    """Run a cartridge's two-pass beat rewrite for one chat request; the draft never reaches pass 2."""
+    profile = verified[slot].prompt_profile
+    caller = {k: body[k] for k in ("temperature", "top_p", "max_tokens", "seed") if k in body}
+
+    def call(base_only, messages, sampling):
+        loras = [] if base_only else [(slot, 1.0)]
+        req = {"messages": messages, **(sampling or caller)}
+        if not base_only:
+            req = apply_prompt_profile(dict(req, cold_raw=body.get("cold_raw", False)), profile)
+        if config["disable_thinking"]:
+            req["chat_template_kwargs"] = {**(req.get("chat_template_kwargs") or {}), "enable_thinking": False}
+        req.update(lora=_lora_payload(loras, len(verified)), stream=False)
+        label = "beat extraction" if base_only else "rewrite"
+        return _post_chat(backend, "/v1/chat/completions", req, loras, switched, label,
+                          timeout=timeout, always_fresh=True)
+
+    return pipeline.run(config, body.get("messages"), call)
+
+
 def _run_sequential_pipeline(backend, path, body, stages, verified, options=None, *, timeout=600, switched=None):
     """Execute a multi-stage ('a>>b') sequential chat pipeline and return final JSON response dict."""
     count = len(verified)
@@ -419,28 +465,8 @@ def _run_sequential_pipeline(backend, path, body, stages, verified, options=None
         stage_req = apply_prompt_profile(stage_req, profile)
         stage_req["lora"] = _lora_payload(stage_loras, count)
         stage_req["stream"] = False
-        if switched is not None:
-            with switched(stage_loras) as changed:
-                if changed:
-                    stage_req["cache_prompt"] = False
-                status, _, raw = _post_backend_json(backend, path, stage_req, timeout=timeout)
-        else:
-            status, _, raw = _post_backend_json(backend, path, stage_req, timeout=timeout)
-        if status != 200:
-            raise ServeError(f"pipeline stage {idx + 1} returned HTTP {status}")
-        try:
-            last_result = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError) as exc:
-            raise ServeError(f"pipeline stage {idx + 1} returned non-JSON response: {exc}") from None
-        if not isinstance(last_result, dict):
-            raise ServeError(f"pipeline stage {idx + 1} returned non-object JSON response")
-        choices = last_result.get("choices")
-        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
-            raise ServeError(f"pipeline stage {idx + 1} returned missing or malformed choices")
-        msg = choices[0].get("message")
-        if not isinstance(msg, dict) or not isinstance(msg.get("content"), str) or not msg["content"].strip():
-            raise ServeError(f"pipeline stage {idx + 1} returned empty or malformed assistant message")
-        content = msg["content"]
+        last_result, content = _post_chat(backend, path, stage_req, stage_loras, switched, f"stage {idx + 1}",
+                                          timeout=timeout)
         trace = {
             "stage": idx + 1,
             "adapters": [
@@ -679,10 +705,14 @@ class Proxy(ThreadingHTTPServer):
             self.slots.release()
 
 
-def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True):
+def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True, pipeline_override=None):
     if not host:
         raise ServeError("listen host must not be empty; use localhost or name an interface")
     table = routes(verified)
+    try:
+        rewrites = {slot: pipeline.resolve(v.manifest, pipeline_override) for slot, v in enumerate(verified)}
+    except ValueError as exc:
+        raise ServeError(str(exc)) from None
     count = len(verified)
     models = [{"id": name, "object": "model", "owned_by": verified[slot].manifest["creator"]}
               for name, slot in table.items()]
@@ -863,6 +893,20 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True):
                 return self._json(200, result)
 
             stage_loras = stages[0]
+            config = rewrites[stage_loras[0][0]] if len(stage_loras) == 1 and stage_loras[0][1] == 1.0 else None
+            if config and self.path == "/v1/chat/completions":
+                if body.get("stream"):
+                    return self._error(400, f"{config['type']} does not support stream=true; send stream=false, "
+                                            "or start the server with --no-pipeline")
+                try:
+                    result = run_rewrite_pipeline(backend, body, stage_loras[0][0], config, verified, switched)
+                except urllib.error.HTTPError as exc:
+                    return self._error(exc.code, f"backend pipeline error: {exc.reason}", "server_error")
+                except (ServeError, OSError) as exc:
+                    return self._error(502, f"backend unavailable: {exc}", "server_error")
+                except (ValueError, TypeError) as exc:
+                    return self._error(400, str(exc))
+                return self._json(200, result)
             primary_profile = (
                 verified[stage_loras[0][0]].prompt_profile
                 if len(stage_loras) == 1 and self.path == "/v1/chat/completions"

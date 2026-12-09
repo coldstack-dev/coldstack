@@ -12,6 +12,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from . import pipeline
 from . import scan as gguf_scan
 
 
@@ -288,6 +289,14 @@ def _run(a):
                 serve.stop(process)
 
 
+def _add_pipeline(p):
+    group = p.add_mutually_exclusive_group()
+    group.add_argument("--pipeline", choices=sorted(pipeline.TYPES),
+                       help="run this pipeline for every cartridge (default: what each cartridge declares)")
+    group.add_argument("--no-pipeline", dest="pipeline", action="store_const", const=pipeline.OFF,
+                       help="send requests straight to the cartridge with no automatic pipeline")
+
+
 def _serve_parser():
     p = argparse.ArgumentParser(prog="cold-serve",
                                 description="Verify cartridges and serve them behind one OpenAI-compatible endpoint.",
@@ -307,6 +316,7 @@ def _serve_parser():
     p.add_argument("--host", default=serve.LOOPBACK)
     p.add_argument("--port", type=int, default=8740)
     p.add_argument("--no-ui", action="store_true", help="API only: do not serve the web page at /")
+    _add_pipeline(p)
     p.add_argument("--dry-run", action="store_true", help="verify and print the plan without starting anything")
     return p
 
@@ -362,7 +372,8 @@ def _serve_live(a, verified, base, table, extra):
                     print(note, file=sys.stderr)
             print("starting llama-server (loading the base model can take a minute)...", file=sys.stderr)
             _, backend = serve.launch(exe, base, verified, extra, owner=children.append)
-        proxy = serve.make_proxy(backend, verified, a.host, a.port, ui=not a.no_ui)
+        proxy = serve.make_proxy(backend, verified, a.host, a.port, ui=not a.no_ui,
+                                 pipeline_override=getattr(a, "pipeline", None))
         root = f"http://{a.host}:{proxy.server_address[1]}"
         print(f"serving {', '.join(sorted(table))} at {root}/v1", file=sys.stderr)
         if not a.no_ui:

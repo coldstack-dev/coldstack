@@ -207,7 +207,7 @@ def test_manifest_matches_published_schema_fields(env):
     schema = json.loads((Path(__file__).parent.parent / "manifest.v2.schema.json").read_text())
     assert set(m) == set(schema["required"])
     assert set(schema["required"]) <= set(schema["properties"])
-    assert set(schema["properties"]) - set(schema["required"]) == {"eval_receipt"}
+    assert set(schema["properties"]) - set(schema["required"]) == {"eval_receipt", "pipeline"}
     assert set(m["files"]) == set(schema["properties"]["files"]["required"])
 
 

@@ -10,7 +10,12 @@ uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" 
   cold-cartridge try email-newsletter --base-model Qwen3.5-9B.gguf
 ```
 
-Short names: `email-newsletter`, `social-captions`, `anti-slop`, `substack-editor`, `context-compactor`, `ui-editorial`. Any Hugging Face `org/repo` or local `.cold`, `.cold.tar.gz` or `.gguf` path works too. Use `--backend-url` for a running llama-server and `--no-open` on headless machines.
+Short names: `email-newsletter`, `social-captions`, `anti-slop`, `substack-editor`, `context-compactor`, `ui-editorial`, `coldvoice-rewrite`, `invoice-extract`. Any Hugging Face `org/repo` or local `.cold`, `.cold.tar.gz` or `.gguf` path works too. Use `--backend-url` for a running llama-server and `--no-open` on headless machines.
+
+`cold-cartridge try coldvoice-rewrite` rewrites in two passes on one click. The base model first lists the facts in your text.
+The cartridge then writes fresh prose from that list alone, so your original draft never reaches it.
+Fact-Lock checks that every exact number survived and runs one repair pass if any went missing.
+The web UI shows the result, for example `2-pass beat rewrite · facts 4/4`; pass `--no-pipeline` to turn it off.
 
 ## Try Now with Zero Clone (`uvx`, pure CPU, 0 GB downloaded)
 
