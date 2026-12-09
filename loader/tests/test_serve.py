@@ -974,3 +974,47 @@ def test_cartridges_endpoint_lists_hot_swappable_adapters(stack, two):
 def test_a_cartridge_named_base_wins_over_the_alias(env):
     verified = [bundle.verify(env.make("base"), env.trust)]
     assert serve.parse_model_spec("base", serve.routes(verified)) == [[(0, 1.0)]]
+
+
+def test_concurrent_cross_adapter_requests_never_bypass_cache_switch_guard(two):
+    entered_alpha = threading.Event()
+    release_alpha = threading.Event()
+
+    def slow_reply(active, body):
+        if active == [0] and not entered_alpha.is_set():
+            entered_alpha.set()
+            release_alpha.wait(timeout=5)
+        return f"adapter {active}"
+
+    backend = FakeLlama([str(v.adapter) for v in two], reply=slow_reply)
+    proxy = serve.make_proxy(backend.url, two)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    url = f"http://localhost:{proxy.server_address[1]}/v1/chat/completions"
+    results = {}
+
+    def run_req(name, model):
+        results[name] = post(url, {"model": model, "cache_prompt": True,
+                                   "messages": [{"role": "user", "content": "same"}]})
+
+    try:
+        t1 = threading.Thread(target=run_req, args=("alpha1", "cold/alpha"))
+        t1.start()
+        assert entered_alpha.wait(timeout=5)
+        t2 = threading.Thread(target=run_req, args=("beta", "cold/beta"))
+        t2.start()
+        time.sleep(0.05)
+        release_alpha.set()
+        t1.join(timeout=5)
+        t2.join(timeout=5)
+        t3 = threading.Thread(target=run_req, args=("alpha2", "cold/alpha"))
+        t3.start()
+        t3.join(timeout=5)
+
+        assert all(results[k][0] == 200 for k in ("alpha1", "beta", "alpha2"))
+        observed = [(scales(b), b.get("cache_prompt")) for _, b in backend.bodies]
+        assert observed == [([1.0, 0.0], True), ([0.0, 1.0], False), ([1.0, 0.0], False)]
+    finally:
+        release_alpha.set()
+        proxy.shutdown()
+        proxy.server_close()
+        backend.close()

@@ -93,8 +93,10 @@ def _fetch_hf(repo, workdir, opener=None):
              and scan._validate_hf_rfilename(s["rfilename"]) is not None]
     top = [n for n in names if "/" not in n]
     fmt, gguf_name = _layout(top, f"hf://{repo}")
-    revision = meta.get("sha") if isinstance(meta.get("sha"), str) and re.fullmatch(r"[0-9a-f]{40}", meta["sha"]) \
-        else "main"
+    sha = meta.get("sha")
+    if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
+        _fail(f"Hugging Face API response for {repo} is missing a valid 40-hex commit sha; refusing unpinned download")
+    revision = sha
     wanted = PEFT_FILES if fmt == "peft" else (gguf_name,)
     folder = Path(workdir) / "source"
     folder.mkdir()
@@ -103,7 +105,7 @@ def _fetch_hf(repo, workdir, opener=None):
         url = f"https://huggingface.co/{repo}/resolve/{revision}/{urllib.parse.quote(name)}"
         _hf_get(opener, url, dest=folder / name)
     path = folder if fmt == "peft" else folder / gguf_name
-    return Source("hf", fmt, path, repo, None if revision == "main" else revision)
+    return Source("hf", fmt, path, repo, revision)
 
 
 def resolve_source(source, workdir, opener=None):
@@ -170,6 +172,19 @@ def _slug(text):
     return slug
 
 
+def _sanitize_base_label(raw_base, base_model_id=None):
+    """Return a clean model name or basename without leaking local filesystem paths."""
+    if base_model_id and scan.HF_REPO_RE.fullmatch(str(base_model_id).strip()):
+        return str(base_model_id).strip()
+    text = str(raw_base).strip()
+    if scan.HF_REPO_RE.fullmatch(text) and not Path(text).exists():
+        return text
+    p = Path(text)
+    if p.exists() or p.is_absolute() or text.startswith((".", "~")) or "\\" in text or ":" in text or text.count("/") > 1:
+        return p.name or "local-base"
+    return text
+
+
 def pin_base(a, adapter):
     base = Path(a.base)
     if base.is_file():
@@ -183,7 +198,7 @@ def pin_base(a, adapter):
               "serve>, or point --base at that GGUF")
     if not re.fullmatch(bundle.HEX, a.base_sha256):
         _fail("--base-sha256 must be 64 lowercase hex characters")
-    return a.base_sha256, a.base
+    return a.base_sha256, _sanitize_base_label(a.base, getattr(a, "base_model_id", None))
 
 
 def pin_runtime(a):

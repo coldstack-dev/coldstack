@@ -1004,10 +1004,13 @@ def _safetensors_tensor_problem(name: Any, entry: Any) -> str | None:
         return "tensor name is empty, too long, or holds hidden Unicode"
     if not isinstance(entry, dict) or set(entry) != {"dtype", "shape", "data_offsets"}:
         return "tensor entry must hold exactly dtype, shape, data_offsets"
-    size = SAFETENSORS_DTYPE_BYTES.get(entry["dtype"])
+    dtype = entry["dtype"]
+    if not isinstance(dtype, str):
+        return f"unsupported dtype {_bound_text(str(dtype), 32)!r}"
+    size = SAFETENSORS_DTYPE_BYTES.get(dtype)
     shape, offsets = entry["shape"], entry["data_offsets"]
     if size is None:
-        return f"unsupported dtype {_bound_text(str(entry['dtype']), 32)!r}"
+        return f"unsupported dtype {_bound_text(dtype, 32)!r}"
     if (not isinstance(shape, list) or not all(type(d) is int and d >= 0 for d in shape)
             or not isinstance(offsets, list) or len(offsets) != 2
             or not all(type(o) is int and o >= 0 for o in offsets) or offsets[0] > offsets[1]):

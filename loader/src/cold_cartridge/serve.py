@@ -209,18 +209,43 @@ def _adapter_key(stage_loras):
 
 
 def switch_tracker():
-    """Return a callable that reports whether a request's adapter set differs from the previous request's."""
-    lock = threading.Lock()
-    last = []
+    """Return a per-adapter-key gate that tracks switches and serializes cross-adapter dispatch.
 
-    def switched(stage_loras):
-        key = _adapter_key(stage_loras)
-        with lock:
-            changed = bool(last) and last[0] != key
-            last[:] = [key]
-        return changed
+    Same-adapter requests run concurrently; a request targeting a different adapter waits for
+    in-flight requests of the previous adapter to complete so backend arrival order cannot bypass
+    the `cache_prompt: false` switch guard.
+    """
+    cond = threading.Condition()
+    state = {"last": None, "has_last": False, "inflight": 0}
 
-    return switched
+    class _Guard:
+        def __init__(self, stage_loras):
+            self._key = _adapter_key(stage_loras)
+            self._entered = False
+
+        def __enter__(self):
+            with cond:
+                while state["inflight"] > 0 and state["last"] != self._key:
+                    cond.wait()
+                changed = state["has_last"] and state["last"] != self._key
+                state["last"] = self._key
+                state["has_last"] = True
+                state["inflight"] += 1
+                self._entered = True
+                return changed
+
+        def __exit__(self, exc_type, exc, tb):
+            if self._entered:
+                with cond:
+                    state["inflight"] -= 1
+                    if state["inflight"] == 0:
+                        cond.notify_all()
+            return False
+
+    def guard(stage_loras):
+        return _Guard(stage_loras)
+
+    return guard
 
 
 def _lora_payload(stage_loras, count):
@@ -385,9 +410,13 @@ def _run_sequential_pipeline(backend, path, body, stages, verified, options=None
         stage_req = apply_prompt_profile(stage_req, profile)
         stage_req["lora"] = _lora_payload(stage_loras, count)
         stage_req["stream"] = False
-        if switched is not None and switched(stage_loras):
-            stage_req["cache_prompt"] = False
-        status, _, raw = _post_backend_json(backend, path, stage_req, timeout=timeout)
+        if switched is not None:
+            with switched(stage_loras) as changed:
+                if changed:
+                    stage_req["cache_prompt"] = False
+                status, _, raw = _post_backend_json(backend, path, stage_req, timeout=timeout)
+        else:
+            status, _, raw = _post_backend_json(backend, path, stage_req, timeout=timeout)
         if status != 200:
             raise ServeError(f"pipeline stage {idx + 1} returned HTTP {status}")
         try:
@@ -826,27 +855,28 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None):
                 body = _with_system(body, options[2][0])
             body = apply_prompt_profile(body, primary_profile)
             body["lora"] = _lora_payload(stage_loras, count)
-            if switched(stage_loras):
-                body["cache_prompt"] = False
-            try:
-                encoded = json.dumps(body).encode()
-            except (ValueError, RecursionError):
-                return self._error(400, "request body is not JSON")
-            request = urllib.request.Request(backend + self.path, data=encoded,
-                                             headers={"Content-Type": "application/json"}, method="POST")
-            try:
-                response = urllib.request.urlopen(request, timeout=600)
-            except urllib.error.HTTPError as exc:
-                response = exc
-            except OSError as exc:
-                return self._error(502, f"backend unavailable: {exc}", "server_error")
-            with response:
-                self.send_response(response.status)
-                self.send_header("Content-Type", response.headers.get("Content-Type", "application/json"))
-                self.end_headers()
-                while chunk := response.read1(1 << 16):
-                    self.wfile.write(chunk)
-                    self.wfile.flush()
+            with switched(stage_loras) as changed:
+                if changed:
+                    body["cache_prompt"] = False
+                try:
+                    encoded = json.dumps(body).encode()
+                except (ValueError, RecursionError):
+                    return self._error(400, "request body is not JSON")
+                request = urllib.request.Request(backend + self.path, data=encoded,
+                                                 headers={"Content-Type": "application/json"}, method="POST")
+                try:
+                    response = urllib.request.urlopen(request, timeout=600)
+                except urllib.error.HTTPError as exc:
+                    response = exc
+                except OSError as exc:
+                    return self._error(502, f"backend unavailable: {exc}", "server_error")
+                with response:
+                    self.send_response(response.status)
+                    self.send_header("Content-Type", response.headers.get("Content-Type", "application/json"))
+                    self.end_headers()
+                    while chunk := response.read1(1 << 16):
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
 
     return Proxy((host, port), Handler, MAX_CLIENTS if limit is None else limit)
 

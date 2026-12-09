@@ -241,3 +241,37 @@ def test_wrap_help_lists_command(capsys):
     with pytest.raises(SystemExit):
         cli.main(["wrap", "--help"])
     assert "Hugging Face" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("bad_sha", [None, "", "main", "not-a-40-hex-sha", "0" * 39])
+def test_wrap_hugging_face_refuses_unpinned_or_invalid_sha(env, bad_sha):
+    hub = FakeHF({"my-lora-f16.gguf": env.adapter.read_bytes()}, sha=bad_sha)
+    with pytest.raises(bundle.BundleError, match="missing a valid 40-hex commit sha"):
+        wrap.run(hf_args(env, "org/my-lora", env.tmp / "unpinned.cold"), opener=hub)
+    assert all("/resolve/" not in u for u in hub.urls)
+
+
+def test_wrap_sanitizes_local_base_directory_path_in_receipt(env):
+    base_dir = env.tmp / "private-dir" / "my-local-base"
+    base_dir.mkdir(parents=True)
+    notice = env.tmp / "CUSTOM_NOTICE.txt"
+    notice.write_text("Apache-2.0 custom notice\n", encoding="utf-8")
+    out = env.tmp / "sanitized.cold"
+    args = wrap.parser().parse_args([
+        str(env.adapter), "--base", str(base_dir), "--base-sha256", "a" * 64,
+        "--notice", str(notice), "--runtime-sha256", "f" * 64, "--out", str(out),
+    ])
+    assert wrap.run(args) == 0
+    receipt = json.loads((env.tmp / f"{wrap._slug(env.adapter.name)}.wrap-receipt.v1.json").read_text())
+    assert receipt["base"]["model"] == "my-local-base"
+    assert str(env.tmp) not in json.dumps(receipt)
+
+
+@pytest.mark.parametrize("bad_dtype", [[], {}, 123, None])
+def test_scan_safetensors_handles_non_string_dtype_without_crash(tmp_path, bad_dtype):
+    header = json.dumps({"w": {"dtype": bad_dtype, "shape": [2], "data_offsets": [0, 4]}}).encode()
+    path = tmp_path / "bad_dtype.safetensors"
+    path.write_bytes(len(header).to_bytes(8, "little") + header + b"\x00" * 4)
+    report = scan.scan_safetensors(path)
+    assert report["flagged"] is True
+    assert any(f["severity"] == "CRITICAL" and "unsupported dtype" in f["detail"] for f in report["findings"])
