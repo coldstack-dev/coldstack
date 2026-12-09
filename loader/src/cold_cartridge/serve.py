@@ -11,6 +11,7 @@ import subprocess
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address
@@ -735,7 +736,7 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True):
             if time.monotonic() > self._deadline:
                 raise _RequestTimeout()
             self.connection.settimeout(600)
-            if ui and self.path in webui.UI_PATHS:
+            if ui and urllib.parse.urlsplit(self.path).path in webui.UI_PATHS:
                 data, headers = webui.render()
                 self.send_response(200)
                 for name, value in headers.items():

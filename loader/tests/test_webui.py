@@ -32,7 +32,7 @@ def ui_stack(two, request):
     backend.close()
 
 
-@pytest.mark.parametrize("path", ["/", "/ui"])
+@pytest.mark.parametrize("path", ["/", "/ui", "/?foo=bar", "/ui?foo=bar"])
 def test_page_is_served_with_security_headers(ui_stack, path):
     url, backend = ui_stack
     status, headers, body = get(url + path)
@@ -131,10 +131,21 @@ eval(process.argv[2] + "\nglobalThis.__run = run;");
   for (let i = 0; i < 50 && !E("model").children.length; i++) await new Promise((r) => setTimeout(r, 20));
   E("model").value = E("model").children[1].value;
   E("input").value = "We delve into a rich tapestry \u2014 truly.";
-  await __run();
+  const ctrlEnter = { key: "Enter", ctrlKey: true };
+  await Promise.all([__run(), __run(), E("input").on.keydown(ctrlEnter), E("input").on.keydown(ctrlEnter)]);
+  const runStatus = E("status").textContent;
+  const copies = [];
+  const clipboards = [undefined, { writeText: () => Promise.reject(new Error("denied")) },
+    { writeText: () => { throw new Error("blocked"); } }, { writeText: () => Promise.resolve() }];
+  for (const clipboard of clipboards) {
+    Object.defineProperty(globalThis, "navigator", { value: { clipboard }, configurable: true });
+    E("copy-after").on.click();
+    await new Promise((r) => setTimeout(r, 0));
+    copies.push(E("status").textContent);
+  }
   const rows = E("scores").children.map((tr) => tr.children.map((td) => td.textContent));
   console.log(JSON.stringify({ options: E("model").children.map((o) => o.value), after: E("after").textContent,
-    before: E("before").textContent, status: E("status").textContent, rows }));
+    before: E("before").textContent, status: runStatus, copies, rows }));
 })();
 """
 
@@ -147,15 +158,16 @@ def test_page_script_runs_end_to_end_against_the_proxy(ui_stack):
     result = subprocess.run(["node", "-e", DOM_SHIM, url, script], capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
     out = json.loads(result.stdout)
+    [(path, sent)] = backend.bodies
     assert out["options"] == ["cold/alpha", "cold/beta", "base"]
     assert out["before"] == "We delve into a rich tapestry \u2014 truly."
     assert out["after"] == "Plain words from [1]."
     assert out["status"].startswith("Done in")
+    assert out["copies"] == ["Copy is not available in this browser", "Copy failed", "Copy failed", "Copied"]
     rows = {r[0]: r[1:] for r in out["rows"]}
     assert rows["AI slop phrases"] == ["2", "0"]
     assert rows["Em-dashes"] == ["1", "0"]
     assert rows["Words"] == ["8", "4"]
-    [(path, sent)] = backend.bodies
     assert path == "/v1/chat/completions" and sent["model"] == "cold/beta"
     assert sent["cache_prompt"] is False and scales(sent) == [0.0, 1.0]
     assert sent["messages"] == [{"role": "user", "content": "We delve into a rich tapestry \u2014 truly."}]

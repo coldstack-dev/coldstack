@@ -123,9 +123,13 @@ async function loadModels() {
   } catch (e) { status("Could not load cartridges: " + e.message, true); }
 }
 
+let inFlight = false;
+
 async function run() {
+  if (inFlight) return;
   const text = $("input").value;
   if (!text.trim()) { status("Paste some text first.", true); return; }
+  inFlight = true;
   $("run").disabled = true;
   $("before").textContent = text;
   $("after").textContent = "";
@@ -145,11 +149,15 @@ async function run() {
     score(text, out, data.usage, ms);
     status("Done in " + ms + " ms");
   } catch (e) { status("Run failed: " + e.message, true); }
-  finally { $("run").disabled = false; }
+  finally { inFlight = false; $("run").disabled = false; }
 }
 
 function copy(id) {
-  navigator.clipboard.writeText($(id).textContent).then(() => status("Copied"), () => status("Copy failed", true));
+  const clip = typeof navigator === "undefined" ? null : navigator.clipboard;
+  if (!clip || typeof clip.writeText !== "function") { status("Copy is not available in this browser", true); return; }
+  try {
+    clip.writeText($(id).textContent).then(() => status("Copied"), () => status("Copy failed", true));
+  } catch (e) { status("Copy failed", true); }
 }
 
 $("run").addEventListener("click", run);
