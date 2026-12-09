@@ -306,6 +306,7 @@ def _serve_parser():
                                          "checks its adapter paths but cannot prove which bytes it loaded")
     p.add_argument("--host", default=serve.LOOPBACK)
     p.add_argument("--port", type=int, default=8740)
+    p.add_argument("--no-ui", action="store_true", help="API only: do not serve the web page at /")
     p.add_argument("--dry-run", action="store_true", help="verify and print the plan without starting anything")
     return p
 
@@ -361,8 +362,11 @@ def _serve_live(a, verified, base, table, extra):
                     print(note, file=sys.stderr)
             print("starting llama-server (loading the base model can take a minute)...", file=sys.stderr)
             _, backend = serve.launch(exe, base, verified, extra, owner=children.append)
-        proxy = serve.make_proxy(backend, verified, a.host, a.port)
-        print(f"serving {', '.join(sorted(table))} at http://{a.host}:{proxy.server_address[1]}/v1", file=sys.stderr)
+        proxy = serve.make_proxy(backend, verified, a.host, a.port, ui=not a.no_ui)
+        root = f"http://{a.host}:{proxy.server_address[1]}"
+        print(f"serving {', '.join(sorted(table))} at {root}/v1", file=sys.stderr)
+        if not a.no_ui:
+            print(f"open {root}/ in your browser to try them", file=sys.stderr)
         proxy.serve_forever()
     except KeyboardInterrupt:
         pass

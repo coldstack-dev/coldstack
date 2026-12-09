@@ -95,6 +95,10 @@ The commands below use illustrative cartridge names. Obtain signed cartridges (f
      -d '{"model": "cold/landing-page-copy", "messages": [{"role": "user", "content": "Write a landing-page headline for a local-first notes app."}]}'
    ```
 
+6. Or open `http://127.0.0.1:8740/` in your browser. Pick a cartridge, paste text, press Run, and see before and
+   after side by side with slop phrase, em-dash, word, token and latency counts. The page is self-contained and
+   makes no outside requests. Pass `--no-ui` for API-only mode.
+
 Every adapter loads once, unapplied. Each request carries its own adapter scales and turns on only the adapter its
 `model` names, so concurrent requests never share an adapter. Unknown models get a 404.
 

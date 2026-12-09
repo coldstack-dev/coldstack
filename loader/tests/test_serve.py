@@ -67,11 +67,6 @@ class FakeLlama:
 
 
 @pytest.fixture
-def two(env):
-    return [bundle.verify(env.make(cid), env.trust, env.base) for cid in ("alpha", "beta")]
-
-
-@pytest.fixture
 def stack(two):
     backend = FakeLlama([str(v.adapter) for v in two])
     proxy = serve.make_proxy(backend.url, two)
