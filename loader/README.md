@@ -2,6 +2,16 @@
 
 Zero-clone static GGUF security scanner and Ed25519-signed `.cold` v2 LoRA cartridge verifier, receipt checker, and runner for [llama.cpp](https://github.com/ggml-org/llama.cpp).
 
+## Quickstart: try a cartridge in one command
+
+```sh
+# Pulls the pinned, SHA-256 checked and scanned cartridge, serves it locally, and opens the web UI on it
+uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" \
+  cold-cartridge try email-newsletter --base-model Qwen3.5-9B.gguf
+```
+
+Short names: `email-newsletter`, `social-captions`, `anti-slop`, `substack-editor`, `context-compactor`, `ui-editorial`. Any Hugging Face `org/repo` or local `.cold`, `.cold.tar.gz` or `.gguf` path works too. Use `--backend-url` for a running llama-server and `--no-open` on headless machines.
+
 ## Try Now with Zero Clone (`uvx`, pure CPU, 0 GB downloaded)
 
 Audit any public Hugging Face GGUF / model repository (sidecars + bounded 16 MiB HTTP `Range` header inspection, no model weights downloaded, no GPU) or cryptographically verify a signed `coldcartridge-eval/v1` receipt without cloning a repository:
@@ -94,6 +104,10 @@ The commands below use illustrative cartridge names. Obtain signed cartridges (f
    curl http://127.0.0.1:8740/v1/chat/completions -H 'Content-Type: application/json' \
      -d '{"model": "cold/landing-page-copy", "messages": [{"role": "user", "content": "Write a landing-page headline for a local-first notes app."}]}'
    ```
+
+6. Or open `http://127.0.0.1:8740/` in your browser. Pick a cartridge, paste text, press Run, and see before and
+   after side by side with slop phrase, em-dash, word, token and latency counts. The page is self-contained and
+   makes no outside requests. Pass `--no-ui` for API-only mode.
 
 Every adapter loads once, unapplied. Each request carries its own adapter scales and turns on only the adapter its
 `model` names, so concurrent requests never share an adapter. Unknown models get a 404.

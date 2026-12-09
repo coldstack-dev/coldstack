@@ -82,3 +82,8 @@ def env(tmp_path):
     return SimpleNamespace(tmp=tmp_path, base=base, runtime=runtime, adapter=adapter, key=key,
                            trust_file=trust_file, trust=bundle.load_trust(trust_file),
                            license=license_file, notice=notice_file, card=card, make=make, resign=resign)
+
+
+@pytest.fixture
+def two(env):
+    return [bundle.verify(env.make(cid), env.trust, env.base) for cid in ("alpha", "beta")]

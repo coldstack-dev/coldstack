@@ -11,11 +11,13 @@ import subprocess
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address
 from pathlib import Path
 
+from cold_cartridge import webui
 from cold_cartridge.bridge import STAGE_BRIDGES
 
 LOOPBACK = str(IPv4Address(socket.INADDR_LOOPBACK))
@@ -677,7 +679,7 @@ class Proxy(ThreadingHTTPServer):
             self.slots.release()
 
 
-def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None):
+def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True):
     if not host:
         raise ServeError("listen host must not be empty; use localhost or name an interface")
     table = routes(verified)
@@ -734,7 +736,15 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None):
             if time.monotonic() > self._deadline:
                 raise _RequestTimeout()
             self.connection.settimeout(600)
-            if self.path == "/v1/models":
+            if ui and urllib.parse.urlsplit(self.path).path in webui.UI_PATHS:
+                data, headers = webui.render()
+                self.send_response(200)
+                for name, value in headers.items():
+                    self.send_header(name, value)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            elif self.path == "/v1/models":
                 self._json(200, {"object": "list", "data": models})
             elif self.path == "/v1/cartridges":
                 self._json(200, cartridges)
