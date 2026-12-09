@@ -20,6 +20,9 @@ from cold_cartridge.bridge import STAGE_BRIDGES
 
 LOOPBACK = str(IPv4Address(socket.INADDR_LOOPBACK))
 PREFIX = "cold/"
+SELECT_PREFIX = "cartridge:"
+BASE_ALIASES = frozenset(("base", "none"))
+CARTRIDGE_HEADER = "X-Cold-Cartridge"
 ROUTED = ("/v1/chat/completions", "/v1/completions")
 BODY_LIMIT = 32 << 20
 READ_TIMEOUT = 30
@@ -137,7 +140,10 @@ def routes(verified):
 
 
 def _lookup_slot(raw_id, table):
+    """Return the adapter slot for a name, or None for the base model alone ('base' or 'none')."""
     key = raw_id.strip()
+    if key.startswith(SELECT_PREFIX):
+        key = key[len(SELECT_PREFIX):].strip()
     if not key:
         raise ServeError("empty cartridge id in model specification")
     if key in table:
@@ -145,13 +151,16 @@ def _lookup_slot(raw_id, table):
     prefixed = PREFIX + key if not key.startswith(PREFIX) else key
     if prefixed in table:
         return table[prefixed]
-    raise ServeError(f"unknown model {raw_id!r}; use one of {sorted(table)}")
+    if prefixed[len(PREFIX):].lower() in BASE_ALIASES:
+        return None
+    raise ServeError(f"unknown model {raw_id!r}; use one of {sorted(table)} or 'base'")
 
 
 def parse_model_spec(model_spec, table):
-    """Parse single ('cold/a' or 'a'), simultaneous ('a+b', 'a@1.0+b@0.75'), or sequential ('a>>b') specs.
+    """Parse single ('cold/a', 'a', 'cartridge:a'), base-only ('base', 'none'), simultaneous
+    ('a+b', 'base+a', 'a@1.0+b@0.75'), or sequential ('a>>b') specs.
 
-    Returns a list of pipeline stages; each stage is a list of (slot, scale) tuples.
+    Returns a list of pipeline stages; each stage is a list of (slot, scale) tuples, empty for the base alone.
     """
     if not isinstance(model_spec, str) or not model_spec.strip():
         raise ServeError(f"model must be a string; use one of {sorted(table)}")
@@ -185,12 +194,65 @@ def parse_model_spec(model_spec, table):
             else:
                 name_part, scale = part, 1.0
             slot = _lookup_slot(name_part, table)
+            if slot is None:
+                continue
             if slot in seen_slots:
                 raise ServeError(f"duplicate adapter {name_part!r} in simultaneous stack {model_spec!r}")
             seen_slots.add(slot)
             stage_loras.append((slot, scale))
         stages.append(stage_loras)
     return stages
+
+
+def _adapter_key(stage_loras):
+    return tuple(sorted((slot, scale) for slot, scale in stage_loras if scale))
+
+
+def switch_tracker():
+    """Return a per-adapter-key gate that tracks switches and serializes cross-adapter dispatch.
+
+    Same-adapter requests run concurrently; a request targeting a different adapter waits for
+    in-flight requests of the previous adapter to complete so backend arrival order cannot bypass
+    the `cache_prompt: false` switch guard.
+    """
+    cond = threading.Condition()
+    state = {"last": None, "has_last": False, "inflight": 0, "switching": False}
+
+    class _Guard:
+        def __init__(self, stage_loras):
+            self._key = _adapter_key(stage_loras)
+            self._entered = False
+            self._owns_switch = False
+
+        def __enter__(self):
+            with cond:
+                while state["inflight"] > 0 and state["last"] != self._key:
+                    cond.wait()
+                changed = state["has_last"] and state["last"] != self._key
+                if changed:
+                    state["switching"] = True
+                    self._owns_switch = True
+                must_disable = changed or state["switching"]
+                state["last"] = self._key
+                state["has_last"] = True
+                state["inflight"] += 1
+                self._entered = True
+                return must_disable
+
+        def __exit__(self, exc_type, exc, tb):
+            if self._entered:
+                with cond:
+                    if self._owns_switch:
+                        state["switching"] = False
+                    state["inflight"] -= 1
+                    if state["inflight"] == 0:
+                        cond.notify_all()
+            return False
+
+    def guard(stage_loras):
+        return _Guard(stage_loras)
+
+    return guard
 
 
 def _lora_payload(stage_loras, count):
@@ -336,7 +398,7 @@ def _bridge_output(bridge, text):
     return out, name
 
 
-def _run_sequential_pipeline(backend, path, body, stages, verified, options=None, *, timeout=600):
+def _run_sequential_pipeline(backend, path, body, stages, verified, options=None, *, timeout=600, switched=None):
     """Execute a multi-stage ('a>>b') sequential chat pipeline and return final JSON response dict."""
     count = len(verified)
     bridges, templates, system_prompts = options or stage_options(len(stages))
@@ -348,15 +410,20 @@ def _run_sequential_pipeline(backend, path, body, stages, verified, options=None
     bridge_name = None
 
     for idx, stage_loras in enumerate(stages):
-        primary_slot = stage_loras[0][0]
-        profile = verified[primary_slot].prompt_profile
+        profile = verified[stage_loras[0][0]].prompt_profile if stage_loras else None
         stage_req = _with_system(dict(current_body), system_prompts[idx])
         if cold_raw:
             stage_req["cold_raw"] = True
         stage_req = apply_prompt_profile(stage_req, profile)
         stage_req["lora"] = _lora_payload(stage_loras, count)
         stage_req["stream"] = False
-        status, _, raw = _post_backend_json(backend, path, stage_req, timeout=timeout)
+        if switched is not None:
+            with switched(stage_loras) as changed:
+                if changed:
+                    stage_req["cache_prompt"] = False
+                status, _, raw = _post_backend_json(backend, path, stage_req, timeout=timeout)
+        else:
+            status, _, raw = _post_backend_json(backend, path, stage_req, timeout=timeout)
         if status != 200:
             raise ServeError(f"pipeline stage {idx + 1} returned HTTP {status}")
         try:
@@ -617,6 +684,14 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None):
     count = len(verified)
     models = [{"id": name, "object": "model", "owned_by": verified[slot].manifest["creator"]}
               for name, slot in table.items()]
+    cartridges = {"object": "list", "base_aliases": sorted(BASE_ALIASES), "data": [
+        {"id": verified[slot].manifest["id"], "model": name, "object": "cartridge",
+         "creator": verified[slot].manifest["creator"], "release": verified[slot].manifest["release"],
+         "architecture": verified[slot].manifest["base"]["architecture"],
+         "base_sha256": verified[slot].manifest["base"]["sha256"],
+         "adapter_bytes": verified[slot].manifest["files"]["adapter.gguf"]["bytes"]}
+        for name, slot in table.items()]}
+    switched = switch_tracker()
 
     class Handler(BaseHTTPRequestHandler):
         timeout = READ_TIMEOUT
@@ -661,6 +736,8 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None):
             self.connection.settimeout(600)
             if self.path == "/v1/models":
                 self._json(200, {"object": "list", "data": models})
+            elif self.path == "/v1/cartridges":
+                self._json(200, cartridges)
             elif self.path == "/health":
                 try:
                     with urllib.request.urlopen(backend + "/health", timeout=5) as response:
@@ -731,8 +808,14 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None):
                 return self._error(400, "request body is not JSON")
             if not isinstance(body, dict):
                 return self._error(400, "request body must be a JSON object")
-            if not isinstance(body.get("model"), str):
+            selector = body.pop("cartridge", None)
+            if selector is None:
+                selector = self.headers.get(CARTRIDGE_HEADER)
+            if selector is not None and (not isinstance(selector, str) or not selector.strip()):
+                return self._error(400, f"cartridge must be a non-empty string; use one of {sorted(table)} or 'base'")
+            if selector is None and not isinstance(body.get("model"), str):
                 return self._error(400, f"model must be a string; use one of {sorted(table)}")
+            spec = body["model"] if selector is None else selector
             unknown_stage_keys = sorted(
                 k for k in body if isinstance(k, str) and k.startswith("cold_stage_") and k not in STAGE_KEYS
             )
@@ -744,7 +827,7 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None):
                 )
             stage_args = [body.pop(key, None) for key in STAGE_KEYS]
             try:
-                stages = parse_model_spec(body["model"], table)
+                stages = parse_model_spec(spec, table)
             except ServeError as exc:
                 msg = str(exc)
                 if "unknown model" in msg:
@@ -761,7 +844,8 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None):
                 if body.get("stream"):
                     return self._error(400, "sequential '>>' pipelines do not support stream=true")
                 try:
-                    result = _run_sequential_pipeline(backend, self.path, body, stages, verified, options)
+                    result = _run_sequential_pipeline(backend, self.path, body, stages, verified, options,
+                                                      switched=switched)
                 except urllib.error.HTTPError as exc:
                     return self._error(exc.code, f"backend pipeline error: {exc.reason}", "server_error")
                 except (ServeError, OSError, ValueError, TypeError) as exc:
@@ -778,25 +862,28 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None):
                 body = _with_system(body, options[2][0])
             body = apply_prompt_profile(body, primary_profile)
             body["lora"] = _lora_payload(stage_loras, count)
-            try:
-                encoded = json.dumps(body).encode()
-            except (ValueError, RecursionError):
-                return self._error(400, "request body is not JSON")
-            request = urllib.request.Request(backend + self.path, data=encoded,
-                                             headers={"Content-Type": "application/json"}, method="POST")
-            try:
-                response = urllib.request.urlopen(request, timeout=600)
-            except urllib.error.HTTPError as exc:
-                response = exc
-            except OSError as exc:
-                return self._error(502, f"backend unavailable: {exc}", "server_error")
-            with response:
-                self.send_response(response.status)
-                self.send_header("Content-Type", response.headers.get("Content-Type", "application/json"))
-                self.end_headers()
-                while chunk := response.read1(1 << 16):
-                    self.wfile.write(chunk)
-                    self.wfile.flush()
+            with switched(stage_loras) as changed:
+                if changed:
+                    body["cache_prompt"] = False
+                try:
+                    encoded = json.dumps(body).encode()
+                except (ValueError, RecursionError):
+                    return self._error(400, "request body is not JSON")
+                request = urllib.request.Request(backend + self.path, data=encoded,
+                                                 headers={"Content-Type": "application/json"}, method="POST")
+                try:
+                    response = urllib.request.urlopen(request, timeout=600)
+                except urllib.error.HTTPError as exc:
+                    response = exc
+                except OSError as exc:
+                    return self._error(502, f"backend unavailable: {exc}", "server_error")
+                with response:
+                    self.send_response(response.status)
+                    self.send_header("Content-Type", response.headers.get("Content-Type", "application/json"))
+                    self.end_headers()
+                    while chunk := response.read1(1 << 16):
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
 
     return Proxy((host, port), Handler, MAX_CLIENTS if limit is None else limit)
 

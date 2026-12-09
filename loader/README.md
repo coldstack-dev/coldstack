@@ -32,6 +32,7 @@ uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" 
 - **`cold-cartridge scan`** (also `cold-scan`): static security audit for local `.gguf` files, sidecar JSON/Jinja configs, directories, and remote `--hf owner/repo` targets, catching trojan `tokenizer.chat_template` / Jinja SSTI, aliased covert triggers, shell execution payloads, stealth Unicode, overlapping tensors, and trailing payloads after EOF.
 - **`cold-cartridge pull` / `list`**: 1-command verified install from `catalog.json` into `${XDG_DATA_HOME:-$HOME/.local/share}/coldstack/cartridges/<id>/<id>.cold` (enforces exact SHA-256, safe tar extraction, `STATUS: CLEAN` static scan, and Ed25519 signature verification using bundled ColdStack trust keys).
 - **`cold-cartridge verify-receipt` / `sign-receipt`**: verify or issue standalone Ed25519-signed `coldcartridge-eval/v1` receipts bound to `revision`, `adapter_sha256`, `base_sha256`, and certified key pins.
+- **`cold-cartridge wrap`**: scan any LoRA adapter (local `.gguf`, PEFT safetensors folder, or Hugging Face repo), pin its base model, and package it as a signed `.cold` bundle with a JSON wrap receipt. See [Wrap an existing adapter](#wrap-an-existing-adapter).
 - **`cold-cartridge verify` / `pack` / `run` / `serve` / `keygen`**: pack and sign `.cold` v2 bundles (with optional signed `prompt_profile` defaults), run single-turn via `cold-run <id> --base <gguf> --input <file>`, and serve single or stacked cartridges behind one OpenAI-compatible endpoint on [llama.cpp](https://github.com/ggml-org/llama.cpp):
   - **Single:** `model: "cold/<id>"` or bare `"<id>"` (auto-injects signed `prompt_profile` unless `"cold_raw": true`)
   - **Simultaneous Multi-LoRA Stack:** `model: "cold/<skill>@1.0+<voice>@0.75"` (or `"<skill>+<voice>"`)
@@ -96,6 +97,39 @@ The commands below use illustrative cartridge names. Obtain signed cartridges (f
 
 Every adapter loads once, unapplied. Each request carries its own adapter scales and turns on only the adapter its
 `model` names, so concurrent requests never share an adapter. Unknown models get a 404.
+
+### Hot-swap adapters per request
+
+One base model stays loaded and each request picks its adapter. Load a whole folder of cartridges with
+`--cartridge-dir` (repeatable, and it combines with bundle paths):
+
+```sh
+cold-serve --cartridge-dir ./cartridges --base Qwen3.5-9B-Q4_K_M.gguf --trust trusted-keys.txt
+```
+
+A request picks its adapter in one of three ways. The first one present wins:
+
+1. The `cartridge` field in the JSON body. It is removed before the request reaches `llama-server`, so clients
+   that must send a fixed `model` still work.
+2. The `X-Cold-Cartridge` header.
+3. The `model` field: `cold/<id>`, `<id>`, `cartridge:<id>`, `base+<id>`, or a stack such as `<id>+<other>`.
+
+Use `base` or `none` for the base model with no adapter.
+
+```sh
+curl http://127.0.0.1:8740/v1/chat/completions -H 'Content-Type: application/json' \
+  -d '{"model": "any", "cartridge": "x-post", "messages": [{"role": "user", "content": "Announce our beta."}]}'
+curl http://127.0.0.1:8740/v1/chat/completions -H 'Content-Type: application/json' -H 'X-Cold-Cartridge: none' \
+  -d '{"model": "any", "messages": [{"role": "user", "content": "Announce our beta."}]}'
+```
+
+`GET /v1/cartridges` lists every loaded cartridge with its id, release, base pin and adapter size. An unknown
+cartridge gets a 404 and an empty or non-string one gets a 400; neither reaches the backend.
+
+When a request uses a different adapter set from the request before it, `cold-serve` sends `cache_prompt: false`, so
+the new adapter never reuses prompt cache built under another one. This matters most for hybrid models such as
+Qwen3.5, which keep recurrent state next to the KV cache. `llama-server` also clears a slot's cache when its
+adapters change; this is a second guard. Requests that keep the same adapter keep the cache.
 
 The endpoint accepts at most 32 open connections (more get a 503), bodies up to 32 MiB with an exact
 `Content-Length` (chunked bodies get a 411), and request headers and body must arrive within 30 seconds total (else 408).
@@ -173,6 +207,36 @@ and `.ts.net` host names. It cannot recognize every private name, so add your ow
 Training tools often write the local base-model path into the adapter. `--strip-metadata` keeps only the
 metadata llama.cpp needs, checks the retained fields' types and values, rewrites padding as zeros and copies the
 tensor bytes unchanged. Adapter tensor names must be canonical LoRA names, and header text must be valid UTF-8.
+
+## Wrap an existing adapter
+
+`cold-cartridge wrap` turns a LoRA adapter you already have into a `.cold` bundle. It takes a local `.gguf` adapter,
+a local PEFT folder (`adapter_config.json` + `adapter_model.safetensors`), or a Hugging Face repo
+(`org/name` or `hf://org/name`):
+
+```sh
+cold-cartridge wrap ./my-lora.gguf --base Qwen3.5-9B-Q4_K_M.gguf --sign-local --out cartridges/my-lora.cold
+cold-cartridge verify cartridges/my-lora.cold --trust cartridges/local.pub --base Qwen3.5-9B-Q4_K_M.gguf
+```
+
+What it does, in order:
+
+1. Fetches the adapter. Hugging Face downloads are pinned to the repo's current commit, and only
+   `huggingface.co` hosts are followed. Pickle weights (`.bin`, `.pt`) are refused.
+2. Runs `cold-cartridge scan` and refuses to continue on any HIGH or CRITICAL finding, such as bytes appended after
+   the tensors or a trojan template. The `.safetensors` scan checks the header, every tensor span and the metadata.
+3. Converts a PEFT adapter to GGUF with llama.cpp's `convert_lora_to_gguf.py` (on `PATH`, or pass
+   `--convert-script`), then scans the result again. Pass `--base-model-id org/name` when `--base` is a GGUF file.
+4. Pins the base. With a local base GGUF it computes the SHA-256 and checks every adapter tensor shape against it.
+   With a model name such as `--base Qwen/Qwen3.5-9B`, pass `--base-sha256` of the base GGUF you will serve.
+5. Packs and signs the bundle with metadata stripped to what llama.cpp needs. Signing options:
+   `--key <file>` uses your `cold-keygen` key, `--sign-local` creates or reuses `<creator>.key` next to the bundle,
+   and with neither the bundle is a draft signed by a throwaway key (it writes `<id>.draft.pub` so you can verify it).
+6. Writes `<id>.wrap-receipt.v1.json` next to the bundle: source and its revision, every SHA-256, the pinned base,
+   adapter size, scan status and signing key id. Local sources are recorded by file name only.
+
+Set `--id`, `--creator`, `--release`, `--license-id`, `--base-license`, `--commercial-safe`, `--license` and
+`--notice` to fill the manifest; the defaults are `local`, `0.1.0`, Apache-2.0 and not commercial-safe.
 
 ## The `.cold` v2 format
 
