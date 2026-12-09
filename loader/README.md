@@ -2,6 +2,16 @@
 
 Zero-clone static GGUF security scanner and Ed25519-signed `.cold` v2 LoRA cartridge verifier, receipt checker, and runner for [llama.cpp](https://github.com/ggml-org/llama.cpp).
 
+## Quickstart: try a cartridge in one command
+
+```sh
+# Pulls the pinned, SHA-256 checked and scanned cartridge, serves it locally, and opens the web UI on it
+uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" \
+  cold-cartridge try email-newsletter --base-model Qwen3.5-9B.gguf
+```
+
+Short names: `email-newsletter`, `social-captions`, `anti-slop`, `substack-editor`, `context-compactor`, `ui-editorial`. Any Hugging Face `org/repo` or local `.cold`, `.cold.tar.gz` or `.gguf` path works too. Use `--backend-url` for a running llama-server and `--no-open` on headless machines.
+
 ## Try Now with Zero Clone (`uvx`, pure CPU, 0 GB downloaded)
 
 Audit any public Hugging Face GGUF / model repository (sidecars + bounded 16 MiB HTTP `Range` header inspection, no model weights downloaded, no GPU) or cryptographically verify a signed `coldcartridge-eval/v1` receipt without cloning a repository:

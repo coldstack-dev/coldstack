@@ -112,6 +112,7 @@ def test_ui_request_shape_selects_the_cartridge_and_keeps_the_switch_guard(ui_st
 
 DOM_SHIM = r"""
 const BASE = process.argv[1];
+globalThis.location = { search: process.argv[3] || "" };
 const els = {};
 const E = (id) => document.getElementById(id);
 class El {

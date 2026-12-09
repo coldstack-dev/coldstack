@@ -93,7 +93,7 @@ def _verify_all(paths, trust, base, certified_key_ids=None):
 
 def _verify_snapshots(a, workdir):
     trusted = bundle.load_trust(_resolve_trust(a.trust))
-    base = bundle.stage_base(a.base, workdir, a.base_in_place)
+    base = bundle.stage_base(a.base, workdir, a.base_in_place) if a.base else None
     eff_cert = _resolve_cert_ids(a.trust, getattr(a, "certified_key_id", None))
     verified = [
         bundle.verify(p, trusted, base, Path(workdir) / f"{n}.cold", certified_key_ids=eff_cert)
@@ -367,6 +367,8 @@ def _serve_live(a, verified, base, table, extra):
         print(f"serving {', '.join(sorted(table))} at {root}/v1", file=sys.stderr)
         if not a.no_ui:
             print(f"open {root}/ in your browser to try them", file=sys.stderr)
+        if on_ready := getattr(a, "on_ready", None):
+            on_ready(root, sorted(table))
         proxy.serve_forever()
     except KeyboardInterrupt:
         pass
@@ -583,10 +585,11 @@ def main(argv=None):
         "serve": serve_main,
         "sign-receipt": sign_receipt,
         "verify-receipt": verify_receipt,
+        "try": lambda rest: importlib.import_module(".try_cmd", __package__).main(rest),
     }
     if not args or args[0] in ("-h", "--help"):
-        print("usage: cold-cartridge {scan,wrap,pull,list,keygen,pack,verify,run,serve,sign-receipt,verify-receipt}"
-              " [args...]")
+        print("usage: cold-cartridge {try,scan,wrap,pull,list,keygen,pack,verify,run,serve,sign-receipt,"
+              "verify-receipt} [args...]")
         return 0
     cmd, rest = args[0], args[1:]
     if cmd not in commands:

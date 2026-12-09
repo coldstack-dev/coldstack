@@ -119,6 +119,8 @@ async function loadModels() {
     const base = document.createElement("option");
     base.value = "base"; base.textContent = "base (no cartridge)";
     sel.appendChild(base);
+    const want = new URLSearchParams(location.search).get("model");
+    if (data.some((m) => m.id === want)) sel.value = want;
     status(data.length + " cartridge" + (data.length === 1 ? "" : "s") + " loaded");
   } catch (e) { status("Could not load cartridges: " + e.message, true); }
 }
