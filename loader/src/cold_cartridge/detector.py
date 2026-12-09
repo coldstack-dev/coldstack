@@ -51,7 +51,9 @@ def _open():
             calibration = os.path.join(root, "calibration.json")
             if os.path.isfile(calibration):
                 with open(calibration, encoding="utf-8") as handle:
-                    temperature = float(json.load(handle).get("temperature", 1.0)) or 1.0
+                    temperature = float(json.load(handle).get("temperature", 1.0))
+                if not (math.isfinite(temperature) and temperature > 0):
+                    return None
             session = onnxruntime.InferenceSession(model, providers=["CPUExecutionProvider"])
             return session, tokenizer, temperature, numpy
     except Exception:
@@ -61,15 +63,23 @@ def _open():
 
 def _onnx(loaded, text):
     session, tokenizer, temperature, numpy = loaded
+    if not (math.isfinite(temperature) and temperature > 0):
+        raise ValueError("calibration temperature must be finite and positive")
     encoded = tokenizer.encode(text)
     values = {"input_ids": encoded.ids, "attention_mask": encoded.attention_mask, "token_type_ids": encoded.type_ids}
     feeds = {i.name: numpy.array([values[i.name]], dtype=numpy.int64) for i in session.get_inputs()}
     logits = [float(v) / temperature for v in session.run(None, feeds)[0][0]]
+    if not logits or not all(math.isfinite(v) for v in logits):
+        raise ValueError("non-finite ONNX logits")
     if len(logits) == 1:
-        return 1.0 / (1.0 + math.exp(-logits[0]))
-    peak = max(logits)
-    exps = [math.exp(v - peak) for v in logits]
-    return exps[1] / sum(exps)
+        prob = 1.0 / (1.0 + math.exp(-max(-500.0, min(500.0, logits[0]))))
+    else:
+        peak = max(logits)
+        exps = [math.exp(v - peak) for v in logits]
+        prob = exps[1] / sum(exps)
+    if not (math.isfinite(prob) and 0.0 <= prob <= 1.0):
+        raise ValueError("non-finite ONNX probability")
+    return prob
 
 
 def score_ai(text, scorer=None):

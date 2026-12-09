@@ -602,3 +602,11 @@ def test_a_bad_streaming_request_is_still_a_plain_400(rewrite):
     url, backend = rewrite
     status, data = chat(url, f"cold/{CID}", " ", stream=True)
     assert status == 400 and "non-empty user message" in data["error"]["message"] and backend.bodies == []
+
+
+@pytest.mark.parametrize("bad_temp", [float("nan"), float("inf"), 0.0, -1.0])
+def test_non_finite_or_non_positive_onnx_temperature_falls_back_to_heuristic(monkeypatch, bad_temp):
+    fake_loaded = (object(), object(), bad_temp, object())
+    monkeypatch.setattr(detector, "_cache", [fake_loaded])
+    score, backend = detector.score_ai("Plain coffee tastes good in the morning.")
+    assert backend == detector.HEURISTIC and score == 0.0 and detector._cache == [None]
