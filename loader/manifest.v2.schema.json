@@ -152,6 +152,21 @@
     },
     "eval_receipt": {
       "$ref": "#/$defs/eval_receipt"
+    },
+    "pipeline": {
+      "oneOf": [
+        {"const": "two_pass_beat_rewrite"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {"const": "two_pass_beat_rewrite"},
+            "fact_lock": {"type": "boolean"},
+            "disable_thinking": {"type": "boolean"}
+          }
+        }
+      ]
     }
   },
   "$defs": {

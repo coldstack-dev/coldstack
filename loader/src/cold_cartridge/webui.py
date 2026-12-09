@@ -149,7 +149,9 @@ async function run() {
     const out = typeof msg.content === "string" ? msg.content : "";
     $("after").textContent = out;
     score(text, out, data.usage, ms);
-    status("Done in " + ms + " ms");
+    const p = data.coldstack_pipeline;
+    status((p ? "2-pass beat rewrite \u00b7 facts " + p.facts_kept + "/" + p.facts_total + " \u00b7 " : "") +
+      "Done in " + ms + " ms");
   } catch (e) { status("Run failed: " + e.message, true); }
   finally { inFlight = false; $("run").disabled = false; }
 }
