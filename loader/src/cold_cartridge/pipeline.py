@@ -9,8 +9,9 @@ DEFAULTS = {"coldvoice-rewrite-v3-9b": TWO_PASS}
 OFF = "none"
 
 NUMBER = re.compile(r"(?<![\w$€£])(?<!\d[.,])[$€£]?\d+(?:,\d{3})*(?:\.\d+)?%?(?![\w%])(?![.,]\d)")
-LIST_MARKER = re.compile(r"^[ \t]*([*_]{0,2})\d{1,3}[.)](?:\1)?(?=[ \t]|$)", re.M)
-MARKUP = re.compile(r"\*+|__|^[ \t]*#+[ \t]*")
+LIST_MARKER = re.compile(r"^[ \t]*(?:[-*+][ \t]+)?([*_]{0,2})\d{1,3}[.)](?:\1)?(?=[ \t]|$)", re.M)
+BLOCK_START = re.compile(r"^[ \t]*(?:#+[ \t]|[-*+][ \t]+|([*_]{0,2})\d{1,3}[.)](?:\1)?(?=[ \t]|$))")
+MARKUP = re.compile(r"\*+|__|^[ \t]*(?:#+[ \t]*|[-*+][ \t]+)")
 SENTENCE = re.compile(r"(?<=[.!?])\s+")
 LEAD_IN = re.compile(r"\A(?:please[ \t]+)?(?:rewrite|humani[sz]e|make[ \t]+this|fix[ \t]+this|edit[ \t]+this"
                      r"|turn[ \t]+this|polish[ \t]+this|clean[ \t]+up[ \t]+this)\b[^\n\d]*:\Z", re.I)
@@ -60,8 +61,23 @@ def kept(fact, text):
 
 def context(fact, text):
     """The source sentence holding a fact, without list numbering or markdown, so a later pass knows what it means."""
-    for line in text.splitlines():
-        for sentence in SENTENCE.split(MARKUP.sub("", LIST_MARKER.sub("", line)).strip()):
+    blocks, buf = [], []
+    for raw in text.splitlines():
+        if not raw.strip():
+            if buf:
+                blocks.append(" ".join(buf))
+                buf = []
+            continue
+        if buf and BLOCK_START.match(raw):
+            blocks.append(" ".join(buf))
+            buf = []
+        cleaned = MARKUP.sub("", LIST_MARKER.sub("", raw)).strip()
+        if cleaned:
+            buf.append(cleaned)
+    if buf:
+        blocks.append(" ".join(buf))
+    for block in blocks:
+        for sentence in SENTENCE.split(block):
             if kept(fact, sentence):
                 return sentence
     return fact

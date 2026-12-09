@@ -293,7 +293,7 @@ def test_try_coldvoice_rewrite_resolves_and_runs_the_pipeline(env, monkeypatch):
 
 @pytest.mark.parametrize("text", ["1. Pick a date.", "**1. Pick a date.**", "**1.** Pick a date.", "2) Step two",
                                   "  10. Keep it simple.", "1. **Give yourself room.**", "__2. Plan__", "3.",
-                                  "Intro\n4. Then go"])
+                                  "Intro\n4. Then go", "- 1. Read this.", "- 2) Check again", "* **3. Do it.**"])
 def test_list_numbering_is_not_a_fact(text):
     assert pipeline.numbers(text) == []
 
@@ -351,3 +351,14 @@ def test_repair_is_told_what_each_missing_figure_means():
     assert sent[2].startswith("Revise the text below so it naturally includes these exact figures: 4, 10. "
                               "What they mean:\n- reading: chapter 4\n- practice: 10 questions\n\n")
     assert "- topic: algebra" not in sent[2] and out["coldstack_pipeline"]["repaired"] is True
+
+
+def test_nested_bullet_numbering_and_wrapped_lines_keep_clean_sentence_context():
+    text = "- 1. Read chapter 4.\n\nRevenue rose by\n10% in 2024."
+    assert pipeline.numbers(text) == ["4", "10%", "2024"]
+    sent, call = calls("- reading note", "Read the note about growth.", "Read chapter 4. Revenue rose by 10% in 2024.")
+    out = pipeline.run(pipeline.normalize(pipeline.TWO_PASS), [{"role": "user", "content": text}], call)
+    assert sent[1] == pipeline.REWRITE_PROMPT + "- reading note\n- Read chapter 4.\n- Revenue rose by 10% in 2024."
+    assert "What they mean:\n- Read chapter 4.\n- Revenue rose by 10% in 2024.\n\n" in sent[2]
+    assert out["coldstack_pipeline"] == {"type": pipeline.TWO_PASS, "passes": 3, "facts_total": 3,
+                                         "facts_kept": 3, "repaired": True}
