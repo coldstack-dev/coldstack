@@ -4,6 +4,8 @@ by the MCP memory_ask tool, which reads the disk on every call and also returns 
 the real `coldmemory hook` process. Every child process gets its own state folder and never writes the
 user's usage log."""
 
+import inspect
+import os
 import re
 import subprocess
 import sys
@@ -49,6 +51,22 @@ class ColdMemory(Adapter):
         notes = self.work / "notes"
         return tuple(sorted(str(p) for p in notes.rglob("*.md"))) if notes.is_dir() else ()
 
+    def _open_client(self):
+        if "env" in inspect.signature(Client.__init__).parameters:
+            return Client(self.store, "--backend", "disk", env=self.env)
+        saved = {k: os.environ.get(k) for k in ("XDG_STATE_HOME", "COLDMEMORY_NO_USAGE_LOG")}
+        try:
+            for k in saved:
+                if k in self.env:
+                    os.environ[k] = self.env[k]
+            return Client(self.store, "--backend", "disk")
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
     def sync(self):
         self.passes += 1
         watch_cmd._live_views_pass(dict(folder=self.folder, db=self.work / "absent.sqlite", roots=()), self.passes)
@@ -59,7 +77,7 @@ class ColdMemory(Adapter):
                            capture_output=True, text=True, timeout=300, env=self.env)
             self.compiled = notes
             self.close()
-            self.client = Client(self.store, "--backend", "disk", env=self.env)
+            self.client = self._open_client()
 
     def _rule_packet(self, text):
         cites = []
@@ -102,7 +120,7 @@ class ColdMemory(Adapter):
 
     def schema_tokens(self):
         import json
-        with Client(self.store, "--backend", "disk", env=self.env) as client:
+        with self._open_client() as client:
             return tokens(client.info["instructions"] + json.dumps(client.request("tools/list")["tools"]))
 
     def close(self):

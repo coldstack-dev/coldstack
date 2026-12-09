@@ -1,13 +1,13 @@
 # Memory Arena v1 leaderboard
 
-Measured on this machine on 2026-12-08T22:13:04+00:00 (Python 3.14.4, Linux x86_64, 16 CPUs). Every number below came from running the systems here. No model was called and no money was spent.
+Measured on this machine on 2026-12-09T12:37:09+00:00 (Python 3.14.4, Linux x86_64, 8 CPUs). Every number below came from running the systems here. No model was called and no money was spent.
 
 ## 1. Past chat and note recall
 
 | Measure | ColdMemory | Plain Markdown full dump | Naive BM25 RAG |
 | --- | --- | --- | --- |
 | Facts found (%) | 100 | 100 | 100 |
-| Rules kept after a context compaction (%) | 58.4 | 22.4 | 22.4 |
+| Rules kept after a context compaction (%) | 29.6 | 22.4 | 22.4 |
 
 ## 2. Decisions and dropped rules
 
@@ -31,24 +31,24 @@ Measured on this machine on 2026-12-08T22:13:04+00:00 (Python 3.14.4, Linux x86_
 | Measure | ColdMemory | Plain Markdown full dump | Naive BM25 RAG |
 | --- | --- | --- | --- |
 | Tool list tokens loaded once | 692 | 0 | 0 |
-| Tokens added per turn, mean | 398.8 | 17,417 | 3,748.9 |
-| Tokens added per turn, max | 581 | 30,285 | 4,010 |
-| Token growth, last 50 compactions vs first 50 | 0.95 | 18.8 | 2.59 |
-| Warm answer time p50 (ms) | 15.68 | 20.42 | 1.74 |
-| Warm answer time p95 (ms) | 31.59 | 30.97 | 3.6 |
-| Warm answer time p99 (ms) | 93.14 | 35.09 | 5.03 |
-| Cold answer time p50 (ms) | 210.58 | 69.34 | 203.16 |
-| Cold answer time p95 (ms) | 341.53 | 98.12 | 239.84 |
-| Cold answer time p99 (ms) | 392.97 | 106.31 | 253.57 |
-| After-compaction answer time drift, last 50 vs first 50 | 1.18 | 15.61 | 18.27 |
-| New rule findable after (ms), p50 | 52.33 | 25.8 | 51.63 |
-| New rule findable after (ms), max | 1,031.57 | 35.29 | 62.02 |
+| Tokens added per turn, mean | 300.5 | 17,417 | 3,748.9 |
+| Tokens added per turn, max | 574 | 30,285 | 4,010 |
+| Token growth, last 50 compactions vs first 50 | 1.06 | 18.8 | 2.59 |
+| Warm answer time p50 (ms) | 24.88 | 49.55 | 1.24 |
+| Warm answer time p95 (ms) | 45.28 | 50.49 | 1.93 |
+| Warm answer time p99 (ms) | 206.17 | 50.95 | 2.41 |
+| Cold answer time p50 (ms) | 214.88 | 101.39 | 206.31 |
+| Cold answer time p95 (ms) | 270.39 | 146.88 | 257.85 |
+| Cold answer time p99 (ms) | 305.75 | 150.77 | 338.1 |
+| After-compaction answer time drift, last 50 vs first 50 | 0.97 | 16.88 | 8.4 |
+| New rule findable after (ms), p50 | 57.97 | 56.1 | 78 |
+| New rule findable after (ms), max | 1,001.38 | 57.57 | 78.86 |
 | Money spent on this run ($) | 0 | 0 | 0 |
-| Model input cost of added tokens per 10,000 turns ($) | 15.95 | 696.68 | 149.96 |
+| Model input cost of added tokens per 10,000 turns ($) | 12.02 | 696.68 | 149.96 |
 
 ## Run notes
 
-- ColdMemory: new rules never found within 20 tries: 0. Cold and warm answers scored the same on 41/50 cold runs.
+- ColdMemory: new rules never found within 20 tries: 0. Cold and warm answers scored the same on 32/50 cold runs.
 - Plain Markdown full dump: new rules never found within 20 tries: 0. Cold and warm answers scored the same on 50/50 cold runs.
 - Naive BM25 RAG: new rules never found within 20 tries: 0. Cold and warm answers scored the same on 50/50 cold runs.
 
@@ -75,5 +75,5 @@ python3 benchmarks/memory-arena/run_arena.py --out arena-results
 
 - corpus.json: `6a61bf48862c0239f8a5dc86c7553d93c9f4f107ca468f0cd8179d26c0b5e0bb`
 - tasks.json: `5c8e0dce812aa27171c972c64cfbb1f42095ba93f8684895cf6cb13ea7ac325a`
-- runner code: `7f51ffaddedc2c35b0bbb2c85923eca4f5f9af1f14750adc85a38089143d6d64`
-- results: `6223ae74517ef67c9e96f7c7d29591b78cdb8872f0fd9f47e4d30861d395c3c1`
+- runner code: `ff62028ba761d3c4f16b2533374f273b9042cfce70fe6f9fa792d32cd582d094`
+- results: `c7d1500add8077d4e41f98da211d3600aa68bcba4bc4aaf4ce235e01c7e0b256`

@@ -39,6 +39,7 @@ Add `--systems coldmemory,bm25` to run only some systems. The open test is in [s
 - Every number on the leaderboard comes from running the code here. Rows say `"source": "locally_reproduced"`.
 - A number copied from someone else's paper or site must say `"source": "published_citation"` with a
   `citation_url`, and is never mixed into a measured row.
+- In ColdMemory `0.7.0`, the cold hook's 25 ms wall-clock router deadline makes `Rules kept after a context compaction (%)` (as well as latency rows) vary with host CPU load; deterministic accuracy, stale-rule bleed, live `file:line` verification, deleted-file forget, and all Markdown/BM25 rows reproduce across machines.
 
 ## Open and sealed splits
 

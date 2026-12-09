@@ -34,7 +34,7 @@ coldmemory doctor                         # verifies Python, git, 0700 store, bu
 
 ### Client Setup (`--tools memory_ask`: `196` `o200k_base` compact `tools` JSON tokens)
 
-All examples below use `STORE="${XDG_DATA_HOME:-$HOME/.local/share}/coldmemory"` (the default store created by `coldmemory init`).
+All examples below use `STORE="${XDG_DATA_HOME:-$HOME/.local/share}/coldmemory"`. Run `coldmemory init /path/to/notes --apply` (or `coldmemory init --sessions --apply`) first so `$STORE` exists before starting `coldmemory mcp`.
 
 | Client | Setup or Config Command |
 |---|---|

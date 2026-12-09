@@ -73,8 +73,8 @@ def documents(root):
 class Client:
     """A small MCP client that talks to the real server process."""
 
-    def __init__(self, store, *options):
-        env = os.environ | {"PYTHONPATH": str(PROJECT), "PYTHONDONTWRITEBYTECODE": "1"}
+    def __init__(self, store, *options, env=None):
+        env = (os.environ if env is None else env) | {"PYTHONPATH": str(PROJECT), "PYTHONDONTWRITEBYTECODE": "1"}
         self.process = subprocess.Popen(
             [sys.executable, "-m", "coldmemory.mcp_server", "--store", str(store), "--local-unsigned", *options],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
