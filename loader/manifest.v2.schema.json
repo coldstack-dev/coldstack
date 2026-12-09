@@ -155,6 +155,8 @@
     },
     "pipeline": {
       "oneOf": [
+        {"const": null},
+        {"const": "none"},
         {"const": "two_pass_beat_rewrite"},
         {
           "type": "object",

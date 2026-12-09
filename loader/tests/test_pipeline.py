@@ -1,5 +1,6 @@
 import json
 import threading
+from pathlib import Path
 import urllib.error
 import urllib.request
 
@@ -110,7 +111,7 @@ def test_an_empty_repair_keeps_the_rewrite(rewrite):
     url, _ = rewrite
     status, data = chat(url, f"cold/{CID}")
     assert status == 200 and data["choices"][0]["message"]["content"] == DROPPED
-    assert data["coldstack_pipeline"]["passes"] == 3 and data["coldstack_pipeline"]["repaired"] is False
+    assert data["coldstack_pipeline"]["passes"] == 2 and data["coldstack_pipeline"]["repaired"] is False
 
 
 @pytest.mark.parametrize("rewrite", [Rewriter(prose=DROPPED, repair="Nothing useful.")], indirect=True)
@@ -167,6 +168,67 @@ def test_signed_manifest_can_declare_or_turn_off_the_pipeline(env):
     env.resign(path, lambda m: m.update(pipeline="none"))
     assert pipeline.resolve(bundle.verify(path, env.trust).manifest) is None
     env.resign(path, lambda m: m.update(pipeline="paraphrase"))
+    with pytest.raises(bundle.BundleError, match="invalid pipeline"):
+        bundle.verify(path, env.trust)
+
+
+def test_a_repair_that_cannot_reach_the_backend_keeps_the_rewrite():
+    replies = iter([BEATS, DROPPED])
+
+    def call(base_only, messages, sampling):
+        reply = next(replies, None)
+        if reply is None:
+            raise urllib.error.URLError("connection refused")
+        return {"choices": [{"message": {"content": reply}}]}, reply
+
+    out = pipeline.run(pipeline.normalize(pipeline.TWO_PASS), [{"role": "user", "content": DRAFT}], call)
+    assert out["choices"][0]["message"]["content"] == DROPPED
+    assert out["coldstack_pipeline"] == {"type": pipeline.TWO_PASS, "passes": 2, "facts_total": 3,
+                                         "facts_kept": 2, "repaired": False}
+
+
+@pytest.mark.parametrize("text", ["Polish sales grew 18%: demand increased.", "rewrite this: inline 18%",
+                                  "Rewrite these 3 lines:\n\n18% more", "Rewrite this:\n\n"])
+def test_text_that_only_looks_like_a_lead_in_is_kept_whole(text):
+    assert pipeline.source_text([{"role": "user", "content": text}]) == text.strip()
+
+
+def test_a_colon_in_the_first_sentence_never_drops_its_numbers(rewrite):
+    url, backend = rewrite
+    text = "Polish sales grew 18%: demand increased."
+    status, data = chat(url, f"cold/{CID}", text)
+    assert status == 200 and backend.bodies[0][1]["messages"][-1]["content"] == text
+    assert data["coldstack_pipeline"]["facts_total"] == 1
+
+
+@pytest.mark.parametrize("fact, text", [("18", "it rose 0.18 points"), ("200", "it cost 4,200"),
+                                        ("18", "it rose 18%"), ("18%", "it rose 18"), ("$4,200", "it cost 4,200")])
+def test_a_number_inside_a_different_number_does_not_count(fact, text):
+    assert not pipeline.kept(fact, text)
+
+
+def test_thousands_commas_do_not_matter_but_units_do():
+    assert pipeline.kept("$4,200", "it cost $4200.") and pipeline.kept("2025", "back in 2025.")
+    assert pipeline.numbers("0.18 and 18 and 18% and $4,200 and $4200") == ["0.18", "18", "18%", "$4,200"]
+
+
+def test_schema_and_loader_accept_the_same_pipeline_values():
+    schema = json.loads((Path(__file__).parent.parent / "manifest.v2.schema.json").read_text())
+    options = schema["properties"]["pipeline"]["oneOf"]
+    consts = [o["const"] for o in options if "const" in o]
+    (obj,) = [o for o in options if o.get("type") == "object"]
+    assert sorted(consts, key=str) == sorted([None, pipeline.OFF, *pipeline.TYPES], key=str)
+    assert set(obj["properties"]) == {"type", *pipeline.OPTIONS} and obj["properties"]["type"]["const"] in pipeline.TYPES
+    for value in consts:
+        pipeline.normalize(value)
+
+
+@pytest.mark.parametrize("value", [{"type": []}, {"type": {}}, {"type": None}, ["two_pass_beat_rewrite"]])
+def test_malformed_pipeline_types_are_refused_cleanly(env, value):
+    with pytest.raises(ValueError):
+        pipeline.normalize(value)
+    path = env.make("alpha")
+    env.resign(path, lambda m: m.update(pipeline=value))
     with pytest.raises(bundle.BundleError, match="invalid pipeline"):
         bundle.verify(path, env.trust)
 

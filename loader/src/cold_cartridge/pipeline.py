@@ -8,8 +8,9 @@ OPTIONS = {"fact_lock": True, "disable_thinking": True}
 DEFAULTS = {"coldvoice-rewrite-v3-9b": TWO_PASS}
 OFF = "none"
 
-NUMBER = re.compile(r"\$?\d+(?:,\d{3})*(?:\.\d+)?%?")
-LEAD_IN = re.compile(r"\A\s*(?:please\s+)?(?:rewrite|humani[sz]e|edit|polish|fix)\b[^:\n]{0,60}:[ \t]*\n*", re.I)
+NUMBER = re.compile(r"(?<![\w$€£])(?<!\d[.,])[$€£]?\d+(?:,\d{3})*(?:\.\d+)?%?(?![\w%])(?![.,]\d)")
+LEAD_IN = re.compile(r"\A\s*(?:please\s+)?(?:rewrite|humani[sz]e|make\s+this|fix\s+this|edit\s+this|turn\s+this"
+                     r"|polish\s+this|clean\s+up\s+this)\b[^\n\d]{0,80}:[ \t]*\n+", re.I)
 BEATS_PROMPT = ("List the facts in the text as short bullet points, one fact per line, each starting with '- '. "
                 "Copy every number, date, percentage, price and name exactly as written. "
                 "Use plain words and no phrasing from the original. Output only the bullets.")
@@ -25,7 +26,8 @@ def normalize(value):
         return None
     if isinstance(value, str):
         value = {"type": value}
-    if not isinstance(value, dict) or value.get("type") not in TYPES or not value.keys() <= {"type", *OPTIONS}:
+    if (not isinstance(value, dict) or not isinstance(value.get("type"), str) or value["type"] not in TYPES
+            or not value.keys() <= {"type", *OPTIONS}):
         raise ValueError(f"pipeline must be one of {sorted(TYPES)} or an object with type and {sorted(OPTIONS)}")
     if not all(isinstance(value.get(k, True), bool) for k in OPTIONS):
         raise ValueError(f"pipeline options {sorted(OPTIONS)} must be booleans")
@@ -40,11 +42,15 @@ def resolve(manifest, override=None):
 
 
 def numbers(text):
-    return list(dict.fromkeys(NUMBER.findall(text)))
+    """Whole numeric tokens, one per value: '$4,200' and '$4200' are the same, '0.18', '18' and '18%' are not."""
+    found = {}
+    for token in NUMBER.findall(text):
+        found.setdefault(token.replace(",", ""), token)
+    return list(found.values())
 
 
 def kept(fact, text):
-    return re.search(rf"(?<!\d){re.escape(fact)}(?!\d|[.,]\d)", text) is not None
+    return fact.replace(",", "") in {token.replace(",", "") for token in NUMBER.findall(text)}
 
 
 def source_text(messages):
@@ -55,7 +61,7 @@ def source_text(messages):
             if isinstance(content, list):
                 content = "\n".join(p.get("text", "") for p in content if isinstance(p, dict))
             if isinstance(content, str) and content.strip():
-                return LEAD_IN.sub("", content, count=1).strip()
+                return LEAD_IN.sub("", content, count=1).strip() or content.strip()
     raise ValueError("the rewrite pipeline needs a non-empty user message")
 
 
@@ -71,15 +77,16 @@ def run(config, messages, call):
     repaired, passes = False, 2
     if missing and config["fact_lock"]:
         prompt = REPAIR_PROMPT.format(missing=", ".join(missing), text=prose)
-        passes += 1
         try:
             fixed_result, fixed = call(False, [{"role": "user", "content": prompt}], None)
-        except RuntimeError:
-            fixed_result, fixed = {}, ""
-        results.append(fixed_result)
-        still = [f for f in facts if not kept(f, fixed)]
-        if fixed.strip() and len(still) < len(missing):
-            result, prose, missing, repaired = fixed_result, fixed, still, True
+        except (RuntimeError, OSError, ValueError, KeyError):
+            fixed_result = None
+        if fixed_result is not None:
+            passes += 1
+            results.append(fixed_result)
+            still = [f for f in facts if not kept(f, fixed)]
+            if fixed.strip() and len(still) < len(missing):
+                result, prose, missing, repaired = fixed_result, fixed, still, True
     usage = {k: sum((r.get("usage") or {}).get(k, 0) for r in results)
              for k in ("prompt_tokens", "completion_tokens", "total_tokens")}
     out = dict(result, usage=usage)
