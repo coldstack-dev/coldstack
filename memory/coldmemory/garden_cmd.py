@@ -8,6 +8,7 @@ to weed out bad foundations before tomorrow's agents build on top of them:
   4. Safe opt-in --quarantine (moves critical flagged notes to .coldmemory-quarantine/ with incremental manifest; never hard-deletes)
 """
 
+import bisect
 import errno
 import hashlib
 import json
@@ -322,6 +323,106 @@ def _resolve_supersedes_target(raw_sup, link_index, rel_set):
     return hits
 
 
+_NEGATION_RE = re.compile(r"\b(?:never|not|no|don'?t|avoid|stop|without|disabled?|forbidden|banned)\b", re.I)
+_BOUND_RE = re.compile(r"\bno(?:t)?\s+(?:later|earlier|more|less|fewer|sooner)\s+than\b|\bat\s+(?:most|least)\b", re.I)
+_VALUE_RE = re.compile(r"\b\d+(?:[:.]\d+)*(?:\s?(?:am|pm))?\b|\b(?:mon|tues|wednes|thurs|fri|satur|sun)days?\b", re.I)
+_NEUTRAL_WORDS = ledger.words("always never not no don't avoid stop without disable disabled forbidden banned must "
+                              "should use using only every later earlier more less fewer sooner than most least")
+
+
+_LOWER_RE = re.compile(r"(?:\bat\s+least|\bno(?:t)?\s+(?:less|fewer|earlier|sooner)\s+than)\s*$", re.I)
+_UPPER_RE = re.compile(r"(?:\bat\s+most|\bno(?:t)?\s+(?:more|later)\s+than)\s*$", re.I)
+_NUMBER_RE = re.compile(r"(\d+)(?:[:.](\d+))?(am|pm)?")
+
+
+def _number(value):
+    match = _NUMBER_RE.fullmatch(value)
+    if not match:
+        return None
+    whole, part, half = int(match[1]), int(match[2] or 0), match[3]
+    if half:
+        whole = whole % 12 + (12 if half == "pm" else 0)
+    return whole + part / 100
+
+
+def _directive(kind, store, d):
+    values, lower, upper = set(), [], []
+    for match in _VALUE_RE.finditer(d.quote):
+        value = re.sub(r"\s", "", match[0].lower()).removesuffix("s")
+        before = d.quote[:match.start()]
+        if _LOWER_RE.search(before):
+            lower.append(_number(value))
+        elif _UPPER_RE.search(before):
+            upper.append(_number(value))
+        else:
+            values.add(value)
+    return {"kind": kind, "key": d.key, "cite": d.cite(store), "decided": d.decided, "author": d.author,
+            "quote": redact.scrub(d.quote), "negated": bool(_NEGATION_RE.search(_BOUND_RE.sub(" ", d.quote))),
+            "values": values, "lower": [n for n in lower if n is not None],
+            "upper": [n for n in upper if n is not None],
+            "topic": ledger.words(d.key.replace("-", " ") + " " + _VALUE_RE.sub(" ", d.quote)) - _NEUTRAL_WORDS}
+
+
+def _impossible(a, b):
+    lows, highs = a["lower"] + b["lower"], a["upper"] + b["upper"]
+    return bool(lows and highs and max(lows) > min(highs))
+
+
+def conflict_scan(directives):
+    """Pairs of directives in force at once that share a key or two topic words and either point opposite ways
+    (one negated), name different exact values (numbers, times, weekdays) for that topic, or set bounds no
+    value can meet. Two prohibitions of different values and compatible bounds are not conflicts."""
+    by_word, by_key = defaultdict(list), defaultdict(list)
+    for index, item in enumerate(directives):
+        by_key[item["key"]].append(index)
+        for word in item["topic"]:
+            by_word[word].append(index)
+    views = [{k: item[k] for k in ("kind", "key", "cite", "quote")} for item in directives]
+    conflicts = []
+    for i, a in enumerate(directives):
+        near = {}
+        for word in a["topic"]:
+            posts = by_word[word]
+            for j in posts[bisect.bisect_right(posts, i):]:
+                near[j] = near.get(j, 0) + 1
+        close = {j for j, shared in near.items() if shared > 1}
+        close.update(j for j in by_key[a["key"]] if j > i)
+        for j in sorted(close):
+            b = directives[j]
+            if a["negated"] != b["negated"]:
+                reason = "opposite directions"
+            elif a["negated"]:
+                continue
+            elif a["values"] and b["values"] and a["values"] != b["values"]:
+                reason = "different values"
+            elif _impossible(a, b):
+                reason = "impossible bounds"
+            else:
+                continue
+            conflicts.append({"reason": reason, "shared": sorted(a["topic"] & b["topic"]), "a": views[i], "b": views[j]})
+    return conflicts
+
+
+def ledger_prescan(store, scope):
+    """Zero-model pre-scan of the scope's ledger: rules and decisions in force now that conflict, and the
+    replacement chain (supersedes pointers in history/) behind each one, cited file:line from disk."""
+    t0 = time.monotonic()
+    folder = ledger.book(store, scope)
+    base = ledger.store_of(folder)
+    directives, chains = [], []
+    for kind, where in (("rule", folder / "rules"), ("decision", folder)):
+        for d in ledger.load(where):
+            directives.append(_directive(kind, base, d))
+            versions = ledger.chain(where, d)
+            if len(versions) > 1:
+                chains.append({"kind": kind, "key": d.key, "chain": [
+                    {"cite": v.cite(base), "decided": v.decided, "author": v.author, "quote": redact.scrub(v.quote)}
+                    for v in versions]})
+    conflicts = conflict_scan(directives)
+    return {"scope": scope, "checked": len(directives), "conflicts": conflicts, "chains": chains,
+            "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2)}
+
+
 def _write_manifest_atomic(q_root, stamp, entries):
     manifest = {
         "quarantined_at": stamp,
@@ -353,7 +454,8 @@ def garden_vaults(
     if cold_days < 0:
         raise ValueError("--cold-days must be >= 0")
     targets = _resolve_vault_targets(paths=paths, store=store, scope=scope)
-    if not targets:
+    prescan = ledger_prescan(store, scope) if store is not None and scope != "public" else None
+    if not targets and not (prescan and prescan["checked"]):
         raise ValueError("provide at least one vault path or a --store with compiled bundles")
 
     now = int(time.time() if now_ts is None else now_ts)
@@ -379,6 +481,7 @@ def garden_vaults(
     active_map = {}
     protected_from_quarantine = []
     cold_stale_count = 0
+    note_chains = []
 
     def _add_finding(severity, category, vault, rel_file, line_no, detail, files=None):
         finding = {
@@ -539,6 +642,10 @@ def garden_vaults(
         for rel, fm, body, body_offset, heading, heading_line in decoded_notes:
             superseded = _is_superseded(fm) or (rel in vault_retired)
             supersedes_targets = _resolve_supersedes_target(fm.get("supersedes", ""), link_index, rel_set)
+            if supersedes_targets:
+                note_chains.append({"vault": str(root), "file": rel, "line": heading_line,
+                                    "date": str(fm.get("date") or fm.get("decided") or fm.get("updated") or ""),
+                                    "supersedes": sorted(supersedes_targets)})
 
             in_fence = False
             for local_idx, line in enumerate(body.splitlines(), start=1):
@@ -760,6 +867,15 @@ def garden_vaults(
                     continue
             quarantine_actions.append(action)
 
+    if prescan:
+        book = ledger.book(store, scope)
+        for c in prescan["conflicts"]:
+            a, b = (os.path.relpath(ledger.store_of(book) / side["cite"].rpartition(":")[0], book)
+                    for side in (c["a"], c["b"]))
+            _add_finding("warn", "rule_conflict", book, a, int(c["a"]["cite"].rpartition(":")[2]),
+                         f"{c['reason']}: {c['a']['kind']} {c['a']['cite']} \"{c['a']['quote']}\" vs "
+                         f"{c['b']['kind']} {c['b']['cite']} \"{c['b']['quote']}\"", files={a, b})
+
     elapsed_ms = round((time.monotonic() - t0) * 1000.0, 1)
     by_cat = defaultdict(int)
     by_sev = defaultdict(int)
@@ -781,6 +897,8 @@ def garden_vaults(
             "by_category": dict(sorted(by_cat.items())),
         },
         "findings": findings,
+        "ledger_prescan": prescan,
+        "note_chains": note_chains,
         "quarantined": quarantine_actions,
         "usage": {
             "enabled": bool(use_usage),
@@ -981,6 +1099,21 @@ def clean_stage(store, scope="private", *, min_age_days=14, dry_run=False, now_t
             "would_delete": would_delete, "kept": kept}
 
 
+def _chain_lines(report):
+    lines = []
+    prescan = report.get("ledger_prescan")
+    if prescan:
+        lines.append(f"Ledger pre-scan ({prescan['scope']}): {prescan['checked']} rules and decisions in force, "
+                     f"{len(prescan['conflicts'])} conflict(s), {prescan['elapsed_ms']} ms, no model calls.")
+        for c in prescan["chains"]:
+            steps = " <- supersedes <- ".join(f"{v['cite']} ({v['decided'][:10]}, {v['author']})" for v in c["chain"])
+            lines.append(f"  {c['kind']} {c['key']}: {steps}")
+    for n in report.get("note_chains", []):
+        lines.append(f"Note {n['file']}:{n['line']}{' (' + n['date'] + ')' if n['date'] else ''} supersedes "
+                     + ", ".join(n["supersedes"]))
+    return lines
+
+
 def format_report(report, *, markdown=False):
     s = report["summary"]
     u = report.get("usage") or {}
@@ -1006,7 +1139,8 @@ def format_report(report, *, markdown=False):
                 lines.append(f"| `{f['severity'].upper()}` | `{f['category']}` | `{f['file']}:{f['line']}` | {f['detail']} |")
         else:
             lines.append("Solid stone: zero contradictions, stale citations, or suspicious notes found.")
-        return "\n".join(lines)
+        chain_lines = _chain_lines(report)
+        return "\n".join(lines + ([""] + [f"- {line.strip()}" for line in chain_lines] if chain_lines else []))
 
     lines = [
         f"ColdMemory Garden - Bad Foundation Report ({report['notes_scanned']} notes, {report['elapsed_ms']} ms)",
@@ -1020,6 +1154,7 @@ def format_report(report, *, markdown=False):
         lines.append("-" * 78)
         info_part = f", {s['info']} info" if s.get("info") else ""
         lines.append(f"Total: {s['total_findings']} findings ({s['critical']} critical, {s['warn']} warnings{info_part}).")
+    lines += _chain_lines(report)
     if keepers:
         top_str = ", ".join(f"{k['file']} ({k['recalls']}x)" for k in keepers[:5])
         lines.append(f"Active keepers pinned ({len(keepers)}): {top_str}")

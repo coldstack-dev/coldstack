@@ -1350,6 +1350,17 @@ class DiskIndex:
         row = self.term_row(term)
         return row[2] if row is not None else 0
 
+    def note_keys(self, term):
+        """Yield the keys of the indexed notes that hold `term`, which may include notes since removed from disk."""
+        row = self.term_row(term)
+        numbers = [int(n) for n in self._uint32_pair(row[3], row[2])[0]] if row is not None and row[2] else []
+        for at in range(0, len(numbers), 500):
+            part = numbers[at:at + 500]
+            with self._lock:
+                rows = self._con.execute(
+                    f"SELECT key FROM notes WHERE note_id IN ({','.join('?' * len(part))})", part).fetchall()
+            yield from (key for (key,) in rows)
+
     def iter_terms(self):
         with self._lock:
             rows = self._con.execute("SELECT term FROM terms WHERE df > 0").fetchall()

@@ -22,8 +22,13 @@ from pathlib import Path
 from collections import OrderedDict
 from functools import lru_cache
 
+from . import claim_admission
 from .event_log import ProvenanceTier, verify_t0_claim
 RULE_KINDS = {'rule', 'standing_rule', 'decision'}
+OWNER_CARD = 'owner-card-global.json'
+OWNER_TOKENS = 280
+OWNER_FULL_RULES = 12
+OWNER_INDEX = 'Owner rules (_ledger/private/rules/<name>.md, line 7 unless :N; read before acting): '
 UUID_LIKE = re.compile(r'^(?:(?:mcp|thread|project|run)[-_:])?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$', re.I)
 _GENERIC_TITLES = {'untitled', 'new thread', 'new chat'}
 _ALIAS_STOP = set('''the and for that this with are was were did does have has had not but you your all can just like
@@ -96,6 +101,9 @@ def _authorize(store, eid, tier, quote=None):
     valid, reason = verify_t0_claim(store, eid, text)
     if not valid:
         raise ValueError(reason)
+    admitted, reason = claim_admission.admit(text, source_text=row['text'])
+    if not admitted:
+        raise ValueError('claim rejected: ' + reason)
     return text
 
 
@@ -114,16 +122,33 @@ def _append_rule(store, key, action, eid, rule):
 
 
 def record_rule(store, rule_key, eid, quote=None, *, scope='topic', stream='general',
-                tool_pattern='*', target_pattern='*', tier=ProvenanceTier.T0_OWNER):
+                tool_pattern='*', target_pattern='*', tier=ProvenanceTier.T0_OWNER, valid_from=None, valid_until=None):
     text = _authorize(store, eid, tier, quote)
     if scope not in ('global', 'topic', 'action') or not rule_key:
         raise ValueError('rule requires a key and global, topic or action scope')
-    event = store.db.execute('SELECT event_time,observed_time,ref_json FROM event WHERE eid=?', (eid,)).fetchone()
+    event = store.db.execute('SELECT event_time,observed_time,ref_json,text FROM event WHERE eid=?', (eid,)).fetchone()
+    reason = claim_admission.window_reason(valid_from, valid_until)
     rule = dict(rule_key=rule_key, eid=eid, quote=text, timestamp=_stamp(event[0] or event[1]),
                 scope=scope, stream=_slug(stream), tool_pattern=tool_pattern, target_pattern=target_pattern)
-    if json.loads(event['ref_json'] or '{}').get('local_owner_file'):
-        rule['spans'] = [dict(row) for row in store.db.execute('SELECT * FROM span WHERE eid=?', (eid,))]
+    rule.update({name: claim_admission.utc(value).isoformat() for name, value in
+                 (('valid_from', valid_from), ('valid_until', valid_until)) if value and not reason})
+    spans = [dict(row) for row in store.db.execute('SELECT * FROM span WHERE eid=?', (eid,))]
+    local = json.loads(event['ref_json'] or '{}').get('local_owner_file')
+    if local:
+        rule['spans'] = spans
+    files = [span for span in spans if local or _names_file(span['source_path'])]
+    for span in files if not reason else ():
+        reason = claim_admission.admit(event['text'], path=span['source_path'], byte_lo=span['byte_lo'],
+                                       byte_hi=span['byte_hi'], line_lo=span['line_lo'], line_hi=span['line_hi'])[1]
+        if reason:
+            break
+    if reason:
+        raise ValueError('claim rejected: ' + reason)
     return _append_rule(store, rule_key, 'record', eid, rule)
+
+
+def _names_file(locator):
+    return bool(locator) and '#' not in locator and Path(locator).is_absolute()
 
 
 def retire_rule(store, rule_key, eid, *, tier=ProvenanceTier.T0_OWNER):
@@ -297,29 +322,57 @@ def _rule_revisions(store, events=None, rule_key=None):
 
 
 def _hidden_rules(store, events):
+    """{hidden id: [(order, witness eid)]} from owner supersedes and retracts edges."""
     by_eid = {event['eid']: event for event in events}
     hidden = {}
     for row in store.db.execute("SELECT * FROM edge WHERE relation IN ('supersedes','retracts')"):
         witness = by_eid.get(row['witness_eid'])
         if witness and witness['tier'] == 0:
-            order = (witness['ts'], witness['log_sequence'], 0)
-            hidden[row['right_id']] = max(hidden.get(row['right_id'], order), order)
+            hidden.setdefault(row['right_id'], []).append(((witness['ts'], witness['log_sequence'], 0), row['witness_eid']))
     return hidden
 
 
-def _live_rule(store, revision, hidden):
+def _live_rule(store, revision, hidden, clock=None, waiting=()):
     rule = revision['rule']
     if revision['action'] == 'retire':
         return False
-    if any(hidden.get(eid, ('', 0, 0)) >= revision['order']
-           for eid in (rule['eid'], revision['witness_eid'], 'rule:' + rule['rule_key'] + ':' + rule['eid'])):
+    if clock is not None and not claim_admission.in_window(rule.get('valid_from'), rule.get('valid_until'), clock):
+        return False
+    if any(order >= revision['order'] and witness not in waiting
+           for eid in (rule['eid'], revision['witness_eid'], 'rule:' + rule['rule_key'] + ':' + rule['eid'])
+           for order, witness in hidden.get(eid, ())):
         return False
     return verify_t0_claim(store, rule['eid'], rule['quote'])[0]
 
 
+def _scheduled(rule, clock):
+    start = rule.get('valid_from')
+    return bool(start) and not claim_admission.window_reason(start) and not claim_admission.in_window(start, None, clock)
+
+
+def _rule_in_force(store, chain, hidden, clock):
+    """The newest revision of one rule that has started by clock, when it is live. A revision scheduled to start
+    later neither shows yet nor hides the one before it; a retire ends the rule."""
+    waiting = set()
+    for revision in reversed(chain):
+        if revision['action'] != 'retire' and _scheduled(revision['rule'], clock):
+            waiting |= {revision['rule']['eid'], revision['witness_eid']}
+            continue
+        return revision if _live_rule(store, revision, hidden, clock, waiting) else None
+    return None
+
+
+def window_edges_passed(store, clock):
+    """How many valid_from/valid_until edges of recorded rules clock has reached; it changes when one starts or ends."""
+    return sum(1 for row in rule_history(store) for name in ('valid_from', 'valid_until')
+               if row['rule'].get(name) and not claim_admission.in_window(None, row['rule'][name], clock))
+
+
 def resolve_streams(store, now=None, archive_after_days=21):
-    """Reduce the log without mutation or clock dependence unless now is supplied."""
+    """Reduce the log without mutation or clock dependence unless now is supplied; rule windows always use now,
+    the wall clock when it is not supplied."""
     clock = _date(now) if now is not None else _date(store.db.execute('SELECT max(coalesce(event_time,observed_time)) FROM event WHERE deleted=0').fetchone()[0])
+    rule_clock = clock if now is not None else datetime.now(timezone.utc)
     from .card_router import parse_time_window
     windows = [parse_time_window(label, clock) for label in ('last night', 'today', 'yesterday', 'this week')]
     events = _events(store, [(_stamp(start), _stamp(end)) for start, end in windows])
@@ -406,11 +459,12 @@ def resolve_streams(store, now=None, archive_after_days=21):
                 alias.setdefault(term, {}).setdefault(sid, 0)
                 alias[term][sid] = max(0.25, alias[term][sid])
     global_rules, action_rules = [], []
-    latest = {}
+    chains = {}
     for revision in _rule_revisions(store, events):
-        latest[revision['rule_key']] = revision
-    for revision in latest.values():
-        if not _live_rule(store, revision, hidden):
+        chains.setdefault(revision['rule_key'], []).append(revision)
+    for chain in chains.values():
+        revision = _rule_in_force(store, chain, hidden, rule_clock)
+        if revision is None:
             continue
         rule = dict(revision['rule'])
         if by_eid[rule['eid']]['ref'].get('local_owner_file'):
@@ -596,6 +650,45 @@ def _atomic(path, content, *, durable=False):
             os.unlink(name)
 
 
+def _index_item(rule):
+    span = rule['spans'][0]
+    path = span['source_path']
+    if '/_ledger/private/rules/' in path:
+        path = path.split('/_ledger/private/rules/', 1)[1].removesuffix('.md')
+    elif '/_ledger/private/' in path:
+        path = '../' + path.split('/_ledger/private/', 1)[1].removesuffix('.md')
+    else:
+        path = Path(path).stem
+    return path if span['line_lo'] == 7 else f"{path}:{span['line_lo']}"
+
+
+def _owner_entries(candidates, full):
+    return [dict(text=line, valid_from=rule.get('valid_from'), valid_until=rule.get('valid_until')) if n < full
+            else dict(item=_index_item(rule), valid_from=rule.get('valid_from'), valid_until=rule.get('valid_until'))
+            for n, (line, rule) in enumerate(candidates)]
+
+
+def _owner_fit(entries):
+    """The longest prefix of entries that fits the owner card, with "+N more" naming what was left out."""
+    def card(kept):
+        more = [dict(item=f'+{len(entries) - kept} more', valid_from=None, valid_until=None)] if kept < len(entries) else []
+        return entries[:kept] + more
+    low, high = 0, len(entries)
+    while low < high:
+        middle = (low + high + 1) // 2
+        low, high = (middle, high) if _fits(owner_card_text(card(middle)), OWNER_TOKENS) else (low, middle - 1)
+    return card(low)
+
+
+def owner_card_text(entries):
+    """Full rule lines, then one index line naming every other rule by file:line."""
+    lines = [entry['text'] for entry in entries if 'text' in entry]
+    items = [entry['item'] for entry in entries if 'item' in entry]
+    if items:
+        lines.append(OWNER_INDEX + ', '.join(items))
+    return ''.join(line + '\n' for line in lines)
+
+
 def materialize_views(store, views_dir, now=None, views=None):
     views = views or resolve_streams(store, now)
     global_rules = sorted(reversed(views['global_rules']), key=lambda r: r['timestamp'], reverse=True)
@@ -617,23 +710,30 @@ def materialize_views(store, views_dir, now=None, views=None):
         global_card['slot_a'] = kept
         global_card['overflow_count'] = len(rules) - len(kept)
         global_card['spans'] = list({(span['source_path'], span['byte_lo'], span['byte_hi'], span['sha256']): span for rule in kept for span in rule.get('spans', [])}.values())
-    owner_lines, styles = [], []
+    candidates, styles = [], []
     for rule in global_rules:
         if not rule.get('spans'):
             continue
         line = render_evidence(rule, compact=True)
         if not line:
             continue
-        style = rule['rule_key'].startswith('owner-memory:')
         intent = set(_words(rule['quote'])) - {'please', 'always', 'use', 'prefer'}
         negative = bool(re.search(r"\b(?:never|not|no|(?:don|can|won|shouldn|mustn)['’]t|cannot)\b", rule['quote'], re.I))
+        style = rule['rule_key'].startswith('owner-memory:')
         if style and any(negative == polarity and len(intent & old) / max(1, len(intent | old)) >= .6 for old, polarity in styles):
             continue
         if style:
             styles.append((intent, negative))
-        if len(owner_lines) < 8 and _fits('\n'.join(owner_lines + [line]), 120):
-            owner_lines.append(line)
-    owner = '\n'.join(owner_lines) + ('\n' if owner_lines else '')
+        candidates.append((line, rule))
+    must = max((n + 1 for n, (_, rule) in enumerate(candidates)
+                if not rule['rule_key'].startswith('owner-memory:style-')), default=0)
+    for full in range(min(len(candidates), OWNER_FULL_RULES), -1, -1):
+        entries = _owner_fit(_owner_entries(candidates, full))
+        if sum('text' in e or not e['item'].startswith('+') for e in entries) >= must:
+            break
+    else:
+        entries = _owner_fit(_owner_entries(candidates, min(len(candidates), 3)))
+    owner = owner_card_text(entries)
     consolidated = {rule['stream'] for rule in global_rules if rule['rule_key'].startswith(('owner-ledger:', 'owner-memory:'))}
     populated = [card for card in views['streams'].values() if card['sid'] not in consolidated or any(card[slot] for slot in ('slot_a', 'slot_b', 'slot_c', 'links'))]
     ordered = sorted(populated, key=lambda c: (bool(c['slot_a']), c['source_max_ts'], c['sid']), reverse=True)
@@ -680,6 +780,8 @@ def materialize_views(store, views_dir, now=None, views=None):
     outputs = {'streams.json': _json(views['streams']) + '\n', 'alias.json': _json(views['alias']) + '\n',
                'world-map.txt': world, 'owner-card-global.txt': owner}
     outputs.update({'cards/' + sid.replace(':', '_').replace('/', '_') + '.txt': text for sid, text in rendered.items()})
+    if any(e['valid_from'] or e['valid_until'] for e in entries) or (root / OWNER_CARD).exists():
+        _atomic(root / OWNER_CARD, _json(dict(entries=entries)) + '\n')
     for name, content in outputs.items():
         if name != 'streams.json':
             _atomic(root / name, content)

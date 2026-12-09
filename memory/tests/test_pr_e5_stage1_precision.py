@@ -226,7 +226,7 @@ def test_owner_memory_and_ledger_rules_share_global_card_and_explicit_rules_lead
     live_cards.materialize_views(store, tmp_path / 'views', NOW)
     owner = (tmp_path / 'views' / 'owner-card-global.txt').read_text(encoding='utf-8')
     assert 'Ship only with green checks.' in owner and 'Write receipts after every deploy.' in owner
-    assert live_cards._fits(owner, 120)
+    assert live_cards._fits(owner, live_cards.OWNER_TOKENS)
 
 
 @pytest.fixture

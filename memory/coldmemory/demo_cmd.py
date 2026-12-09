@@ -29,6 +29,7 @@ def _isolated_demo_env(cache_root):
         "COLDMEMORY_NOTE_CACHE": str(cache_root / "notes"),
         "COLDMEMORY_VECTOR_CACHE": str(cache_root / "vectors"),
         "COLDMEMORY_HYBRID": "off",
+        "COLDMEMORY_NO_USAGE_LOG": "1",
         "TMPDIR": str(tmp_sub),
         "TEMP": str(tmp_sub),
         "TMP": str(tmp_sub),

@@ -579,7 +579,8 @@ def _sync_ledger_decisions(store, folder):
         previous = latest.get(key)
         if (not previous or previous['rule']['eid'] != event['eid']
                 or previous['action'] != 'retire' and previous['rule']['scope'] != 'global'):
-            live_cards.record_rule(store, key, event['eid'], quote, scope='global', stream=decision.key)
+            live_cards.record_rule(store, key, event['eid'], quote, scope='global', stream=decision.key,
+                                   valid_from=decision.valid_from or None, valid_until=decision.valid_until or None)
     for key, revision in latest.items():
         if key.startswith('owner-ledger:') and key not in active and revision['action'] != 'retire':
             live_cards.retire_rule(store, key, revision['rule']['eid'])
@@ -588,8 +589,9 @@ def _sync_ledger_decisions(store, folder):
 def _sync_owner_rules(store, folder):
     from . import live_cards
 
+    owner_memory.adopt(folder)
     for rule in owner_memory.rules(folder):
-        if rule.author == 'provisional' and owner_memory.classify(rule.quote) is None:
+        if rule.author == 'provisional' and owner_memory.classify(rule.quote) is None and owner_memory.tentative(rule.quote):
             owner_memory.undo(folder, key=rule.key)
     history = live_cards.rule_history(store)
     latest = {row['rule_key']: row for row in history}
@@ -597,7 +599,7 @@ def _sync_owner_rules(store, folder):
     for rule in sorted(owner_memory.rules(folder), key=lambda rule: rule.decided, reverse=True):
         key = 'owner-memory:' + rule.key
         found = owner_memory.classify(rule.quote)
-        scope = 'global' if found and found[0] == 'style' else 'topic'
+        scope = 'global' if rule.author == 'owner' or not found or found[0] == 'style' else 'topic'
         event, quote = _local_owner_witness(store, rule)
         active.add(key)
         old = latest.get(key)
@@ -643,6 +645,8 @@ def _live_views_pass(om, now):
                     event_log.ingest_jsonl_transcript(store, path, 'codex' if 'codex' in str(root) else 'claude')
         files = [*om['folder'].glob('*.md'), *owner_memory.rules_folder(om['folder']).glob('*.md')]
         signature = tuple(sorted((str(path), path.stat().st_mtime_ns, path.stat().st_size) for path in files))
+        signature += tuple(str(d.path) for d in ledger.load(om['folder']))
+        signature += (live_cards.window_edges_passed(store, datetime.now(timezone.utc)),)
         signature += (store.db.execute('SELECT max(rowid) FROM event').fetchone()[0],)
         elapsed = now - om.get('views_at', float('-inf'))
         if (signature != om.get('views_signature') or elapsed >= om.get('diary_interval', DEFAULT_DIARY_INTERVAL)):

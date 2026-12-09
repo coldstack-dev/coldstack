@@ -16,6 +16,7 @@ import sys
 DEFAULT_MAX_TOKENS = 150
 DEFAULT_DEADLINE = 1.5
 DEFAULT_PROMPT_DEADLINE = 2.0
+COLD_HOOK_DEADLINE_MS = 250.0
 HOOK_CLIENTS = ("claude-code", "codex", "cursor", "opencode", "t3code", "all")
 FORMATS = ("json", "text", "cursor", "antigravity", "claude", "codex")
 _SCOPE_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -536,6 +537,15 @@ def _run_stateless_prompt(store, scope, trust_keys, local_unsigned, prompt, *,
     return push.packet(head, delta, packet_tokens, receipt) if head else delta
 
 
+def _cold_hook_deadline_ms():
+    raw = os.environ.get("COLDMEMORY_COLD_HOOK_DEADLINE_MS", "")
+    try:
+        value = float(raw)
+    except ValueError:
+        return COLD_HOOK_DEADLINE_MS
+    return value if 1.0 <= value <= 1000.0 else COLD_HOOK_DEADLINE_MS
+
+
 def _with_deadline(deadline, fn):
     from . import push
 
@@ -813,10 +823,11 @@ def _execute_hook(args, stdin_text=None, *, _min_tokens=40):
             wip_state.capture_precompact(folder, event, session=session)
 
         if clean_slate or _clean_slate_prompt(prompt_str):
+            from datetime import datetime, timezone
             from . import card_router, owner_memory
             view = folder / "views/owner-card-global.txt"
             if view.is_file() and not _pending_ledger(folder, session):
-                owner = view.read_text(encoding="utf-8").strip()
+                owner = card_router.owner_in_force(*card_router.load_owner(view.parent), datetime.now(timezone.utc)).strip()
             else:
                 owner = owner_memory.card(folder)[0] if folder.exists() else ""
             is_post_compact = name == "PostCompact" or (name == "SessionStart" and event.get("source") == "compact")
@@ -845,13 +856,15 @@ def _execute_hook(args, stdin_text=None, *, _min_tokens=40):
                 tasks = wip_state.open_tasks(folder, cwd=push._project_dir(event), session=session)
                 if tasks:
                     request["open_tasks"] = tasks
+            cold_ms = _cold_hook_deadline_ms()
+
             def deliver():
                 text = watch_socket.query_watch_socket(args.store, request,
                                                        timeout_ms=min(15, args.deadline * 1000))
                 archive, hunts = folder / "archive.sqlite", folder / "missed_hunts.sqlite"
                 return text if text is not None else card_router.route_prompt(
                     folder / "views", **request, archive_path=archive if archive.is_file() else None,
-                    missed_hunt_path=hunts if hunts.is_file() else None)
+                    missed_hunt_path=hunts if hunts.is_file() else None, deadline_ms=cold_ms, verify_cap_ms=max(10.0, cold_ms * 0.4))
             text = _with_deadline(args.deadline, deliver)
         else:
             text = None

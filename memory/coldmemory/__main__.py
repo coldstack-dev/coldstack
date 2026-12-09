@@ -2,6 +2,9 @@
 
 import sys
 
+REMOTE = ("model-dir", "base-gguf", "llama-source", "llama-server")
+
+
 def __getattr__(name):
     if name == "subprocess":
         import subprocess
@@ -30,6 +33,41 @@ def compile_(args):
     if counts["outdated_approved_notes"]:
         print(f"left out {counts['outdated_approved_notes']} approved notes because their sources changed")
     return bundle
+
+
+def train(args):
+    """Compile, train over ssh, then sign the result. The new revision is not activated."""
+    import shlex
+    import shutil
+    import subprocess
+    import tempfile
+    from pathlib import Path
+    from . import cartridge_spec as spec
+
+    bundle = compile_(args)
+    remote = f"coldmemory-{bundle.revision}"
+    command = [args.python, f"{remote}/train_cartridge.py", "--data", remote, "--out", f"{remote}/out"]
+    for name in REMOTE:
+        command += [f"--{name}", getattr(args, name.replace("-", "_"))]
+    with tempfile.TemporaryDirectory(prefix=".train-", dir=Path(args.store).expanduser() / args.id) as work:
+        upload, result = Path(work) / remote, Path(work) / "out"
+        steps = [["scp", "-q", "-r", str(upload), f"{args.host}:{remote}"],
+                 ["ssh", args.host, subprocess.list2cmdline(command)],
+                 ["scp", "-q", "-r", f"{args.host}:{remote}/out", str(result)]]
+        if args.dry_run:
+            for step in steps:
+                print("would run:", shlex.join(step))
+            return
+        upload.mkdir(mode=0o700)
+        for name in ("memory.json", "train.jsonl", "val.jsonl"):
+            shutil.copy(bundle.path / name, upload)
+        shutil.copy(Path(__file__).with_name("train_cartridge.py"), upload)
+        for step in steps:
+            subprocess.run(step, check=True)
+        trained = spec.attach(args.store, args.id, bundle.revision, result, args.key, args.creator, args.release,
+                              args.license, scope_key=args.sign_key)
+    print(f"trained revision {trained.revision} is ready but not live")
+    print(f"training data is still in {remote} on {args.host}; delete it once you have checked the result")
 
 
 def _unsigned(args, scopes):
@@ -193,24 +231,41 @@ def main(argv=None):
     import argparse
     import subprocess
     from pathlib import Path
+    from . import cartridge_spec as spec
     from . import init_cmd
 
+    from . import __version__
+    from .hook_cmd import default_store
+
     parser = argparse.ArgumentParser(prog="coldmemory", description=__doc__)
+    parser.add_argument("--version", action="version", version=f"coldmemory {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
 
-    def command(name, run, text, ident=True):
+    def command(name, run, text, ident=True, store_default=None):
         sub = commands.add_parser(name, help=text)
         sub.set_defaults(run=run)
-        sub.add_argument("--store", required=True)
+        if store_default is None:
+            sub.add_argument("--store", required=True)
+        else:
+            sub.add_argument("--store", default=store_default, help=f"default: {store_default}")
         if ident is not None:
             sub.add_argument("--id", required=ident)
         return sub
 
-    sub = command("compile", compile_, "build a bundle from notes and repos (CPU)")
-    sub.add_argument("--source", action="append", required=True, help="obsidian:/path, notion:/path or repo:/path")
-    sub.add_argument("--scope", default="private")
-    sub.add_argument("--sign-key", type=Path)
-    sub.add_argument("--policy", type=Path, help="release policy JSON for non-private scopes")
+    for name, run, text in (("compile", compile_, "build a bundle from notes and repos (CPU)"),
+                            ("train", train, "compile, train on an ssh GPU host, then sign")):
+        sub = command(name, run, text)
+        sub.add_argument("--source", action="append", required=True, help="obsidian:/path, notion:/path or repo:/path")
+        sub.add_argument("--scope", default="private")
+        sub.add_argument("--sign-key", type=Path)
+        sub.add_argument("--policy", type=Path, help="release policy JSON for non-private scopes")
+    for name in ("host", "python", *REMOTE, "key", "creator"):
+        sub.add_argument(f"--{name}", required=True)
+    sub.add_argument("--release", default="1.0.0")
+    sub.add_argument("--license", choices=(spec.PRIVATE, *spec.OPEN_LICENSES), default=spec.PRIVATE,
+                     help="private-local (default) keeps the cartridge on your machines; an open license marks it "
+                          "shareable for v2 hosts")
+    sub.add_argument("--dry-run", action="store_true", help="compile, then print the remote steps without running them")
 
     sub = command("activate", activate, "make a revision live; with no --revision, go back one")
     sub.add_argument("--revision")
@@ -218,7 +273,7 @@ def main(argv=None):
     command("approve", approve, "approve one recorded note").add_argument("entry")
     sub = command("status", status, "show what changed since compile", ident=None)
     sub.add_argument("--scope", default="private")
-    sub = command("ask", ask, "ask one question", ident=False)
+    sub = command("ask", ask, "ask one question", ident=False, store_default=str(default_store()))
     sub.add_argument("--scope", default="private")
     sub.add_argument("--backend", choices=("disk", "mock", "llama-server"), default="disk")
     sub.add_argument("--url")

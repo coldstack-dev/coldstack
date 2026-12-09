@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -380,7 +381,7 @@ def test_synced_global_cap_and_verbatim_apostrophe(fixture, tmp_path):
     settings = dict(folder=folder, db=tmp_path / 'absent.sqlite', roots=())
     watch_cmd._live_views_pass(settings, 0)
     owner = (views / 'owner-card-global.txt').read_text(encoding='utf-8')
-    assert len(owner.splitlines()) <= 8 and tokens(owner) <= 120
+    assert len(owner.splitlines()) <= live_cards.OWNER_FULL_RULES + 1 and tokens(owner) <= live_cards.OWNER_TOKENS
     assert 'number 8.' in owner and 'number 0.' not in owner
     cards = json.loads((views / 'streams.json').read_text(encoding='utf-8'))
     assert any(rule['quote'] == curly.replace('’', "'") for card in cards.values() for rule in card['slot_a'])
@@ -622,3 +623,26 @@ def test_deep_store_uses_private_short_runtime_socket(tmp_path, monkeypatch):
             preferred.close()
     finally:
         store.close()
+
+
+def test_post_compact_trims_full_owner_quotes_into_more(fixture, tmp_path):
+    from coldmemory import watch_cmd
+    root, store, views = fixture
+    folder = ledger.book(root, 'private')
+    rules = {'deploy-gate': 'Never deploy before the owner reviews the diff.',
+             'plain-words': 'Write replies in plain words without jargon.',
+             'budget-cap': 'Keep monthly cloud spend under fifty dollars.',
+             'backup-first': 'Snapshot the database before any migration runs.',
+             'quiet-hours': 'Send no pager alerts between midnight and six.',
+             'demo-data': 'Use invented customers in every public screenshot.'}
+    keys = list(rules)
+    for key, quote in rules.items():
+        ledger.decide(owner_memory.rules_folder(folder), key, quote, source='owner', author='owner')
+    watch_cmd._live_views_pass(dict(folder=folder, db=tmp_path / 'absent.sqlite', roots=()), 0)
+    card = (views / 'owner-card-global.txt').read_text(encoding='utf-8')
+    assert all(key in card for key in keys) and live_cards.OWNER_INDEX not in card, card
+    packet = hook_cmd._execute_hook(args(root, 'codex'), json.dumps(dict(hook_event_name='PostCompact',
+                                                                        session_id='new')))[1]
+    more = re.search(r'\+(\d+) more', packet)
+    assert tokens(packet) <= 150 and f'L0:{len(keys)} rules' in packet, packet
+    assert sum(key in packet for key in keys) + (int(more[1]) if more else 0) == len(keys), packet

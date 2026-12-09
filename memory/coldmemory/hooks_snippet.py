@@ -16,6 +16,9 @@ CLIENTS = (
 GROK_NOTE = ("# Grok CLI: paste into ~/.grok/config.toml (or ./.grok/config.toml), or use `grok mcp add`.\n"
              "# Grok loads ColdMemory's MCP initialize instructions natively. Its session, prompt and compact\n"
              "# hooks cannot inject model context, so there are no ColdMemory hooks for Grok.\n")
+HERMES_NOTE = ("Hermes auto-discovers ColdMemory via the hermes_agent.memory_providers entry point after "
+               "pip install coldmemory; run hermes memory setup and set COLDMEMORY_LOCAL_UNSIGNED=1 for unsigned "
+               "private-store archive recall")
 GOOSE_NOTE = ("# Goose CLI / Desktop: run `goose configure` -> Add Extension -> Command-line Extension,\n"
               "# or paste the command below. ColdMemory requires no API keys.\n")
 _SCOPE_PREFIX = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -163,9 +166,11 @@ def snippet(client, store, package_root=None, python=sys.executable, *, scope="p
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="coldmemory.hooks_snippet", description=__doc__)
-    parser.add_argument("client", choices=CLIENTS)
-    parser.add_argument("--store", required=True)
+    from .hook_cmd import default_store
+
+    parser = argparse.ArgumentParser(prog="coldmemory snippet", description=__doc__)
+    parser.add_argument("client", choices=(*CLIENTS, "hermes"))
+    parser.add_argument("--store", default=str(default_store()), help="default: %(default)s")
     parser.add_argument("--scope", default="private")
     parser.add_argument("--trust-key", metavar="SCOPE=PUBKEY")
     parser.add_argument("--local-unsigned", action="store_true")
@@ -178,6 +183,9 @@ def main(argv=None):
                         help="with --push: also print the PreCompact hook that saves marked owner lines first")
     parser.add_argument("--tools", help="comma-separated MCP tools to serve (e.g. memory_ask)")
     args = parser.parse_args(argv)
+    if args.client == "hermes":
+        print(HERMES_NOTE)
+        return
     if args.hooks and args.client != "claude-code":
         parser.error("--hooks is for claude-code")
     if args.push and args.client not in ("claude-code", "codex", "antigravity"):

@@ -452,6 +452,26 @@ def test_watch_sync_retires_leaked_provisional_rule_from_rules_and_card(folder, 
     assert [rule['quote'] for rule in streams['decisions:global']['slot_a']] == [STANDING[0]]
 
 
+def test_watch_sync_keeps_plain_standing_provisional_rules(folder, tmp_path):
+    from coldmemory import live_cards, watch_cmd
+
+    plain = ['Always dogfood ColdVoice for every voice reply before you ship anything.',
+             'Never use em dashes in anything you write for me.', 'Never put links in the first tweet of an X thread.',
+             'Never print secrets or tokens in logs.', 'Never browse or post on X with an agent browser.']
+    for i, sentence in enumerate(plain):
+        owner_memory.promote(folder, f'rule-{i}', sentence, source='owner', when=NOW)
+    owner_memory.promote(folder, 'style-neon', 'probably stop using neon', source='owner', when=NOW)
+    store = EventStore(tmp_path / 'sync-store')
+    try:
+        watch_cmd._sync_owner_rules(store, folder)
+        live_cards.materialize_views(store, tmp_path / 'views', now=NOW)
+    finally:
+        store.close()
+    assert sorted(r.quote for r in owner_memory.rules(folder)) == sorted(plain)
+    card = (tmp_path / 'views/owner-card-global.txt').read_text(encoding='utf-8')
+    assert all(sentence in card for sentence in plain), card
+
+
 @pytest.mark.parametrize('sentence', [
     'Stop using corporate hosting', 'Maybe, please stop using em dashes', 'Probably, stop using em dashes',
     'Please use plain English for the large format printer project',

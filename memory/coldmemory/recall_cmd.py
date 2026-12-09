@@ -175,7 +175,7 @@ def recall(query, *, store=None, scope=None, max_words=180, include_superseded=F
 
 
 def decide(key, text, *, store=None, scope="private", why_not=(), locked=None, source="", role=None,
-           rbac_policy=None):
+           rbac_policy=None, valid_from=None, valid_until=None):
     """Record or replace the owner's decision for key; returns the same dict as `coldmemory decide --json`.
 
     With role set, the role must be allowed to write scope, checked before any ledger file is touched."""
@@ -184,7 +184,8 @@ def decide(key, text, *, store=None, scope="private", why_not=(), locked=None, s
     rbac.role_stack(_store(store), role, rbac_policy, [scope], access="write")
     folder = ledger.book(_store(store), scope)
     why_not = [why_not] if isinstance(why_not, str) else list(why_not)
-    return ledger.as_dict(ledger.decide(folder, key, text, source=source, why_not=why_not, locked=locked), folder)
+    return ledger.as_dict(ledger.decide(folder, key, text, source=source, why_not=why_not, locked=locked,
+                                        valid_from=valid_from, valid_until=valid_until), folder)
 
 
 def main(argv=None):

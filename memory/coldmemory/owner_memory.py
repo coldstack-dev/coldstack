@@ -17,12 +17,13 @@ import hashlib
 import json
 import os
 import re
+import stat
 import subprocess
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import ledger
+from . import claim_admission, ledger
 from .redact import scrub
 
 CARD_TOKENS = 150
@@ -181,6 +182,11 @@ def local(sentence, found=None):
                 or PROJECT_NAMED.search(sentence))
 
 
+def tentative(sentence):
+    return bool(SPECULATIVE.search(sentence) or TEMPORARY.search(sentence) or TASK.search(sentence)
+                or PROJECT_NAMED.search(sentence))
+
+
 def classify(sentence):
     """(class, immediate) for one owner sentence, or None. Restrictions and style only; grants are not rules, and
     hedged, temporary or task-bound requests are not standing rules."""
@@ -229,6 +235,34 @@ def _zone2(folder, zone, key, row):
 def rules(folder):
     """Standing owner rules in force, newest first."""
     return ledger.load(rules_folder(folder))
+
+
+def adopt(folder):
+    """Make hand-written rule files load: tighten your own regular files to 0600 and add a key/decided/author header
+    where one is missing. Links, other users' files and group- or world-writable files are left alone."""
+    for path in sorted(rules_folder(folder).glob("*.md")):
+        try:
+            info = os.lstat(path)
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022
+                    or not ledger.KEY.fullmatch(path.stem)):
+                continue
+            if stat.S_IMODE(info.st_mode) != 0o600:
+                os.chmod(path, 0o600)
+            if ledger._read(path):
+                continue
+            lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+            fenced = bool(lines) and lines[0].strip() == "---"
+            end = next((n for n, line in enumerate(lines[1:], 1) if line.strip() == "---"), 0) if fenced else 0
+            present = {line.partition(":")[0].strip() for line in lines[1:end]}
+            decided = datetime.fromtimestamp(info.st_mtime, timezone.utc).replace(microsecond=0).isoformat()
+            head = "".join(f"{name}: {value}\n" for name, value in (("key", path.stem), ("decided", decided),
+                           ("author", "owner"), ("source", "hand-written")) if name not in present)
+            if not head:
+                continue
+            body = lines[1:] if end else ["---\n", *lines]
+            ledger._write(path, "---\n" + head + "".join(body))
+        except (OSError, UnicodeDecodeError, ValueError):
+            continue
 
 
 def promote(folder, key, quote, *, source, when=None):
@@ -285,6 +319,9 @@ def observe(folder, text, *, line=None, source="", when=None, created_by="user",
         if not found and not granted:
             continue
         key = rule_key(found[0] if found else "grant", sentence)
+        if not claim_admission.admit(sentence, source_text=words)[0]:
+            outcomes.append(("rejected", key))
+            continue
         quote = scrub(sentence)
         if granted:
             reason = "grants a permission; only the owner can confirm it"
@@ -318,8 +355,10 @@ def undo(folder, name="", *, when=None, key=None):
         target = next((r for r in found if r.author == "provisional"), None)
     if target is None:
         return None
-    ledger.forget(rules_folder(folder), target.key)
-    row = {"key": target.key, "quote": target.quote, "when": (when or datetime.now(timezone.utc)).isoformat()}
+    when = when or datetime.now(timezone.utc)
+    when = when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+    ledger.forget(rules_folder(folder), target.key, when=when)
+    row = {"key": target.key, "quote": target.quote, "when": when.isoformat()}
     ledger._mkdir(Path(folder))
     fd = os.open(Path(folder) / "retracted.jsonl", os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "a", encoding="utf-8") as out:

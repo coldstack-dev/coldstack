@@ -5,6 +5,7 @@ import copy
 import datetime
 import hashlib
 import heapq
+import itertools
 import sys
 import json
 import math
@@ -61,6 +62,11 @@ FUZZY_WEIGHT = 0.85
 FEEDBACK_TERMS = 20
 FEEDBACK_WEIGHT = 0.7
 QUOTE_WORDS = 45
+SEMANTIC_LEAD = 1.0
+CHAIN_HOPS = 2
+QUESTION_WORDS = frozenset(
+    "what where when who why how which does did do is are was were can could would should the a an in on at for "
+    "to of my our we i please tell show give find list".split())
 CONTEXT_CHARS = 160
 CONTEXT = "\n  context: "
 NO_MATCH = "No verified match in local files. Do not guess: search the repo or ask the owner."
@@ -407,14 +413,15 @@ def make_backend(name, bundle, url=None):
 
 
 class Hit:
-    __slots__ = ("key", "section", "score", "coverage", "replaces")
+    __slots__ = ("key", "section", "score", "coverage", "replaces", "meaning_only")
 
-    def __init__(self, key, section, score, coverage, replaces=""):
+    def __init__(self, key, section, score, coverage, replaces="", meaning_only=False):
         self.key = key
         self.section = section
         self.score = score
         self.coverage = coverage
         self.replaces = replaces
+        self.meaning_only = meaning_only
 
     def __eq__(self, other):
         if type(self) is not type(other):
@@ -1442,7 +1449,7 @@ class Engine:
             lex_cov = sum(map(self._idf, sorted(matched))) / total if wanted else 0.0
             slot = key if per_note == 1 else (key, matched_section)
             raw_sim = dense_scores.get(slot, 0.0)
-            sem_floor = 0.25 if getattr(getattr(self.dense, "encoder", None), "_is_embedding_bag", False) else 0.50
+            sem_floor = self._sem_floor()
             sem_span = 0.22
             sem_cov = max(0.0, min(1.0, (raw_sim - sem_floor) / sem_span)) if raw_sim >= sem_floor else 0.0
             coverage = max(lex_cov, sem_cov)
@@ -1462,7 +1469,8 @@ class Engine:
                     continue
                 seen_sections.add((target, section))
                 seen_counts[target] = seen_counts.get(target, 0) + 1
-                hits.append(Hit(target, section, score, coverage, key if target != key else ""))
+                hits.append(Hit(target, section, score, coverage, key if target != key else "",
+                                not matched and sem_cov > 0))
         hits = self._exact_fallback(query, hits[:limit], limit)
         if self._disk_index is not None:
             self._disk_index.trim_mmap()
@@ -1616,13 +1624,13 @@ class Engine:
                 break
         return last, f"{quote} {' '.join(words[:room])}"
 
-    def _unmarked(self, hits, query, recalled=(), *, linked=False):
-        """Find strong hits on one topic that disagree without any replacement marker.
+    def _unmarked(self, hits, query, recalled=(), *, linked=False, floor=MIN_COVERAGE):
+        """Find hits at or above `floor` on one topic that disagree without any replacement marker.
 
         Return (hits without the older side, warning lines, keys those warnings name, {older key: newer key})."""
         notes, dropped, warnings, keys = self.corpus.notes, {}, [], []
         wanted = set(terms(query))
-        strong = [h for h in hits if (linked or h.coverage >= MIN_COVERAGE) and not notes[h.key].stale]
+        strong = [h for h in hits if (linked or h.coverage >= floor) and not notes[h.key].stale]
         shown = {h.key for h in strong}
         strong += [Hit(k, _lead(notes[k]), 0.0, 0.0) for k in dict.fromkeys(recalled)
                    if k in notes and k not in shown and notes[k].sections and not notes[k].stale]
@@ -1756,14 +1764,117 @@ class Engine:
         targets = [k for k in map(lambda k: _final(replaced, k), targets) if notes[k].sections]
         return [found.get(k) or Hit(k, _lead(notes[k]), 0.0, 0.0) for k in list(dict.fromkeys(targets))[:3]]
 
+    def _sem_floor(self):
+        return 0.25 if getattr(getattr(self.dense, "encoder", None), "_is_embedding_bag", False) else 0.50
+
+    def _unknown_names(self, query):
+        """Words the query capitalizes, other than question or function words, that no live current note holds."""
+        notes = self.corpus.notes
+        unknown = []
+        for word in re.findall(r"[A-Za-z0-9]+", query):
+            term = _stem(word.lower())
+            if not word[0].isupper() or word.lower() in QUESTION_WORDS or term in STOP:
+                continue
+            if not any(self.corpus.has(key) and not notes[key].stale and self._reread([key])
+                       for key in self._disk_index.note_keys(term)):
+                unknown.append(word)
+        return unknown
+
+    def _grounded(self, query, word, row, spread):
+        """True when `word` alone scores line `row` above zero and strictly above every other current note's lines, and
+        leaving it out of the query costs that line at least SEMANTIC_LEAD spreads: the model reads the word as part
+        of what that line says."""
+        alone = self.dense.line_scores(word, self.corpus)
+        chosen = self.dense.line_meta[row][0]
+        if not alone[row] > 0 or any(alone[i] >= alone[row] for i in self.dense.current_rows(self.corpus)
+                                     if self.dense.line_meta[i][0] != chosen):
+            return False
+        rest = self.dense.line_scores(re.sub(rf"\b{re.escape(word)}\b\s*", "", query), self.corpus)
+        mine = self.dense.line_scores(query, self.corpus)[row]
+        return (mine - rest[row]) / spread >= SEMANTIC_LEAD
+
+    def _semantic_only(self, query):
+        """The meaning model's top line, when it scores above the meaning floor, clearly beats every other note's
+        best line, and every unknown name in the query is grounded in that line; the hit is that one line, so the
+        quote is the line that matched. Failing that, the top whole note under the same floor and lead, when the
+        query names nothing unknown."""
+        if self.dense is None:
+            return None
+        floor, unknown, hit = self._sem_floor(), self._unknown_names(query), None
+        line = self.dense.line_lead(query, self.corpus)
+        if line is not None:
+            row, key, section, score, lead, spread = line
+            if score >= floor and lead >= SEMANTIC_LEAD and all(self._grounded(query, w, row, spread) for w in unknown):
+                hit = key, section
+        note = self.dense.lead(query, self.corpus) if hit is None and not unknown else None
+        if note is not None and note[2] >= floor and note[3] >= SEMANTIC_LEAD:
+            hit = note[:2]
+        if hit is None or self.corpus.notes[hit[0]].stale or not self.corpus.notes[hit[0]].sections:
+            return None
+        return Hit(*hit, 0.0, WEAK_COVERAGE)
+
+    def _clue(self, key, section, wanted):
+        """The section line holding the most of `wanted`, as a one-line section, or None."""
+        note_lines = self.corpus.notes[key].lines
+        begin, heading, end = section
+        lines = [n for n in range(begin, end) if note_lines[n].strip() and not note_lines[n].startswith("#")]
+        counts = {n: len(wanted & set(terms(note_lines[n]))) for n in lines}
+        best = max(lines, key=lambda n: (counts[n], -n), default=None)
+        return (best, heading, best + 1) if best is not None and counts[best] else None
+
+    def _chain(self, query, first, dropped, hops):
+        """`first` cut to its matching line, then the notes linked to it by names that line adds, ending on a note
+        that holds a query word `first` lacks. Each hop is the best current match that contains every new name and
+        that no other note contradicts or replaces. Return (hits, the words each hit's quote must keep, the out-of-date
+        notes the hops stand in for), or ([], [], []) when no chain lands within `hops` hops."""
+        notes, key_index = self.corpus.notes, self.key_index
+        asked = set(terms(query))
+        left = {t for t in asked if not self._in_note(t, key_index[first.key])} if hops > 0 else set()
+        names = {_stem(w.lower()) for w in re.findall(r"\b[A-Z][A-Za-z0-9]*", query)} - QUESTION_WORDS
+        clue = self._clue(first.key, first.section, asked) if left and not names & left else None
+        if clue is None:
+            return [], [], []
+        chain, links, seen, kept = [Hit(first.key, clue, first.score, first.coverage)], [], set(asked), 0
+        for _ in range(hops):
+            names = {w.lower() for w in re.findall(r"\b[A-Z][A-Za-z0-9]*", notes[chain[-1].key].lines[chain[-1].section[0]])}
+            wanted = {_stem(w) for w in names} - seen - STOP
+            if not wanted:
+                break
+            seen |= wanted
+            hop_query = " ".join(sorted(wanted | left))
+            found, _ = self.search(hop_query, BRIEF_NOTES)
+            used = {h.key for h in chain}
+            found = [h for h in found if h.key not in used and all(self._in_note(t, key_index[h.key]) for t in wanted)]
+            found, _, disputed, _ = self._unmarked(found, hop_query, floor=0)
+            hit = next((h for h in found if h.key not in dropped and h.key not in disputed
+                        and not notes[h.key].stale), None)
+            if hit is None or (clue := self._clue(hit.key, hit.section, wanted)) is None:
+                break
+            chain.append(Hit(hit.key, clue, hit.score, hit.coverage, hit.replaces))
+            links.append(wanted)
+            if left & set(terms(notes[hit.key].lines[clue[0]])):
+                kept = len(chain)
+        if not kept:
+            return [], [], []
+        last = chain[kept - 1]
+        landing = left & set(terms(notes[last.key].lines[last.section[0]]))
+        needs = [(links[n - 1] if n else set()) | (links[n] if n < kept - 1 else landing) for n in range(kept)]
+        return chain[:kept], needs, [h.replaces for h in chain[1:kept] if h.replaces]
+
     def ask(self, query, max_words=180, *, top_k=None, reference_date=None):
         return self._stable(lambda: self._brief(query, max_words, top_k=top_k, reference_date=reference_date))
 
     def _brief(self, query, max_words, *, top_k=None, reference_date=None):
-        hits, stale = self.search(query, BRIEF_NOTES if top_k is None else max(1, int(top_k)),
-                                  reference_date=reference_date)
+        cap = None if top_k is None else max(1, int(top_k))
+        hits, stale = self.search(query, cap or BRIEF_NOTES, reference_date=reference_date)
         extra = min(EXTRA_COVERAGE, hits[0].coverage) if hits else EXTRA_COVERAGE
         hits = [h for rank, h in enumerate(hits) if h.coverage >= max(WEAK_COVERAGE, extra if rank >= HITS else 0)]
+        weak = not (hits and hits[0].coverage >= MIN_COVERAGE)
+        lone = self._semantic_only(query) if weak or any(h.meaning_only for h in hits) else None
+        hits = [Hit(h.key, lone.section, h.score, h.coverage, h.replaces, True) if h.meaning_only else h
+                for h in hits if not h.meaning_only or (lone and h.key == lone.key)]
+        if lone and not (hits and hits[0].coverage >= MIN_COVERAGE):
+            hits = [lone, *(h for h in hits if h.key != lone.key)][:cap]
         text, reason, named = self._synthesis(query) if self.backend else ("", "", [])
         notes = self.corpus.notes
         recalled = [k for key in named if key in notes
@@ -1785,61 +1896,92 @@ class Engine:
         hits = hits[:1] + proposed + hits[1:] if strong else proposed + hits
         if not hits:
             return "\n".join([NO_MATCH, withheld] if reason else [NO_MATCH]), []
-        header = DATA_WARNING if strong else f"{WEAK}\n{DATA_WARNING}"
-        warnings = []
-        for key in stale:
+
+        def out_of_date(key):
             newer = ", ".join(notes[k].path for k in self.corpus.current(key)) or "no current note"
-            warnings.append((f"- {notes[key].path} is out of date. Replaced by: {newer}", [key]))
-        if conflicts:
-            warnings.append(("\n".join(conflicts), conflict_keys))
-        if text:
-            synthesis = [(f"Synthesized Context ({self.backend.label}; its cited files are live, current and "
-                          f"unchanged, but the wording is not proof)\n{text}", named)]
-        else:
-            synthesis = [(withheld, [])] if reason else []
-        reserved = sum(len(part.split()) for part, _ in [*warnings, *synthesis]) + 2 * bool(warnings)
-        used, keys, sources, extra, share = len(header.split()), [], [], [], QUOTE_WORDS
+            return f"- {notes[key].path} is out of date. Replaced by: {newer}", [key]
 
-        def add(group, text, cited=()):
-            nonlocal used
-            size = len(text.split())
-            if used + size <= max_words or not sources:
-                group.append(text)
-                keys.extend(cited)
-                used += size
+        def render(hits, added=()):
+            """Return (brief, cited keys, the warning and synthesis parts it shows), warning about `added` last."""
+            header = DATA_WARNING if strong else f"{WEAK}\n{DATA_WARNING}"
+            warnings = [out_of_date(key) for key in stale]
+            if conflicts:
+                warnings.append(("\n".join(conflicts), conflict_keys))
+            warnings += [out_of_date(key) for key in added if key not in stale]
+            if text:
+                synthesis = [(f"Synthesized Context ({self.backend.label}; its cited files are live, current and "
+                              f"unchanged, but the wording is not proof)\n{text}", named)]
+            else:
+                synthesis = [(withheld, [])] if reason else []
+            reserved = sum(len(part.split()) for part, _ in [*warnings, *synthesis]) + 2 * bool(warnings)
+            used, keys, sources, extra, share = len(header.split()), [], [], [], QUOTE_WORDS
 
-        def add_source(hit, section, group=sources):
-            path, limit = notes[hit.key].path, share
-            state = f"[{self._state(hit.key)}{', proposed by recall' if hit.key in keys_proposed else ''}]"
-            if not sources:
-                limit = max(1, min(limit, max_words - used - len(f"- {path} {state}".split())))
-            first, last, quote = self._quote(hit.key, section, query, limit)
-            where = f"{path}:{first}" + (f"-{last}" if last > first else "")
-            context = "; ".join(f'L{n} "{text}"' for n, text in self._context(hit.key, section, first)
-                                if n < first)
-            entry = f"- {where} {state}\n  \"{quote}\""
-            if context and (sources or used + len(f"{entry}{CONTEXT}{context}".split()) <= max_words):
-                entry += CONTEXT + context
-            add(group, entry, [hit.key])
+            def add(group, text, cited=()):
+                nonlocal used
+                size = len(text.split())
+                if used + size <= max_words or not sources:
+                    group.append(text)
+                    keys.extend(cited)
+                    used += size
 
-        add_source(hits[0], hits[0].section)
-        share = max(MIN_QUOTE_WORDS, min(QUOTE_WORDS, (max_words - used - reserved) // max(1, len(hits) - 1) - SOURCE_WORDS))
-        for warning, cited in warnings:
-            add(extra, ("" if extra else "Stale notes\n") + warning, cited)
-        for hit in hits[1:]:
-            if hit.key in keys_proposed:
-                add_source(hit, hit.section)
-        for part, cited in synthesis:
-            add(extra, part, cited)
-        for hit in hits[1:]:
-            if hit.key not in keys_proposed:
-                add_source(hit, hit.section)
-        decision = decision_section(notes[hits[0].key])
-        if decision and decision != hits[0].section:
-            second = []
-            add_source(hits[0], decision, second)
-            sources[1:1] = second
-        return "\n".join([header, *sources, *extra]), keys
+            def add_source(hit, section, group=sources):
+                path, limit = notes[hit.key].path, share
+                state = f"[{self._state(hit.key)}{', proposed by recall' if hit.key in keys_proposed else ''}]"
+                if not sources:
+                    limit = max(1, min(limit, max_words - used - len(f"- {path} {state}".split())))
+                first, last, quote = self._quote(hit.key, section, query, limit)
+                where = f"{path}:{first}" + (f"-{last}" if last > first else "")
+                context = "; ".join(f'L{n} "{text}"' for n, text in self._context(hit.key, section, first)
+                                    if n < first)
+                entry = f"- {where} {state}\n  \"{quote}\""
+                if context and (sources or used + len(f"{entry}{CONTEXT}{context}".split()) <= max_words):
+                    entry += CONTEXT + context
+                add(group, entry, [hit.key])
+
+            add_source(hits[0], hits[0].section)
+            share = max(MIN_QUOTE_WORDS, min(QUOTE_WORDS, (max_words - used - reserved) // max(1, len(hits) - 1) - SOURCE_WORDS))
+            for warning, cited in warnings:
+                add(extra, ("" if extra else "Stale notes\n") + warning, cited)
+            for hit in hits[1:]:
+                if hit.key in keys_proposed:
+                    add_source(hit, hit.section)
+            for part, cited in synthesis:
+                add(extra, part, cited)
+            for hit in hits[1:]:
+                if hit.key not in keys_proposed:
+                    add_source(hit, hit.section)
+            decision = decision_section(notes[hits[0].key])
+            if decision and decision != hits[0].section:
+                second = []
+                add_source(hits[0], decision, second)
+                sources[1:1] = second
+            return "\n".join([header, *sources, *extra]), keys, extra
+
+        plain = render(hits)
+        hops = CHAIN_HOPS if cap is None else min(CHAIN_HOPS, cap - 1)
+        chain, needs, added = self._chain(query, hits[0], replaced, hops)
+        if chain:
+            chained = {h.key for h in chain}
+            brief, keys, _ = render((chain + [h for h in hits[1:] if h.key not in chained])[:cap], added)
+            shown = scrub(self._deliver(brief, keys, max_words))
+            if all(part in brief for part in plain[2]) and all(
+                    need <= set(terms(self._shown(shown, h.key))) for h, need in zip(chain, needs)):
+                return brief, keys
+        return plain[:2]
+
+    def _deliver(self, brief, keys, max_words):
+        """The brief as the caller receives it."""
+        return brief
+
+    def _shown(self, brief, key):
+        """The first quote `brief` shows for `key`, or ""."""
+        path = self.corpus.notes[key].path
+        lines = brief.split("\n")
+        for title, quote in itertools.pairwise(lines):
+            where = title[2:].rpartition(" [")[0].rpartition(":")[0]
+            if title.startswith("- ") and quote.startswith('  "') and where and (path == where or path.endswith("/" + where)):
+                return quote
+        return ""
 
     def locate(self, topic, top_k=5, *, per_note=1, reference_date=None):
         def build():

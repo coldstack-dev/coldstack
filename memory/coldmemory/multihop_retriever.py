@@ -423,7 +423,10 @@ class DiskEngine(Engine):
             keys = checked.union(keys)
         else:
             text, keys = super()._brief(query, max_words, top_k=top_k, reference_date=reference_date)
+        return self._deliver(text, keys, max_words), keys
+
+    def _deliver(self, brief, keys, max_words):
         notes = [self.corpus.notes[k] for k in set(keys)]
         paths = sorted((note.path for note in notes), key=len, reverse=True)
         base = os.path.commonpath([os.path.dirname(note.source.root) for note in notes] or ["/"])
-        return disk_brief(text, paths, base, max_words), keys
+        return disk_brief(brief, paths, base, max_words)

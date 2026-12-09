@@ -449,11 +449,12 @@ def action_guardrails(store, tool_name, targets):
     from pathlib import Path
     if not store or not (Path(store) / "_ledger/private/events.sqlite").is_file():
         return []
+    from datetime import datetime, timezone
     from . import event_log, live_cards
     try:
         events = event_log.EventStore(store)
         try:
-            rules = live_cards.resolve_streams(events)["action_rules"]
+            rules = live_cards.resolve_streams(events, datetime.now(timezone.utc))["action_rules"]
         finally:
             events.close()
     except (OSError, sqlite3.Error):

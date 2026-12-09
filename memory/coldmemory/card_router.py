@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import cold_archive, live_cards, seen_links
+from . import claim_admission, cold_archive, live_cards, seen_links
 from .hook_cmd import CLEAN_SLATE_PREFIX
 from .push import TOKEN_PATTERN, tokens
 
@@ -80,17 +80,46 @@ def _joined_tokens(*sizes):
     return max(words, -(-(chars + max(0, count - 1)) // 3))
 
 
+def _rule_count(lines):
+    index = live_cards.OWNER_INDEX
+    return sum(len([item for item in line[len(index):].split(', ') if not re.fullmatch(r'\+\d+ more', item)])
+               if line.startswith(index) else 1 for line in lines)
+
+
+def _drop_owner_line(lines):
+    """Shrink the owner card by one step without losing a rule silently: the last full line folds into the index line
+    as name:line, and when only the index is left its last name becomes part of "+N more"."""
+    index = live_cards.OWNER_INDEX
+    if not lines[-1].startswith(index):
+        lines.append(index)
+    items = [item for item in lines[-1][len(index):].split(', ') if item]
+    more = items and re.fullmatch(r'\+(\d+) more', items[-1])
+    named, extra = (items[:-1], int(more[1])) if more else (items, 0)
+    if len(lines) > 1:
+        cited = re.search(r'\(_ledger/private/(rules/)?([^()]+?)\.md:(\d+)\)$', lines.pop(-2))
+        if cited:
+            named.insert(0, ('' if cited[1] else '../') + cited[2] + ('' if cited[3] == '7' else ':' + cited[3]))
+        else:
+            extra += 1
+    elif len(named) > 1:
+        named, extra = named[:-1], extra + 1
+    else:
+        lines.pop()
+        return
+    lines[-1] = index + ', '.join(named + ([f'+{extra} more'] if extra else []))
+
+
 def _clean_slate(owner, limit):
     lines = owner.splitlines()
     while lines:
         body = '\n'.join(lines)
-        rules = sum(line.startswith('- ') for line in lines)
+        rules = _rule_count(line for line in lines if line.startswith(('- ', live_cards.OWNER_INDEX)))
         receipt = f'[ColdMemory: 0 tok | L0:{rules} rules | L1:0 streams | L2:0 cards | clean-slate]'
         for _ in range(3):
             receipt = re.sub(r': \d+ tok', f': {tokens(body + chr(10) + receipt)} tok', receipt, count=1)
         if tokens(body + '\n' + receipt) <= limit:
             return body + '\n' + receipt
-        lines.pop()
+        _drop_owner_line(lines)
     return ''
 
 
@@ -108,14 +137,43 @@ def _cover_query(items, query):
 
 
 def empty_snapshot():
-    return dict(streams={}, alias={}, owner='', world='', documents={}, frequencies=Counter(), average=1, seen_links={})
+    return dict(streams={}, alias={}, owner='', world='', documents={}, frequencies=Counter(), average=1, seen_links={},
+                owner_entries=[])
+
+
+def load_owner(views_dir):
+    """(owner card text, [{text, valid_from, valid_until}] per card entry). The text is rebuilt from the entries, so
+    it always matches their windows. Views written before the entries file existed have no entries; an unreadable
+    one gives no lines."""
+    root = Path(views_dir)
+    try:
+        held = json.loads((root / live_cards.OWNER_CARD).read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        return (root / 'owner-card-global.txt').read_text(encoding='utf-8'), []
+    except (OSError, ValueError):
+        return '', []
+    entries = held.get('entries') if isinstance(held, dict) else None
+    if not (isinstance(entries, list) and all(isinstance(e, dict) and isinstance(e.get('text', e.get('item')), str)
+                                              for e in entries)):
+        return '', []
+    return live_cards.owner_card_text(entries), entries
+
+
+def owner_in_force(owner, entries, clock):
+    """The owner card rebuilt from the entries whose valid_from/valid_until window holds at clock. An entry that
+    spans several lines stays or goes whole."""
+    if not entries:
+        return owner
+    return live_cards.owner_card_text([e for e in entries if claim_admission.in_window(e.get('valid_from'),
+                                                                                       e.get('valid_until'), clock)])
 
 
 def load_views(views_dir, with_seen_links=True):
     root = Path(views_dir)
-    snapshot = dict(streams=json.loads((root / 'streams.json').read_text(encoding='utf-8')),
+    owner, owner_entries = load_owner(root)
+    snapshot = dict(streams=json.loads((root / 'streams.json').read_text(encoding='utf-8')), owner=owner,
+                owner_entries=owner_entries,
                 alias=json.loads((root / 'alias.json').read_text(encoding='utf-8')),
-                owner=(root / 'owner-card-global.txt').read_text(encoding='utf-8'),
                 world=(root / 'world-map.txt').read_text(encoding='utf-8'),
                 seen_links=(seen_links.load_index(root) or {}) if with_seen_links else {})
 
@@ -146,13 +204,14 @@ def _restricted(snapshot, allowed_scopes):
 
 def route_prompt(views_dir, prompt, cwd=None, turn_kind='turn', max_tokens=480,
                  deadline_ms=25.0, now=None, tz_name=None, clean_slate=False, archive_path=None,
-                 missed_hunt_path=None, open_tasks=None, allowed_scopes=None):
+                 missed_hunt_path=None, open_tasks=None, allowed_scopes=None, verify_cap_ms=10.0):
     views = Path(views_dir)
     spare = archive_path or missed_hunt_path or open_tasks
     snapshot = (empty_snapshot() if spare and not (views / 'streams.json').is_file()
                 else load_views(views, with_seen_links='://' in prompt))
     return route_snapshot(snapshot, prompt, cwd, turn_kind, max_tokens, deadline_ms, now, tz_name, clean_slate,
-                          archive_path, missed_hunt_path, open_tasks=open_tasks, allowed_scopes=allowed_scopes)
+                          archive_path, missed_hunt_path, open_tasks=open_tasks, allowed_scopes=allowed_scopes,
+                          verify_cap_ms=verify_cap_ms)
 
 
 def _named(name, sid, prompt):
@@ -182,10 +241,13 @@ def _wake_dusty(archive_path, prompt, streams, end, stat_cache, deadline_ms, all
 
 def route_snapshot(snapshot, prompt, cwd=None, turn_kind='turn', max_tokens=480,
                    deadline_ms=25.0, now=None, tz_name=None, clean_slate=False, archive_path=None,
-                   missed_hunt_path=None, open_tasks=None, allowed_scopes=None):
+                   missed_hunt_path=None, open_tasks=None, allowed_scopes=None, verify_cap_ms=10.0):
     """With allowed_scopes set, cards, dusty archive cards, learned hints and the owner's private lines outside
     those scopes are dropped before scoring, and scores use only the allowed cards. A card with no scope is dropped."""
     limit = max(0, min(int(max_tokens), 150 if turn_kind == 'post_compact' else 495))
+    clock = live_cards._date(now or datetime.now(timezone.utc))
+    if snapshot.get('owner_entries'):
+        snapshot = dict(snapshot, owner=owner_in_force(snapshot['owner'], snapshot['owner_entries'], clock))
     hot_sids = snapshot['streams']
     if allowed_scopes is not None:
         private = 'private' in allowed_scopes
@@ -197,7 +259,6 @@ def route_snapshot(snapshot, prompt, cwd=None, turn_kind='turn', max_tokens=480,
     seen = [seen_links.header(url, entry) for url, entry in
             seen_links.lookup(snapshot.get('seen_links'), prompt, allowed_scopes=allowed_scopes)]
     end = time.monotonic() + max(0, deadline_ms) / 1000
-    clock = live_cards._date(now or datetime.now(timezone.utc))
     query = set(_terms(prompt)) | _compounds(prompt, snapshot)
     if re.search(r'\b(?:links?|articles?|papers?|sources?|references?)\b', prompt, re.I) and re.search(r'\b(?:share|shared|send|sent|give|gave|quote|cite|my)\b', prompt, re.I):
         query.add('links')
@@ -240,6 +301,13 @@ def route_snapshot(snapshot, prompt, cwd=None, turn_kind='turn', max_tokens=480,
         ranked.append((score, sid))
     verified_cache = {}
     stat_cache = {}
+    verify_end = None
+
+    def verify_left():
+        nonlocal verify_end
+        if verify_end is None:
+            verify_end = min(end, time.monotonic() + verify_cap_ms / 1000)
+        return max(0, (verify_end - time.monotonic()) * 1000)
     ordered = sorted(ranked, key=lambda pair: (personal and streams[pair[1]].get('corpus') == 'third_party', -pair[0], pair[1]))
     selected = ordered[:3]
     if 'links' in query:
@@ -247,8 +315,7 @@ def route_snapshot(snapshot, prompt, cwd=None, turn_kind='turn', max_tokens=480,
             return bool(re.search(r'index|reading|papers', streams[sid]['name'] + ' ' + sid, re.I))
         owner_links = 'links:owner' if any(streams.get('links:owner', {}).get(slot) for slot in ('slot_a', 'slot_b', 'slot_c', 'links')) else None
         def verified_index(sid):
-            budget = max(0, min(10.0, (end - time.monotonic()) * 1000))
-            verified_cache[sid] = live_cards.verify_card_spans(streams[sid], deadline_ms=budget, now=clock, stat_cache=stat_cache)
+            verified_cache[sid] = live_cards.verify_card_spans(streams[sid], deadline_ms=verify_left(), now=clock, stat_cache=stat_cache)
             return any(item.get('spans') for item in verified_cache[sid]['slot_b'])
         curated = next((sid for _, sid in ordered if index_like(sid) and any(item.get('spans') for item in streams[sid]['slot_b'])
                         and verified_index(sid)), None)
@@ -286,7 +353,7 @@ def route_snapshot(snapshot, prompt, cwd=None, turn_kind='turn', max_tokens=480,
             top_only = wip_state.render_compact_tasks(active_tasks[:1], max_task_room)
             min_task_room = tokens(top_only) + 1 if top_only else 0
             while owner_lines and (limit - tokens('\n'.join(owner_lines)) - receipt_room - 1) < min_task_room:
-                owner_lines.pop()
+                _drop_owner_line(owner_lines)
             owner = '\n'.join(owner_lines)
         avail_for_tasks = limit - (tokens(owner) + 1 if owner else 0) - receipt_room
         task_budget = min(140, max(0, avail_for_tasks))
@@ -295,13 +362,13 @@ def route_snapshot(snapshot, prompt, cwd=None, turn_kind='turn', max_tokens=480,
             task_lines = task_block.splitlines()
     elif owner_lines and tokens(owner) + receipt_room > limit:
         while owner_lines and tokens('\n'.join(owner_lines)) + receipt_room > limit:
-            owner_lines.pop()
+            _drop_owner_line(owner_lines)
         owner = '\n'.join(owner_lines)
     lines = [owner] if owner else []
     if task_lines:
         lines.extend(task_lines)
     lines.extend(seen)
-    rules = len(owner.splitlines()) if owner else 0
+    rules = _rule_count(owner.splitlines()) if owner else 0
     world_count = 0
     world_text = None
     if turn_kind in ('session_start', 'post_compact', 'first_turn'):
@@ -321,10 +388,9 @@ def route_snapshot(snapshot, prompt, cwd=None, turn_kind='turn', max_tokens=480,
     if world_text and (withheld or room < 0):
         lines.remove(world_text)
     card_budget = min(400, max(0, limit - tokens('\n'.join(lines)) - receipt_room - 1))
-    verify_end = min(end, time.monotonic() + .010)
     any_evidence = False
     for card_index, (_, sid) in enumerate(selected):
-        card = verified_cache.get(sid) or live_cards.verify_card_spans(streams[sid], deadline_ms=max(0, (verify_end-time.monotonic())*1000), now=clock,
+        card = verified_cache.get(sid) or live_cards.verify_card_spans(streams[sid], deadline_ms=verify_left(), now=clock,
                                                                        stat_cache=stat_cache)
         total += len(streams[sid].get('spans', []))
         valid += len(card['spans'])
@@ -332,6 +398,8 @@ def route_snapshot(snapshot, prompt, cwd=None, turn_kind='turn', max_tokens=480,
         summaries = set()
         for slot, label in (('slot_a', 'T0_OWNER'), ('slot_b', 'reality'), ('slot_c', 'agent says')):
             items = card[slot]
+            if slot == 'slot_a':
+                items = [item for item in items if claim_admission.in_window(item.get('valid_from'), item.get('valid_until'), clock)]
             if window and slot != 'slot_a':
                 items = [item for item in items if window[0] <= live_cards._date(item['timestamp']) < window[1]]
             if window and slot in ('slot_b', 'slot_c'):

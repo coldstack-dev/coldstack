@@ -6,7 +6,8 @@ line. Updating a key moves the old file to history/ and links the two with super
 superseded decision is never served as current. Each option the owner ruled out is one `why not:` line after
 the words, so it keeps its own file:line. turns.jsonl keeps each owner turn, with secrets redacted, the
 moment it is said, so the query tool finds it at once; short confirmations ("yes, do it") keep the end of the
-proposal they answered and feed NOW's 48 hour recent list.
+proposal they answered and feed NOW's 48 hour recent list. An optional valid_from/valid_until window (UTC) limits
+when a decision is in force; replacing or forgetting a decision closes its window and keeps it in history/.
 """
 
 import contextlib
@@ -20,6 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import claim_admission
 from .cartridge_spec import _check_private
 from .redact import scrub
 
@@ -27,6 +29,7 @@ KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 CAPTURE = re.compile(r"^\s*(remember|decided|decision|rule)\s*:\s*(.+)$", re.I | re.M)
 WHY_NOT = re.compile(r"^\s*(?:why[ -]?not|rejected)\s*:\s*(.+)$", re.I)
 WHY_NOT_LINE = "why not: "
+HEADING = re.compile(r"#{1,6}\s")
 WHY_NOT_MAX = 8
 CONFIRM = re.compile(r"^\s*(yes|yep|yeah|ok|okay|go|go ahead|do it|approved|agreed|sounds good|ship it|lgtm|"
                      r"launch it|merge it)\b", re.I)
@@ -53,6 +56,9 @@ class Decision:
     why_not: tuple = ()
     why_not_lines: tuple = ()
     locked: bool = False
+    valid_from: str = ""
+    valid_until: str = ""
+    retracted: bool = False
 
     def cite(self, base):
         return f"{os.path.relpath(self.path, base)}:{self.line}"
@@ -102,22 +108,53 @@ def _read(path):
         return None
     end = lines.index("---", 1)
     meta = dict(line.partition(": ")[::2] for line in lines[1:end])
-    body = [(n, text) for n, text in enumerate(lines[end + 1:], end + 2) if text.strip()]
+    body = [(n, text) for n, text in enumerate(lines[end + 1:], end + 2) if text.strip() and not HEADING.match(text)]
     if not body or not KEY.fullmatch(meta.get("key", "")):
         return None
     rejected = [(n, text[len(WHY_NOT_LINE):]) for n, text in body[1:] if text.startswith(WHY_NOT_LINE)]
     return Decision(meta["key"], body[0][1], meta.get("decided", ""), meta.get("author", "owner"),
                     meta.get("source", ""), meta.get("supersedes", ""), path, body[0][0],
-                    tuple(text for _, text in rejected), tuple(n for n, _ in rejected), meta.get("locked") == "true")
+                    tuple(text for _, text in rejected), tuple(n for n, _ in rejected), meta.get("locked") == "true",
+                    meta.get("valid_from", ""), meta.get("valid_until", ""), meta.get("retracted") == "true")
 
 
-def load(folder):
-    """Decisions in force, newest first."""
+def in_force(d, at, *, since_decided=False):
+    """True while at (an aware datetime) is inside the decision's window. With since_decided, a decision without
+    valid_from starts when it was decided, which is what a past-date question needs."""
+    if since_decided and not d.valid_from and _seconds(d.decided) > at.timestamp():
+        return False
+    return claim_admission.in_window(d.valid_from, d.valid_until, at)
+
+
+def load(folder, as_of=None):
+    """Decisions in force now, or at as_of (an ISO-8601 time with an offset), newest first. A key whose newest
+    version starts later keeps its earlier version from history/ until then; an expired one is left out. With as_of,
+    every version in history/ counts and the newest one in force at that moment wins. A history version written
+    before windows existed has no valid_until; it ends when the version that names it in supersedes begins."""
     folder = Path(folder)
     if not folder.is_dir():
         return []
-    found = [d for p in folder.glob("*.md") if (d := _read(p)) and d.key == p.stem]
-    return sorted(found, key=lambda d: (d.decided, d.key), reverse=True)
+    at = datetime.now(timezone.utc) if as_of is None else claim_admission.utc(as_of)
+    since = as_of is not None
+    current = [d for p in folder.glob("*.md") if (d := _read(p)) and d.key == p.stem]
+    found = {d.key: d for d in current if in_force(d, at, since_decided=since)}
+    waiting = {d.key for d in current if d.key not in found and d.valid_from}
+    if (since or waiting) and (folder / "history").is_dir():
+        past = [d for p in (folder / "history").glob("*.md")
+                if (since or p.stem.partition("@")[0] in waiting) and (d := _read(p)) and d.key == p.stem.partition("@")[0]]
+        ended = _ends((*current, *past))
+        for d in past:
+            if not d.valid_until and _seconds(ended.get(d.path.stem, "")) <= at.timestamp():
+                continue
+            held = found.get(d.key)
+            if in_force(d, at, since_decided=since) and (held is None or _seconds(d.decided) > _seconds(held.decided)):
+                found[d.key] = d
+    return sorted(found.values(), key=lambda d: (d.decided, d.key), reverse=True)
+
+
+def active_at(folder, as_of=None):
+    """{key: decision} in force at as_of (default now)."""
+    return {d.key: d for d in load(folder, as_of)}
 
 
 def history(folder, key):
@@ -126,6 +163,18 @@ def history(folder, key):
     folder = Path(folder) / "history"
     found = [d for p in folder.glob(f"{key}@*.md") if (d := _read(p))] if folder.is_dir() else []
     return sorted(found, key=lambda d: d.decided, reverse=True)
+
+
+def chain(folder, d):
+    """d, then each earlier version its supersedes pointer names in history/, newest first."""
+    versions, seen = [d], set()
+    while (name := versions[-1].supersedes) and name not in seen and Path(name).name == name and name[0] != ".":
+        seen.add(name)
+        old = _read(Path(folder) / "history" / f"{name}.md")
+        if old is None:
+            break
+        versions.append(old)
+    return versions
 
 
 def _why_not(why_not):
@@ -138,20 +187,26 @@ def _why_not(why_not):
     return tuple(found[:WHY_NOT_MAX])
 
 
-def decide(folder, key, quote, *, source="", author="owner", decided=None, why_not=(), locked=None):
+def decide(folder, key, quote, *, source="", author="owner", decided=None, why_not=(), locked=None,
+           valid_from=None, valid_until=None):
     """Write the decision for key, with the options the owner ruled out. An existing decision for the key moves to
     history/ and is superseded; the new one carries only its own why_not. Writing what is already in force changes
     nothing. A locked decision wins over the same key in every other scope of a server's stack; with locked left as
-    None, a new version keeps the lock of the decision it replaces."""
+    None, a new version keeps the lock of the decision it replaces. valid_from/valid_until (ISO-8601 with an offset)
+    bound when it is in force; the replaced version's window closes when the new one starts."""
     key = key.strip().lower()
     if not KEY.fullmatch(key):
         raise ValueError("a decision key is lowercase letters, digits and dashes, at most 64 characters")
     quote = _one_line(quote)
     if not quote:
         raise ValueError("a decision needs the owner's words")
+    reason = claim_admission.window_reason(valid_from, valid_until)
+    if reason:
+        raise ValueError(f"rejected: {reason}")
+    window = tuple(claim_admission.utc(v).isoformat() if v else "" for v in (valid_from, valid_until))
     folder = Path(folder)
     with _locked(folder):
-        return _decide(folder, key, quote, source, author, decided, _why_not(why_not), locked)
+        return _decide(folder, key, quote, source, author, decided, _why_not(why_not), locked, window)
 
 
 @contextlib.contextmanager
@@ -165,35 +220,84 @@ def _locked(folder):
         os.close(fd)
 
 
-def _decide(folder, key, quote, source, author, decided, why_not, locked=None):
+def _closed(d, marks, until):
+    """The file text of d with marks added and its window closed at until, unless it already ends sooner."""
+    lines = d.path.read_text(encoding="utf-8").split("\n")
+    end = lines.index("---", 1)
+    if d.valid_until and _seconds(d.valid_until) <= _seconds(until):
+        until = d.valid_until
+    meta = [line for line in lines[1:end] if not line.startswith("valid_until: ")] + list(marks)
+    return "\n".join(["---", *meta, f"valid_until: {until}", *lines[end:]])
+
+
+def _ends(versions):
+    """{history name: when the version that names it in supersedes begins}."""
+    return {d.supersedes: d.valid_from or d.decided for d in versions if d.supersedes}
+
+
+def _close_history(folder, key, until):
+    """Close every earlier version of key whose window still runs past until. A legacy version without valid_until
+    runs until the version that superseded it begins."""
+    past = history(folder, key)
+    current = _read(folder / f"{key}.md")
+    ended = _ends((*past, *((current,) if current else ())))
+    for d in past:
+        end = d.valid_until or ended.get(d.path.stem, "")
+        if end and _seconds(end) > _seconds(until):
+            _write(d.path, _closed(d, (), until))
+
+
+def _to_history(folder, d, marks, until):
+    _mkdir(folder / "history")
+    name = stamp = f"{d.key}@{re.sub(r'[^0-9]', '', d.decided)[:14] or int(time.time())}"
+    number = 1
+    while (folder / "history" / f"{name}.md").exists():
+        number += 1
+        name = f"{stamp}-{number}"
+    _write(folder / "history" / f"{name}.md", _closed(d, marks, until))
+    return name
+
+
+def _decide(folder, key, quote, source, author, decided, why_not, locked=None, window=("", "")):
     path, supersedes = folder / f"{key}.md", ""
     old = _read(path) if path.exists() else None
     locked = bool(old and old.locked) if locked is None else bool(locked)
-    if old and ((old.quote, old.why_not, old.locked) == (quote, why_not, locked) or (decided and _seconds(decided) < _seconds(old.decided))):
+    if old and ((old.quote, old.why_not, old.locked, (old.valid_from, old.valid_until)) == (quote, why_not, locked, window)
+                or (decided and _seconds(decided) < _seconds(old.decided))):
         return old
+    decided = decided or now_iso()
     if old:
-        _mkdir(folder / "history")
-        supersedes = stamp = f"{key}@{re.sub(r'[^0-9]', '', old.decided)[:14] or int(time.time())}"
-        number = 1
-        while (folder / "history" / f"{supersedes}.md").exists():
-            number += 1
-            supersedes = f"{stamp}-{number}"
-        text = path.read_text(encoding="utf-8").replace("\n---\n", f"\nsuperseded_by: {key}\n---\n", 1)
-        _write(folder / "history" / f"{supersedes}.md", text)
-    meta = [f"key: {key}", f"decided: {decided or now_iso()}", f"author: {author}"]
+        start = window[0] or decided
+        _close_history(folder, key, start)
+        supersedes = _to_history(folder, old, (f"superseded_by: {key}",), start)
+    meta = [f"key: {key}", f"decided: {decided}", f"author: {author}"]
     meta += [f"source: {_one_line(source, 300)}"] if source else []
     meta += [f"supersedes: {supersedes}"] if supersedes else []
     meta += ["locked: true"] if locked else []
+    meta += [f"valid_from: {window[0]}"] if window[0] else []
+    meta += [f"valid_until: {window[1]}"] if window[1] else []
     _write(path, "---\n" + "\n".join(meta) + "\n---\n" + "".join(f"{line}\n" for line in
                                                                 (quote, *(WHY_NOT_LINE + w for w in why_not))))
     return _read(path)
 
 
-def forget(folder, key):
-    """`rm` for one key. Running sessions get a retraction line on their next turn."""
+def forget(folder, key, *, when=None):
+    """`rm` for one key: it leaves force now and moves to history/ marked retracted with retracted_at, and any
+    earlier version still waiting out a scheduled change closes then too; when (ISO-8601 with an offset, or an aware
+    datetime) dates the retraction. Running sessions get a retraction line on their next turn."""
     if not KEY.fullmatch(key):
         raise ValueError("no such decision key")
-    (Path(folder) / f"{key}.md").unlink()
+    folder = Path(folder)
+    path = folder / f"{key}.md"
+    with _locked(folder):
+        old = _read(path) if path.exists() else None
+        if old is None:
+            path.unlink()
+            return
+        until = claim_admission.utc(when).isoformat() if when else now_iso()
+        _close_history(folder, key, until)
+        _to_history(folder, old, ("retracted: true", f"retracted_at: {until}"), until)
+        path.unlink()
 
 
 def words(text):
@@ -205,8 +309,9 @@ def words(text):
 
 
 def family(folder, d):
-    """The content words of a decision and of every version it replaced."""
-    return words(" ".join([d.key.replace("-", " "), d.quote, *(old.quote for old in history(folder, d.key))]))
+    """The content words of a decision and of every version it replaced; a retracted one was not replaced."""
+    return words(" ".join([d.key.replace("-", " "), d.quote, *(old.quote for old in history(folder, d.key)
+                                                                if not old.retracted)]))
 
 
 def match(folder, decisions, query, limit=3):
@@ -331,6 +436,8 @@ def capture(folder, text, *, source="", previous="", when=None):
         else:
             named = "-".join(sorted(words(rest), key=rest.lower().find)[:5])
             key, quote = re.sub(r"[^a-z0-9]+", "-", named)[:64].strip("-"), rest
+        if not claim_admission.admit(quote, source_text=text)[0]:
+            continue
         try:
             written.append(decide(folder, key, quote, source=source, decided=when, why_not=why_not))
         except ValueError:
@@ -387,7 +494,8 @@ def as_dict(d, folder):
     """The JSON shape of one decision, shared by `decide --json`, `recall --json` and the Python API."""
     store = store_of(folder)
     return {"key": d.key, "decided": d.decided, "cite": d.cite(store), "quote": d.quote, "why_not": list(d.why_not),
-            "locked": d.locked, "store": str(store), "scope": folder.name}
+            "locked": d.locked, "store": str(store), "scope": folder.name,
+            **{name: value for name, value in (("valid_from", d.valid_from), ("valid_until", d.valid_until)) if value}}
 
 
 def main(argv=None):
@@ -414,10 +522,13 @@ def main(argv=None):
                      help="an option the owner ruled out, with the reason; repeat for each")
     sub.add_argument("--locked", action="store_true",
                      help="an org law: no other scope in a server's stack can override this key")
+    sub.add_argument("--valid-from", metavar="TIME", help="in force from this ISO-8601 time with an offset (UTC)")
+    sub.add_argument("--valid-until", metavar="TIME", help="in force until this ISO-8601 time with an offset (UTC)")
     sub.add_argument("--json", action="store_true", help="print the recorded decision as one JSON object")
     sub.add_argument("--role", help="refuse unless this role may write --scope in the access policy")
     sub.add_argument("--rbac", metavar="POLICY", help="access policy file (default: STORE/_ledger/rbac.json)")
-    command("list", "decisions in force, newest first")
+    sub = command("list", "decisions in force, newest first")
+    sub.add_argument("--as-of", metavar="TIME", help="the decisions in force at this ISO-8601 time instead of now")
     command("forget", "delete a decision (same as rm)", "key")
     command("history", "superseded decisions for a key", "key")
     sub = command("tail", "copy new owner turns from transcripts, for clients without a hook")
@@ -434,12 +545,14 @@ def main(argv=None):
     try:
         folder = book(args.store or default_store(), args.scope)
         if args.command == "decide":
-            d = decide(folder, args.key, args.text, source=args.source, why_not=args.why_not, locked=args.locked or None)
+            d = decide(folder, args.key, args.text, source=args.source, why_not=args.why_not, locked=args.locked or None,
+                       valid_from=args.valid_from, valid_until=args.valid_until)
             if args.json:
                 print(json.dumps(as_dict(d, folder)))
                 return
             print(f"{d.key}: {d.quote}" + (" [locked]" if d.locked else "")
                   + (f" (supersedes {d.supersedes})" if d.supersedes else "")
+                  + (f" [valid {d.valid_from or '...'} to {d.valid_until or '...'}]" if d.valid_from or d.valid_until else "")
                   + "".join(f"\n  why not: {w}" for w in d.why_not))
         elif args.command == "tail":
             print(f"{tail(folder, args.root or None, args.every)} owner turns read")
@@ -447,7 +560,7 @@ def main(argv=None):
             forget(folder, args.key)
             print(f"forgot {args.key}")
         else:
-            for d in load(folder) if args.command == "list" else history(folder, args.key):
+            for d in load(folder, args.as_of) if args.command == "list" else history(folder, args.key):
                 print(f"{d.key} {d.decided} {d.cite(store_of(folder))}: {d.quote}"
                       + "".join(f"\n  why not: {w}" for w in d.why_not))
     except (OSError, ValueError) as error:

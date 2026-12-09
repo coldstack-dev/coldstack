@@ -12,6 +12,7 @@ Design invariants:
 import hashlib
 import os
 import stat
+import statistics
 from pathlib import Path
 
 
@@ -271,6 +272,9 @@ class VectorCache:
         self.dirty = 0
 
 
+QUERY_MEMO = 128
+
+
 def _text_digest(text):
     return hashlib.sha256(text.encode("utf-8", "replace")).digest()[:16]
 
@@ -291,9 +295,12 @@ class DenseIndex:
         self.cache = VectorCache(cache_dir, encoder.model_id, encoder.dim, 2 if np is not None else 4) if cache_dir else None
         self.note_shas = {}  # key -> sha256
         self.note_chunks = {}  # key -> list of (section, vec)
-        self.matrix = np.zeros((0, encoder.dim), dtype=np.float32) if np is not None else []
+        self.note_lines = {}  # key -> list of [one-line section, vec], filled on first meaning-only check
+        self.matrix = self._stack([])
         self.meta = []  # list of (key, sha256, section)
-        self._query_memo = None
+        self.line_matrix = None
+        self.line_meta = []
+        self._query_memo = {}
 
     def _to_cache_bytes(self, vec):
         if self._np is not None:
@@ -309,47 +316,43 @@ class DenseIndex:
         arr.frombytes(raw)
         return list(arr)
 
+    def _stack(self, vecs):
+        np = self._np
+        if np is None:
+            return list(vecs)
+        return np.vstack(vecs).astype(np.float32, copy=False) if len(vecs) else np.zeros((0, self.encoder.dim), dtype=np.float32)
+
+    def _encode(self, texts):
+        """Passage vectors for `texts`, read from the vector cache where present."""
+        digests = [_text_digest(text) for text in texts]
+        out = [self.cache.get(dig) if self.cache else None for dig in digests]
+        out = [None if raw is None else self._from_cache_bytes(raw) for raw in out]
+        todo = [i for i, vec in enumerate(out) if vec is None]
+        if todo:
+            for i, vec in zip(todo, self.encoder.encode_passages([texts[i] for i in todo])):
+                out[i] = vec
+                if self.cache:
+                    self.cache.put(digests[i], self._to_cache_bytes(vec))
+            if self.cache:
+                self.cache.save()
+        return out
+
     def sync(self, corpus):
         """Sync dense vectors strictly to live `corpus.notes`. Deleted/edited notes are purged immediately."""
-        np = self._np
         live_notes = corpus.notes
         removed = [k for k, sha in self.note_shas.items() if k not in live_notes or live_notes[k].sha256 != sha]
         for k in removed:
             self.note_shas.pop(k, None)
             self.note_chunks.pop(k, None)
+            self.note_lines.pop(k, None)
 
         todo_notes = [(k, n) for k, n in live_notes.items() if k not in self.note_shas]
         if not removed and not todo_notes:
             return
 
-        pending_texts = []
-        pending_digests = []
-        pending_refs = []  # (key, chunk_idx)
-        new_chunks = {}
-        for key, note in todo_notes:
-            chunks = chunk_note(note, self.target_words, self.overlap_words)
-            slots = new_chunks[key] = [None] * len(chunks)
-            for ci, (sec, text) in enumerate(chunks):
-                dig = _text_digest(text)
-                cached = self.cache.get(dig) if self.cache else None
-                if cached is not None:
-                    slots[ci] = (sec, self._from_cache_bytes(cached))
-                else:
-                    slots[ci] = (sec, None)
-                    pending_texts.append(text)
-                    pending_digests.append(dig)
-                    pending_refs.append((key, ci))
-
-        if pending_texts:
-            vecs = self.encoder.encode_passages(pending_texts)
-            for idx, (key, ci) in enumerate(pending_refs):
-                vec = vecs[idx]
-                new_chunks[key][ci] = (new_chunks[key][ci][0], vec)
-                if self.cache:
-                    self.cache.put(pending_digests[idx], self._to_cache_bytes(vec))
-            if self.cache:
-                self.cache.save()
-        self.note_chunks.update(new_chunks)
+        chunks = {key: chunk_note(note, self.target_words, self.overlap_words) for key, note in todo_notes}
+        vecs = iter(self._encode([text for parts in chunks.values() for _, text in parts]))
+        self.note_chunks.update((key, [(sec, next(vecs)) for sec, _ in parts]) for key, parts in chunks.items())
         self.note_shas.update((key, note.sha256) for key, note in todo_notes)
 
         all_vecs = []
@@ -359,37 +362,105 @@ class DenseIndex:
             if sha != live_notes[key].sha256:
                 continue
             for sec, vec in self.note_chunks.get(key, ()):
-                if vec is not None:
-                    all_vecs.append(vec)
-                    all_meta.append((key, sha, sec))
+                all_vecs.append(vec)
+                all_meta.append((key, sha, sec))
 
-        if np is not None:
-            self.matrix = np.vstack(all_vecs).astype(np.float32, copy=False) if all_vecs else np.zeros((0, self.encoder.dim), dtype=np.float32)
-        else:
-            self.matrix = all_vecs
+        self.matrix = self._stack(all_vecs)
         self.meta = all_meta
-        self._query_memo = None
+        self.line_matrix = None
+        self._query_memo = {}
 
     def clear_memo(self):
-        self._query_memo = None
+        self._query_memo = {}
+
+    def _dot(self, matrix, text):
+        np = self._np
+        q_vec = self._query_memo.get(text)
+        if q_vec is None:
+            if len(self._query_memo) >= QUERY_MEMO:
+                self._query_memo = {}
+            raw_q = self.encoder.encode_query(text)
+            q_vec = self._query_memo[text] = np.asarray(raw_q, dtype=np.float32) if np is not None else list(raw_q)
+        if np is not None:
+            return matrix @ q_vec
+        return [sum(a * b for a, b in zip(row, q_vec)) for row in matrix]
+
+    def _scores(self, query):
+        return self._dot(self.matrix, query)
+
+    def _lines(self, corpus):
+        """Every non-heading line of every synced note as its own vector, so a short answer line is not diluted by
+        the rest of its note."""
+        if self.line_matrix is None:
+            live = corpus.notes
+            fresh, texts = {}, []
+            for key, sha in self.note_shas.items():
+                note = live.get(key)
+                if key in self.note_lines or note is None or note.sha256 != sha:
+                    continue
+                own = fresh[key] = []
+                for begin, heading, end in note.sections:
+                    for n in range(begin, end):
+                        text = note.lines[n].strip()
+                        if text and not text.startswith("#"):
+                            own.append((n, heading, n + 1))
+                            texts.append(text)
+            vecs = iter(self._encode(texts))
+            self.note_lines.update((key, [(sec, next(vecs)) for sec in secs]) for key, secs in fresh.items())
+            self.line_meta = [(key, sha, sec) for key, sha in self.note_shas.items() for sec, _ in self.note_lines.get(key, ())]
+            self.line_matrix = self._stack([vec for key in self.note_shas for _, vec in self.note_lines.get(key, ())])
+        return self.line_matrix
+
+    def lead(self, query, corpus):
+        """Return (key, section, score, lead) for the best live note, where lead is how far its score is above the
+        next note's, in standard deviations of all chunk scores. None when fewer than two notes are live."""
+        top = self.search(query, corpus, 2, per_note=1)
+        if len(top) < 2:
+            return None
+        scores = self._scores(query)
+        spread = float(scores.std()) if self._np is not None else statistics.pstdev(scores)
+        (best, key, section), (second, _, _) = top
+        return key, section, float(best), (best - second) / spread if spread > 0 else 0.0
+
+    def line_scores(self, text, corpus):
+        """Similarity of `text` to every line, in the order of `line_meta`."""
+        return self._dot(self._lines(corpus), text)
+
+    def current_rows(self, corpus):
+        """Indexes into `line_meta` of lines whose note is live, unchanged and not superseded."""
+        self._lines(corpus)
+        live = corpus.notes
+        return [i for i, (key, sha, _) in enumerate(self.line_meta)
+                if corpus.has(key) and live[key].sha256 == sha and not live[key].stale]
+
+    def line_lead(self, query, corpus):
+        """Return (row, key, section, score, lead, spread) for the best line of a live current note, where lead is
+        how far it scores above the best line of any other current note, in standard deviations (spread) of the
+        current notes' line scores. None when fewer than two current notes are live."""
+        scores = self.line_scores(query, corpus)
+        rows = self.current_rows(corpus)
+        best = {}
+        for idx in sorted(rows, key=lambda i: -scores[i]):
+            best.setdefault(self.line_meta[idx][0], idx)
+            if len(best) == 2:
+                break
+        if len(best) < 2:
+            return None
+        first, second = best.values()
+        spread = statistics.pstdev([float(scores[i]) for i in rows])
+        lead = (scores[first] - scores[second]) / spread if spread > 0 else 0.0
+        key, _, section = self.line_meta[first]
+        return first, key, section, float(scores[first]), float(lead), spread
 
     def search(self, query, corpus, limit, *, per_note=1):
         """Return list of (cosine_sim, key, section) strictly gated on live `corpus.has(key)` and exact `sha256`."""
         np = self._np
         if not len(self.meta):
             return []
-        if self._query_memo is not None and self._query_memo[0] == query:
-            q_vec = self._query_memo[1]
-        else:
-            raw_q = self.encoder.encode_query(query)
-            q_vec = np.asarray(raw_q, dtype=np.float32) if np is not None else list(raw_q)
-            self._query_memo = (query, q_vec)
-
+        scores = self._scores(query)
         if np is not None:
-            scores = self.matrix @ q_vec
             order = np.argsort(-scores)
         else:
-            scores = [sum(a * b for a, b in zip(row, q_vec)) for row in self.matrix]
             order = sorted(range(len(scores)), key=lambda i: -scores[i])
 
         live = corpus.notes
