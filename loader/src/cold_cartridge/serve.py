@@ -216,27 +216,34 @@ def switch_tracker():
     the `cache_prompt: false` switch guard.
     """
     cond = threading.Condition()
-    state = {"last": None, "has_last": False, "inflight": 0}
+    state = {"last": None, "has_last": False, "inflight": 0, "switching": False}
 
     class _Guard:
         def __init__(self, stage_loras):
             self._key = _adapter_key(stage_loras)
             self._entered = False
+            self._owns_switch = False
 
         def __enter__(self):
             with cond:
                 while state["inflight"] > 0 and state["last"] != self._key:
                     cond.wait()
                 changed = state["has_last"] and state["last"] != self._key
+                if changed:
+                    state["switching"] = True
+                    self._owns_switch = True
+                must_disable = changed or state["switching"]
                 state["last"] = self._key
                 state["has_last"] = True
                 state["inflight"] += 1
                 self._entered = True
-                return changed
+                return must_disable
 
         def __exit__(self, exc_type, exc, tb):
             if self._entered:
                 with cond:
+                    if self._owns_switch:
+                        state["switching"] = False
                     state["inflight"] -= 1
                     if state["inflight"] == 0:
                         cond.notify_all()

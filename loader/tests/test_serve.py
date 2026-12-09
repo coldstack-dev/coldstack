@@ -1018,3 +1018,48 @@ def test_concurrent_cross_adapter_requests_never_bypass_cache_switch_guard(two):
         proxy.shutdown()
         proxy.server_close()
         backend.close()
+
+
+def test_overtaking_same_adapter_request_also_disables_cache_during_switch(two):
+    entered_beta1 = threading.Event()
+    release_beta1 = threading.Event()
+
+    def reply(active, body):
+        if active == [1] and not entered_beta1.is_set():
+            entered_beta1.set()
+            release_beta1.wait(timeout=5)
+        return f"adapter {active}"
+
+    backend = FakeLlama([str(v.adapter) for v in two], reply=reply)
+    proxy = serve.make_proxy(backend.url, two)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    url = f"http://localhost:{proxy.server_address[1]}/v1/chat/completions"
+    results = {}
+
+    def run_req(name, model):
+        results[name] = post(url, {"model": model, "cache_prompt": True,
+                                   "messages": [{"role": "user", "content": "same"}]})
+
+    try:
+        assert post(url, {"model": "cold/alpha", "cache_prompt": True,
+                          "messages": [{"role": "user", "content": "same"}]})[0] == 200
+        t1 = threading.Thread(target=run_req, args=("beta1", "cold/beta"))
+        t1.start()
+        assert entered_beta1.wait(timeout=5)
+        t2 = threading.Thread(target=run_req, args=("beta2", "cold/beta"))
+        t2.start()
+        t2.join(timeout=5)
+        release_beta1.set()
+        t1.join(timeout=5)
+        assert post(url, {"model": "cold/beta", "cache_prompt": True,
+                          "messages": [{"role": "user", "content": "same"}]})[0] == 200
+
+        assert results["beta1"][0] == 200 and results["beta2"][0] == 200
+        observed = [(scales(b), b.get("cache_prompt")) for _, b in backend.bodies]
+        # Alpha(True), both overlapping Betas(False), then steady-state Beta3(True)
+        assert observed == [([1.0, 0.0], True), ([0.0, 1.0], False), ([0.0, 1.0], False), ([0.0, 1.0], True)]
+    finally:
+        release_beta1.set()
+        proxy.shutdown()
+        proxy.server_close()
+        backend.close()
