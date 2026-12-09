@@ -6,7 +6,14 @@ from pathlib import Path
 
 import pytest
 
-ARENA = Path(__file__).resolve().parents[1] / "benchmarks" / "memory-arena"
+def _find_arena_dir(start: Path | None = None) -> Path:
+    for parent in (start or Path(__file__).resolve()).parents:
+        if (parent / "benchmarks" / "memory-arena").is_dir():
+            return parent / "benchmarks" / "memory-arena"
+    raise FileNotFoundError(f"benchmarks/memory-arena not found above {start or Path(__file__).resolve()}")
+
+
+ARENA = _find_arena_dir()
 sys.path.insert(0, str(ARENA))
 
 import adapters

@@ -33,15 +33,20 @@ Nothing calls a model. A probe is scored on the text your memory puts in front o
 
 | Category | Metrics |
 | --- | --- |
-| `past_chat_and_note_recall` | `fact_recall_pct`, `endurance_retention_pct` |
-| `decisions_and_dropped_rules` | `active_rule_accuracy_pct`, `stale_rule_bleed_pct`, `endurance_stale_bleed_pct` |
+| `past_chat_and_note_recall` | `fact_recall_pct`, `endurance_live_rules_kept_pct`, `endurance_retention_pct` |
+| `decisions_and_dropped_rules` | `active_rule_accuracy_pct`, `stale_rule_bleed_pct`, `endurance_stale_bleed_pct`, `endurance_retractions_clean_pct` |
 | `source_trail_and_zero_hallucinations` | `citations_verified_pct`, `rm_forget_pct`, `distractor_resistance_pct`, `never_recorded_bad_citations` |
 | `unhobbled_speed_size_and_cost` | `tool_schema_tokens`, `injected_tokens_per_turn_mean`, `injected_tokens_per_turn_max`, `endurance_token_growth_ratio`, `warm_latency_ms_p50/p95/p99`, `cold_latency_ms_p50/p95/p99`, `endurance_latency_drift_ratio`, `ingest_to_searchable_ms_p50`, `ingest_to_searchable_ms_max`, `cash_cost_usd`, `context_cost_usd_per_10k_turns` |
 
 Definitions:
 
 - `fact_recall_pct`: share of `recall_facts` probes that are found.
-- `endurance_retention_pct`: share of the 500 `endurance` probes that are found with no bleed.
+- `endurance_live_rules_kept_pct`: share of the 460 `endurance` probes whose rule is still live that are found
+  with no bleed.
+- `endurance_retractions_clean_pct`: share of the 40 `endurance` probes whose rule was dropped (`kind:
+  "retracted"`) that show no bleed.
+- `endurance_retention_pct`: share of all 500 `endurance` probes that are found with no bleed (both of the
+  above together).
 - `active_rule_accuracy_pct`: share of the 20 live `stale_rules` probes that are found.
 - `stale_rule_bleed_pct`: share of the 25 `stale_rules` probes that show any rule text that was replaced or
   retracted by then, for any key, not only the one asked about. Target 0.
@@ -55,6 +60,8 @@ Definitions:
   load the memory's tool list and instructions.
 - `endurance_token_growth_ratio`: mean injected tokens over the last 50 resets divided by the first 50.
 - Warm latency: one query to a system already loaded in memory. Cold latency: one query from a fresh process.
+  The run notes say how often the cold and warm answers got the same score; both are scored against the same
+  list of old and dropped rules.
 - `endurance_latency_drift_ratio`: p50 time of the `after_compaction` call alone (no scoring or checking) over
   the last 50 probes divided by the first 50.
 - `ingest_to_searchable_ms`: from the start of the write until the first query that returns the new rule,
@@ -77,8 +84,9 @@ Write an adapter with these methods (see `../adapters/` for three working ones):
   and `kind` is `"rule"` (stale_rules, endurance, ingest) or `"note"` (recall_facts, forget, never_recorded). A
   system may ignore `kind`.
 - `after_compaction(prompt)`: what the model sees on its first question after a context compaction. Systems
-  with no compaction step answer it like a rule `query`. ColdMemory runs its real PostCompact,
-  SessionStart(compact) and prompt hooks here.
+  with no compaction step answer it like a rule `query`. ColdMemory runs one session through its real hooks
+  here: an earlier prompt, then PreCompact, PostCompact and SessionStart(compact), then the probe prompt, and
+  answers with what the last three inject. Capture is off, so there is no saved transcript.
 - `cold_query(prompt, kind)`: the same from a fresh process.
 - `schema_tokens()`: tokens of tool schemas and instructions the agent loads once.
 

@@ -1,6 +1,6 @@
 # ColdStack Open Core
 
-Local-first AI memory and signed `.cold` cartridge tooling - **zero cloud lock-in, zero LLM calls at ingest, pure Python stdlib (`dependencies = []`)**.
+AI memory and signed `.cold` cartridge tooling that runs on your own hardware, your VPC, or hosted - **zero cloud lock-in, zero LLM calls at ingest, pure Python stdlib (`dependencies = []`)**.
 
 <p align="center">
   <img src="docs/assets/coldmemory-demo.svg" alt="ColdMemory live terminal demo: defeats 10/10 stale logs, redacts secrets, and forgets deleted files on the next query" width="840" />
@@ -32,9 +32,9 @@ Install ColdMemory on **macOS** or **Linux** (Apache-2.0, Python 3.11+, `depende
 ```bash
 brew install coldstack-dev/tap/coldmemory # macOS (Homebrew)
 pip install coldmemory                   # or: uv tool install coldmemory
-coldmemory init --sessions --apply       # no vault needed: indexes local Claude Code & Codex history, wires MCP + hooks
+coldmemory init --sessions --apply       # no vault needed: indexes your existing Claude Code & Codex history, wires MCP + hooks
 coldmemory init /path/to/notes --apply   # or index a Markdown folder/repo (combine with --sessions for both)
-coldmemory init --preset llm-wiki ~/Vault --apply  # Karpathy raw/ + wiki/ vault with stale-page detection
+coldmemory init --preset llm-wiki ~/Vault --apply  # existing Karpathy raw/ + wiki/ vault with stale-page detection
 coldmemory sync                          # incrementally refreshes sessions + local bundles in one command
 coldmemory watch                         # pure-stdlib live watcher: auto-syncs notes/sessions + flags stale llm-wiki pages
 coldmemory watch --install-service       # optional background daemon (macOS launchd LaunchAgent / Linux systemd --user)
@@ -165,7 +165,7 @@ ColdMemory requires zero LLM calls, zero GPU, and zero external dependencies. If
 | [`loader/`](loader/) | **`cold-cartridge` (`scan --hf`, `verify-receipt`, `verify`, `serve`) + `cold-try`:** static GGUF/Hugging Face security scanner, Ed25519 `.cold` v2 bundle & eval-receipt verifier, stock comparison, and `llama.cpp` server ([Docs](loader/README.md), [Spec](loader/SPEC.md)) |
 | [`connectors/`](connectors/) | Read-only converters from local exports (Markdown, Obsidian, JSONL, Claude Code, Codex) to quarantined JSONL |
 | [`examples/context-dev-to-coldmemory/`](examples/context-dev-to-coldmemory/) | Zero-dependency showcase: scrape web docs with [Context.dev](https://context.dev) (keyless or API key) into a ColdMemory `llm-wiki` vault with live `file:line` citations and instant `rm` forget |
-| [`integrations/executor/`](integrations/executor/) | One-command MCP setup for Claude Code, Cursor, OpenCode, and Hermes, plus a local-only Executor preset |
+| [`integrations/executor/`](integrations/executor/) | One-command MCP setup for Claude Code, Cursor, OpenCode, and Hermes, plus an Executor gateway preset |
 
 ColdMemory and the connectors use only the Python 3.11+ standard library (`dependencies = []`). The loader needs `cryptography`.
 
@@ -189,6 +189,7 @@ From the repo root, inside the virtual environment (`memory/` tests also need `g
 
 ```bash
 pip install "./loader[test]"
+pip install --no-deps -e ./memory
 python -m pytest -q loader/tests
 python -m pytest -q memory/tests
 python -m pytest -q connectors/tests tests

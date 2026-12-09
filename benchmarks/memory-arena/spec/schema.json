@@ -43,10 +43,12 @@
           "metric": {
             "enum": [
               "fact_recall_pct",
+              "endurance_live_rules_kept_pct",
               "endurance_retention_pct",
               "active_rule_accuracy_pct",
               "stale_rule_bleed_pct",
               "endurance_stale_bleed_pct",
+              "endurance_retractions_clean_pct",
               "citations_verified_pct",
               "rm_forget_pct",
               "distractor_resistance_pct",

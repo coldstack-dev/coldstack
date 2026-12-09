@@ -11,14 +11,22 @@ import sys
 import tempfile
 import time
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import adapters  # noqa: E402
-from scenarios import CATEGORIES, canonical, obsolete_rules, percentile, present, score_probe, sha256  # noqa: E402
+import adapters
+from scenarios import (
+    CATEGORIES,
+    canonical,
+    obsolete_rules,
+    percentile,
+    present,
+    score_probe,
+    sha256,
+)
 
 SPEC = HERE / "spec"
 INPUT_PRICE = 4.0
@@ -110,7 +118,8 @@ def run_system(name, corpus, tasks, work, input_price=INPUT_PRICE):
                 ms = (time.perf_counter() - started) * 1000
                 injected.append(tokens(text))
                 found, bled = score_probe(probe, text, obsolete_rules(corpus, probe["after_seq"]))
-                endurance.append(dict(ok=found and not bled, bled=bool(bled), tokens=tokens(text), ms=ms))
+                endurance.append({"ok": found and not bled, "bled": bool(bled), "tokens": tokens(text), "ms": ms,
+                                 "retracted": probe["kind"] == "retracted"})
 
         obsolete = obsolete_rules(corpus, corpus["events"][-1]["seq"])
         stale = [score_probe(probe, ask(probe["prompt"], "rule")[0], obsolete) + (probe["kind"],)
@@ -145,16 +154,20 @@ def run_system(name, corpus, tasks, work, input_price=INPUT_PRICE):
                 (text, _), ms = adapter.cold_query(probe["prompt"], "rule")
                 cold_ms.append(ms)
                 warm_text, _ = adapter.query(probe["prompt"], "rule")
-                cold_agree += score_probe(probe, text) == score_probe(probe, warm_text)
+                cold_agree += score_probe(probe, text, obsolete) == score_probe(probe, warm_text, obsolete)
         schema = adapter.schema_tokens()
     finally:
         adapter.close()
 
     first, last = endurance[:50], endurance[-50:]
+    kept = [r["ok"] for r in endurance if not r["retracted"]]
+    silent = [r["ok"] for r in endurance if r["retracted"]]
     mean_tokens = sum(injected) / len(injected)
     metrics = {
         "fact_recall_pct": (_pct(sum(found for found, _ in facts), len(facts)), "pct", len(facts)),
         "endurance_retention_pct": (_pct(sum(r["ok"] for r in endurance), len(endurance)), "pct", len(endurance)),
+        "endurance_live_rules_kept_pct": (_pct(sum(kept), len(kept)), "pct", len(kept)),
+        "endurance_retractions_clean_pct": (_pct(sum(silent), len(silent)), "pct", len(silent)),
         "active_rule_accuracy_pct": (_pct(sum(live), len(live)), "pct", len(live)),
         "stale_rule_bleed_pct": (_pct(sum(bool(bled) for _, bled, _ in stale), len(stale)), "pct", len(stale)),
         "endurance_stale_bleed_pct": (_pct(sum(r["bled"] for r in endurance), len(endurance)), "pct",
@@ -185,8 +198,8 @@ def run_system(name, corpus, tasks, work, input_price=INPUT_PRICE):
     for category, names in CATEGORIES.items():
         for metric in names:
             value, unit, count = metrics[metric]
-            rows.append(dict(system=adapter.name, category=category, metric=metric, value=value, unit=UNITS[unit],
-                             n=count, source="locally_reproduced"))
+            rows.append({"system": adapter.name, "category": category, "metric": metric, "value": value,
+                         "unit": UNITS[unit], "n": count, "source": "locally_reproduced"})
     extra = {"ingest_missed": ingest_missed, "cold_warm_same_score": f"{cold_agree}/{len(cold_ms)}"}
     return {"system": adapter.name, "mode": adapter.mode, **extra}, rows
 
@@ -208,22 +221,31 @@ def build(systems, input_price=INPUT_PRICE, spec=SPEC):
             entry, system_rows = run_system(name, corpus, tasks, Path(work) / "w", input_price)
         entries.append(entry)
         rows += system_rows
-    results = {"systems": entries, "rows": rows}
-    return {
+    board = {
         "spec_version": corpus["version"],
         "spec": _spec_summary(corpus, tasks),
-        "generated_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+        "generated_at": datetime.now(UTC).replace(microsecond=0).isoformat(),
         "environment": {"python": platform.python_version(), "os": platform.system(), "machine": platform.machine(),
                         "cpus": os.cpu_count()},
         "input_price_usd_per_million_tokens": input_price,
-        "checksums": {"corpus_sha256": corpus_sha, "tasks_sha256": tasks_sha, "runner_sha256": runner_sha256(),
-                      "results_sha256": sha256(canonical(results))},
-        **results,
+        "checksums": {"corpus_sha256": corpus_sha, "tasks_sha256": tasks_sha, "runner_sha256": runner_sha256()},
+        "systems": entries,
+        "rows": rows,
     }
+    board["checksums"]["results_sha256"] = results_sha256(board)
+    return board
+
+
+def results_sha256(board):
+    sums = {name: digest for name, digest in board["checksums"].items() if name != "results_sha256"}
+    return sha256(canonical({**board, "checksums": sums}))
 
 
 NAMES = {
-    "fact_recall_pct": "Facts found (%)", "endurance_retention_pct": "Rules kept after a context compaction (%)",
+    "fact_recall_pct": "Facts found (%)",
+    "endurance_live_rules_kept_pct": "Current rule kept after a context compaction (%)",
+    "endurance_retention_pct": "All after-compaction rule questions passed (%)",
+    "endurance_retractions_clean_pct": "Dropped rule kept out after a compaction (%)",
     "active_rule_accuracy_pct": "Current rule shown, warm (%)",
     "stale_rule_bleed_pct": "Any old or dropped rule shown, warm (%)",
     "endurance_stale_bleed_pct": "Any old or dropped rule shown after a compaction (%)",
@@ -261,9 +283,9 @@ def report(board):
     values = {(row["system"], row["metric"]): row["value"] for row in board["rows"]}
     sums, spec = board["checksums"], board["spec"]
     out = ["# Memory Arena v1 leaderboard", "",
-           f"Measured on this machine on {board['generated_at']} (Python {board['environment']['python']}, "
-           f"{board['environment']['os']} {board['environment']['machine']}, {board['environment']['cpus']} CPUs). "
-           "Every number below came from running the systems here. No model was called and no money was spent.", ""]
+           (f"Measured on this machine on {board['generated_at']} (Python {board['environment']['python']}, "
+            f"{board['environment']['os']} {board['environment']['machine']}, {board['environment']['cpus']} CPUs). "
+            "Every number below came from running the systems here. No model was called and no money was spent."), ""]
     for category, metrics in CATEGORIES.items():
         out += [f"## {TITLES[category]}", "", "| Measure | " + " | ".join(systems) + " |",
                 "| --- |" + " --- |" * len(systems)]
@@ -276,39 +298,45 @@ def report(board):
             f"Cold and warm answers scored the same on {entry['cold_warm_same_score']} cold runs."
             for entry in board["systems"]]
     out += ["", "## How it works", "",
-            f"- The test is the `{board['spec_version']}` spec: {spec['events']} events over {spec['days']} days. "
-            f"{spec['rules']} rules ({spec['rule_replacements']} replacements, {spec['rules_dropped']} dropped), "
-            f"{spec['note_writes']} Markdown note writes across {spec['note_paths']} files, including stale pages "
-            f"that still quote old rules and look-alike facts from other projects, and {spec['resets']} context "
-            "compactions.",
-            "- Each probe is scored on the text a memory system puts in front of the model. A probe passes when "
-            "the current fact is there and no old, dropped, deleted or look-alike fact is. For rule questions, "
-            "showing any rule that was replaced or dropped by then counts, not only the one asked about.",
-            "- Warm rule questions go to a system already loaded. After-compaction questions get what the model "
-            "would see on its first question after a context compaction.",
-            "- ColdMemory runs live: rules go into its decision ledger, its watcher pass builds live cards and the "
-            "cold archive, and its card router answers rule questions. Note questions get its memory_ask tool "
-            "answer, which reads the disk on every call and includes the rule packet. After a compaction it gets what "
-            "the real hooks inject, each in its own `coldmemory hook` process: the PostCompact and "
-            "SessionStart(compact) packets, capped at 150 tokens, then the next prompt's packet. Cold answers run "
-            "the real hook too.",
-            "- Plain Markdown full dump keeps rules in an append-only `decisions.md` and puts every Markdown file "
-            "into every turn.",
-            "- Naive BM25 RAG is the bench v1 baseline: 1,024-character chunks, best matches packed to 4,000 tokens. "
-            "It re-indexes once per simulated day and does not re-check the disk when it answers.",
-            "- Warm time is one answer from a system already loaded. Cold time is one answer from a new process. "
-            "After-compaction time drift times only the system's answer, not the scoring.",
-            "- New rule findable time counts the write, any sync or index step and the first query that finds it. "
-            "ColdMemory's background watcher checks for changes every 5 seconds in normal use; that wait is not "
-            "included here.",
-            f"- Cost per 10,000 turns uses an example input price of ${board['input_price_usd_per_million_tokens']:g} "
-            "per million tokens. Change it with `--input-price`.",
+            (f"- The test is the `{board['spec_version']}` spec: {spec['events']} events over {spec['days']} days. "
+             f"{spec['rules']} rules ({spec['rule_replacements']} replacements, {spec['rules_dropped']} dropped), "
+             f"{spec['note_writes']} Markdown note writes across {spec['note_paths']} files, including stale pages "
+             f"that still quote old rules and look-alike facts from other projects, and {spec['resets']} context "
+             "compactions."),
+            ("- Each probe is scored on the text a memory system puts in front of the model. A probe passes when "
+             "the current fact is there and no old, dropped, deleted or look-alike fact is. For rule questions, "
+             "showing any rule that was replaced or dropped by then counts, not only the one asked about."),
+            ("- Warm rule questions go to a system already loaded. After-compaction questions get what the model "
+             "would see on its first question after a context compaction."),
+            ("- ColdMemory runs live: rules go into its decision ledger, its watcher pass builds live cards and the "
+             "cold archive, and its card router answers rule questions. Note questions get its memory_ask tool "
+             "answer, which reads the disk on every call and includes the rule packet. Each compaction is one session "
+             "run through the real hooks, each its own `coldmemory hook` process sharing one session state: an "
+             "earlier prompt, then PreCompact, PostCompact and SessionStart(compact), then the probe prompt. The "
+             "answer is what the last three inject. Capture is off, so no prompt or transcript is saved and "
+             "PreCompact has nothing to keep; there is no real chat transcript. Cold answers run the real hook too."),
+            ("- After-compaction rule questions are reported three ways: current rule kept (the probes whose rule "
+             "is still live), dropped rule kept out (the probes whose rule was dropped), and all questions passed. "
+             "Cold and warm answers are scored with the same list of old and dropped rules."),
+            ("- Plain Markdown full dump keeps rules in an append-only `decisions.md` and puts every Markdown file "
+             "into every turn."),
+            ("- Naive BM25 RAG is the bench v1 baseline: 1,024-character chunks, best matches packed to 4,000 tokens. "
+             "It re-indexes once per simulated day and does not re-check the disk when it answers."),
+            ("- Warm time is one answer from a system already loaded. Cold time is one answer from a new process. "
+             "After-compaction time drift times only the system's answer, not the scoring."),
+            ("- New rule findable time counts the write, any sync or index step and the first query that finds it. "
+             "ColdMemory's background watcher checks for changes every 5 seconds in normal use; that wait is not "
+             "included here."),
+            (f"- Cost per 10,000 turns uses an example input price of ${board['input_price_usd_per_million_tokens']:g} "
+             "per million tokens. Change it with `--input-price`."),
             "- Systems whose adapter says `requires_external_llm_api` are never run or scored here.",
             "", "## Reproduce", "", "```sh",
             "python3 benchmarks/memory-arena/run_arena.py --out arena-results", "```", "",
             "## Checksums (SHA-256)", "",
             f"- corpus.json: `{sums['corpus_sha256']}`", f"- tasks.json: `{sums['tasks_sha256']}`",
-            f"- runner code: `{sums['runner_sha256']}`", f"- results: `{sums['results_sha256']}`", ""]
+            f"- runner code: `{sums['runner_sha256']}`", f"- results: `{sums['results_sha256']}`", "",
+            ("The results checksum covers every field of leaderboard.json except itself, including the "
+             "environment, the time it was made and the example input price."), ""]
     return "\n".join(out)
 
 

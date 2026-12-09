@@ -252,20 +252,24 @@ def main(argv=None):
             sub.add_argument("--id", required=ident)
         return sub
 
-    for name, run, text in (("compile", compile_, "build a bundle from notes and repos (CPU)"),
-                            ("train", train, "compile, train on an ssh GPU host, then sign")):
-        sub = command(name, run, text)
+    def compile_flags(sub):
         sub.add_argument("--source", action="append", required=True, help="obsidian:/path, notion:/path or repo:/path")
         sub.add_argument("--scope", default="private")
         sub.add_argument("--sign-key", type=Path)
         sub.add_argument("--policy", type=Path, help="release policy JSON for non-private scopes")
-    for name in ("host", "python", *REMOTE, "key", "creator"):
-        sub.add_argument(f"--{name}", required=True)
-    sub.add_argument("--release", default="1.0.0")
-    sub.add_argument("--license", choices=(spec.PRIVATE, *spec.OPEN_LICENSES), default=spec.PRIVATE,
-                     help="private-local (default) keeps the cartridge on your machines; an open license marks it "
-                          "shareable for v2 hosts")
-    sub.add_argument("--dry-run", action="store_true", help="compile, then print the remote steps without running them")
+        return sub
+
+    compile_flags(command("compile", compile_, "build a bundle from notes and repos (CPU)"))
+    if Path(__file__).with_name("train_cartridge.py").is_file():
+        sub = compile_flags(command("train", train, "compile, train on an ssh GPU host, then sign"))
+        for name in ("host", "python", *REMOTE, "key", "creator"):
+            sub.add_argument(f"--{name}", required=True)
+        sub.add_argument("--release", default="1.0.0")
+        sub.add_argument("--license", choices=(spec.PRIVATE, *spec.OPEN_LICENSES), default=spec.PRIVATE,
+                         help="private-local (default) keeps the cartridge on your machines; an open license marks it "
+                              "shareable for v2 hosts")
+        sub.add_argument("--dry-run", action="store_true",
+                         help="compile, then print the remote steps without running them")
 
     sub = command("activate", activate, "make a revision live; with no --revision, go back one")
     sub.add_argument("--revision")

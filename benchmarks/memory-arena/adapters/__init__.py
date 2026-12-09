@@ -6,8 +6,7 @@ import sys
 import time
 from pathlib import Path
 
-_ROOT = Path(__file__).resolve().parents[3]
-REPO = _ROOT / "memory" if (_ROOT / "memory" / "coldmemory").is_dir() else _ROOT
+REPO = Path(__file__).resolve().parents[3]
 
 
 LIVE = "live_local"

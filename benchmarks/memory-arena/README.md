@@ -39,7 +39,6 @@ Add `--systems coldmemory,bm25` to run only some systems. The open test is in [s
 - Every number on the leaderboard comes from running the code here. Rows say `"source": "locally_reproduced"`.
 - A number copied from someone else's paper or site must say `"source": "published_citation"` with a
   `citation_url`, and is never mixed into a measured row.
-- In ColdMemory `0.7.0`, the cold hook's 25 ms wall-clock router deadline makes `Rules kept after a context compaction (%)` (as well as latency rows) vary with host CPU load; deterministic accuracy, stale-rule bleed, live `file:line` verification, deleted-file forget, and all Markdown/BM25 rows reproduce across machines.
 
 ## Open and sealed splits
 
@@ -47,7 +46,7 @@ The open spec in `spec/` is 40% of the test. A sealed holdout, 1.5 times bigger 
 projects, rules and facts, is the other 60%. It is made by `scenarios.py --split holdout` from a private seed
 and is never committed. Its SHA-256 commitment, published before anyone runs it, is:
 
-`dfc6086531810837c9f6347a3872140a83e890b7259120d565a879cb516447ab`
+`8fd6b658884ec85dca75d4d5ddaccfa4c30c55343686cb00d70e730db1983d4a`
 
 The commitment is the SHA-256 of the sorted JSON of its file checksums (`scenarios.commitment`), so anyone
 handed the sealed files later can check they were not changed.

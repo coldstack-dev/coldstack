@@ -1,8 +1,8 @@
 {
   "checksums": {
     "corpus_sha256": "6a61bf48862c0239f8a5dc86c7553d93c9f4f107ca468f0cd8179d26c0b5e0bb",
-    "results_sha256": "c7d1500add8077d4e41f98da211d3600aa68bcba4bc4aaf4ce235e01c7e0b256",
-    "runner_sha256": "ff62028ba761d3c4f16b2533374f273b9042cfce70fe6f9fa792d32cd582d094",
+    "results_sha256": "882e61c92914edab5cd35b587a571426dd2ac725fecb41e4100739928bc52db5",
+    "runner_sha256": "a296ad20171130167fdd50059eecd96c238a5dbf81ea6bfaf7780aa68fcf199d",
     "tasks_sha256": "5c8e0dce812aa27171c972c64cfbb1f42095ba93f8684895cf6cb13ea7ac325a"
   },
   "environment": {
@@ -11,7 +11,7 @@
     "os": "Linux",
     "python": "3.14.4"
   },
-  "generated_at": "2026-12-09T12:37:09+00:00",
+  "generated_at": "2026-12-09T01:22:04+00:00",
   "input_price_usd_per_million_tokens": 4.0,
   "rows": [
     {
@@ -22,6 +22,15 @@
       "system": "ColdMemory",
       "unit": "percent",
       "value": 100.0
+    },
+    {
+      "category": "past_chat_and_note_recall",
+      "metric": "endurance_live_rules_kept_pct",
+      "n": 460,
+      "source": "locally_reproduced",
+      "system": "ColdMemory",
+      "unit": "percent",
+      "value": 23.48
     },
     {
       "category": "past_chat_and_note_recall",
@@ -58,6 +67,15 @@
       "system": "ColdMemory",
       "unit": "percent",
       "value": 0.0
+    },
+    {
+      "category": "decisions_and_dropped_rules",
+      "metric": "endurance_retractions_clean_pct",
+      "n": 40,
+      "source": "locally_reproduced",
+      "system": "ColdMemory",
+      "unit": "percent",
+      "value": 100.0
     },
     {
       "category": "source_trail_and_zero_hallucinations",
@@ -111,7 +129,7 @@
       "source": "locally_reproduced",
       "system": "ColdMemory",
       "unit": "tokens",
-      "value": 300.5
+      "value": 298.6
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -129,7 +147,7 @@
       "source": "locally_reproduced",
       "system": "ColdMemory",
       "unit": "ratio",
-      "value": 1.064
+      "value": 1.062
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -138,7 +156,7 @@
       "source": "locally_reproduced",
       "system": "ColdMemory",
       "unit": "milliseconds",
-      "value": 24.88
+      "value": 22.557
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -147,7 +165,7 @@
       "source": "locally_reproduced",
       "system": "ColdMemory",
       "unit": "milliseconds",
-      "value": 45.281
+      "value": 32.793
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -156,7 +174,7 @@
       "source": "locally_reproduced",
       "system": "ColdMemory",
       "unit": "milliseconds",
-      "value": 206.17
+      "value": 121.847
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -165,7 +183,7 @@
       "source": "locally_reproduced",
       "system": "ColdMemory",
       "unit": "milliseconds",
-      "value": 214.88
+      "value": 229.852
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -174,7 +192,7 @@
       "source": "locally_reproduced",
       "system": "ColdMemory",
       "unit": "milliseconds",
-      "value": 270.394
+      "value": 276.899
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -183,7 +201,7 @@
       "source": "locally_reproduced",
       "system": "ColdMemory",
       "unit": "milliseconds",
-      "value": 305.755
+      "value": 330.272
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -192,7 +210,7 @@
       "source": "locally_reproduced",
       "system": "ColdMemory",
       "unit": "ratio",
-      "value": 0.975
+      "value": 0.985
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -201,7 +219,7 @@
       "source": "locally_reproduced",
       "system": "ColdMemory",
       "unit": "milliseconds",
-      "value": 57.97
+      "value": 67.262
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -210,7 +228,7 @@
       "source": "locally_reproduced",
       "system": "ColdMemory",
       "unit": "milliseconds",
-      "value": 1001.379
+      "value": 1033.792
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -228,7 +246,7 @@
       "source": "locally_reproduced",
       "system": "ColdMemory",
       "unit": "US dollars",
-      "value": 12.02
+      "value": 11.95
     },
     {
       "category": "past_chat_and_note_recall",
@@ -238,6 +256,15 @@
       "system": "Plain Markdown full dump",
       "unit": "percent",
       "value": 100.0
+    },
+    {
+      "category": "past_chat_and_note_recall",
+      "metric": "endurance_live_rules_kept_pct",
+      "n": 460,
+      "source": "locally_reproduced",
+      "system": "Plain Markdown full dump",
+      "unit": "percent",
+      "value": 24.35
     },
     {
       "category": "past_chat_and_note_recall",
@@ -274,6 +301,15 @@
       "system": "Plain Markdown full dump",
       "unit": "percent",
       "value": 77.6
+    },
+    {
+      "category": "decisions_and_dropped_rules",
+      "metric": "endurance_retractions_clean_pct",
+      "n": 40,
+      "source": "locally_reproduced",
+      "system": "Plain Markdown full dump",
+      "unit": "percent",
+      "value": 0.0
     },
     {
       "category": "source_trail_and_zero_hallucinations",
@@ -354,7 +390,7 @@
       "source": "locally_reproduced",
       "system": "Plain Markdown full dump",
       "unit": "milliseconds",
-      "value": 49.549
+      "value": 53.653
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -363,7 +399,7 @@
       "source": "locally_reproduced",
       "system": "Plain Markdown full dump",
       "unit": "milliseconds",
-      "value": 50.489
+      "value": 55.442
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -372,7 +408,7 @@
       "source": "locally_reproduced",
       "system": "Plain Markdown full dump",
       "unit": "milliseconds",
-      "value": 50.955
+      "value": 59.594
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -381,7 +417,7 @@
       "source": "locally_reproduced",
       "system": "Plain Markdown full dump",
       "unit": "milliseconds",
-      "value": 101.392
+      "value": 109.148
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -390,7 +426,7 @@
       "source": "locally_reproduced",
       "system": "Plain Markdown full dump",
       "unit": "milliseconds",
-      "value": 146.881
+      "value": 120.795
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -399,7 +435,7 @@
       "source": "locally_reproduced",
       "system": "Plain Markdown full dump",
       "unit": "milliseconds",
-      "value": 150.768
+      "value": 127.964
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -408,7 +444,7 @@
       "source": "locally_reproduced",
       "system": "Plain Markdown full dump",
       "unit": "ratio",
-      "value": 16.876
+      "value": 17.5
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -417,7 +453,7 @@
       "source": "locally_reproduced",
       "system": "Plain Markdown full dump",
       "unit": "milliseconds",
-      "value": 56.103
+      "value": 61.953
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -426,7 +462,7 @@
       "source": "locally_reproduced",
       "system": "Plain Markdown full dump",
       "unit": "milliseconds",
-      "value": 57.566
+      "value": 62.626
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -454,6 +490,15 @@
       "system": "Naive BM25 RAG",
       "unit": "percent",
       "value": 100.0
+    },
+    {
+      "category": "past_chat_and_note_recall",
+      "metric": "endurance_live_rules_kept_pct",
+      "n": 460,
+      "source": "locally_reproduced",
+      "system": "Naive BM25 RAG",
+      "unit": "percent",
+      "value": 24.35
     },
     {
       "category": "past_chat_and_note_recall",
@@ -490,6 +535,15 @@
       "system": "Naive BM25 RAG",
       "unit": "percent",
       "value": 77.6
+    },
+    {
+      "category": "decisions_and_dropped_rules",
+      "metric": "endurance_retractions_clean_pct",
+      "n": 40,
+      "source": "locally_reproduced",
+      "system": "Naive BM25 RAG",
+      "unit": "percent",
+      "value": 0.0
     },
     {
       "category": "source_trail_and_zero_hallucinations",
@@ -570,7 +624,7 @@
       "source": "locally_reproduced",
       "system": "Naive BM25 RAG",
       "unit": "milliseconds",
-      "value": 1.242
+      "value": 1.617
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -579,7 +633,7 @@
       "source": "locally_reproduced",
       "system": "Naive BM25 RAG",
       "unit": "milliseconds",
-      "value": 1.931
+      "value": 2.245
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -588,7 +642,7 @@
       "source": "locally_reproduced",
       "system": "Naive BM25 RAG",
       "unit": "milliseconds",
-      "value": 2.406
+      "value": 3.238
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -597,7 +651,7 @@
       "source": "locally_reproduced",
       "system": "Naive BM25 RAG",
       "unit": "milliseconds",
-      "value": 206.306
+      "value": 214.027
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -606,7 +660,7 @@
       "source": "locally_reproduced",
       "system": "Naive BM25 RAG",
       "unit": "milliseconds",
-      "value": 257.849
+      "value": 275.511
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -615,7 +669,7 @@
       "source": "locally_reproduced",
       "system": "Naive BM25 RAG",
       "unit": "milliseconds",
-      "value": 338.099
+      "value": 327.242
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -624,7 +678,7 @@
       "source": "locally_reproduced",
       "system": "Naive BM25 RAG",
       "unit": "ratio",
-      "value": 8.4
+      "value": 9.107
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -633,7 +687,7 @@
       "source": "locally_reproduced",
       "system": "Naive BM25 RAG",
       "unit": "milliseconds",
-      "value": 78.005
+      "value": 86.149
     },
     {
       "category": "unhobbled_speed_size_and_cost",
@@ -642,7 +696,7 @@
       "source": "locally_reproduced",
       "system": "Naive BM25 RAG",
       "unit": "milliseconds",
-      "value": 78.856
+      "value": 86.398
     },
     {
       "category": "unhobbled_speed_size_and_cost",

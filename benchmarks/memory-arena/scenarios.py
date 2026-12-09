@@ -6,6 +6,7 @@ the current fact must be there, and superseded, retracted, deleted or distractor
 
 import argparse
 import hashlib
+import itertools
 import json
 import os
 import random
@@ -108,18 +109,20 @@ FORGET = (("offsite", "room 4B"), ("demo day", "the north atrium"), ("planning s
 NEVER = ("What is the {P} mobile app release code name?", "Which data center hosts the {P} cold archive?",
          "Who signed the {P} vendor contract?", "What is the {P} quarterly marketing budget?")
 
-WORDS = ("merged the parser cleanup|paired on the flaky upload test|reviewed the retry dashboard|"
-         "triaged three support tickets|tuned the batch size|wrote the migration plan|closed the stale branch|"
-         "split the long job into steps|added logging to the import path|updated the runbook|"
-         "chased a slow query|renamed the config keys|cleaned up unused flags|answered partner questions|"
-         "drafted the release notes|pinned a flaky dependency|profiled the hot loop|fixed a timezone bug|"
-         "archived old tickets|walked the new hire through setup").split("|")
+WORDS = ["merged the parser cleanup", "paired on the flaky upload test", "reviewed the retry dashboard",
+         "triaged three support tickets", "tuned the batch size", "wrote the migration plan",
+         "closed the stale branch", "split the long job into steps", "added logging to the import path",
+         "updated the runbook", "chased a slow query", "renamed the config keys", "cleaned up unused flags",
+         "answered partner questions", "drafted the release notes", "pinned a flaky dependency",
+         "profiled the hot loop", "fixed a timezone bug", "archived old tickets",
+         "walked the new hire through setup"]
 
 
-OPEN = dict(version=VERSION, days=DAYS, compactions=COMPACTIONS, projects=PROJECTS, rules=RULES, facts=FACTS,
-            forget=FORGET, never=NEVER, never_count=8, words=WORDS, ingest=10,
-            ingest_key="arena-ingest-{:02d}", ingest_text="Arena ingest check {:02d}: the gate word is lattice-{:02d}.",
-            ingest_prompt="What is the gate word for arena ingest check {:02d}?")
+OPEN = {"version": VERSION, "days": DAYS, "compactions": COMPACTIONS, "projects": PROJECTS, "rules": RULES,
+        "facts": FACTS, "forget": FORGET, "never": NEVER, "never_count": 8, "words": WORDS, "ingest": 10,
+        "ingest_key": "arena-ingest-{:02d}",
+        "ingest_text": "Arena ingest check {:02d}: the gate word is lattice-{:02d}.",
+        "ingest_prompt": "What is the gate word for arena ingest check {:02d}?"}
 
 HOLDOUT_RULES = (
     ("sync", "How often does the {s} sync job run?", "The {s} sync job runs {v}.",
@@ -184,15 +187,16 @@ HOLDOUT_NEVER = ("What is the {P} bug bounty payout limit?", "Which law firm rev
                  "Which printer does the {P} team use?", "What is the {P} annual hiring target?",
                  "Who designed the {P} logo?", "Which conference will {P} sponsor next year?")
 
-HOLDOUT_WORDS = ("rebased the search branch|fixed the broken link checker|sketched the queue redesign|"
-                 "trimmed the docker image|reran the nightly export|swapped the font loader|"
-                 "cut the cold start time|patched the date parser|reviewed the access audit|"
-                 "moved the cron to the new host|wrote a load test|cleared the alert backlog|"
-                 "bumped the client library|benchmarked the hash map|tidied the error messages|"
-                 "rotated the test fixtures|mapped the old endpoints|shipped the CSV export|"
-                 "checked the backup restore|paired on the sync bug").split("|")
+HOLDOUT_WORDS = ["rebased the search branch", "fixed the broken link checker", "sketched the queue redesign",
+                 "trimmed the docker image", "reran the nightly export", "swapped the font loader",
+                 "cut the cold start time", "patched the date parser", "reviewed the access audit",
+                 "moved the cron to the new host", "wrote a load test", "cleared the alert backlog",
+                 "bumped the client library", "benchmarked the hash map", "tidied the error messages",
+                 "rotated the test fixtures", "mapped the old endpoints", "shipped the CSV export",
+                 "checked the backup restore", "paired on the sync bug"]
 
-SYLLABLES = "brax dor fen gal hux ish jor kev lum mar nox pell quin rast sul tor ulv vim wex yor zan".split()
+SYLLABLES = ["brax", "dor", "fen", "gal", "hux", "ish", "jor", "kev", "lum", "mar", "nox", "pell", "quin", "rast",
+             "sul", "tor", "ulv", "vim", "wex", "yor", "zan"]
 
 
 def _open_lexicon():
@@ -238,11 +242,11 @@ def holdout_world(seed):
                   for topic, question, template, pool in HOLDOUT_FACTS)
     forget = tuple((subject, f"room {rng.randint(10, 60)}{rng.choice('DEFGHJ')}") for subject in HOLDOUT_FORGET)
     gate = name().lower()
-    return dict(version=VERSION + "-holdout", days=DAYS * 3 // 2, compactions=COMPACTIONS * 3 // 2,
-                projects=projects, rules=rules, facts=facts, forget=forget, never=HOLDOUT_NEVER, never_count=12,
-                words=tuple(HOLDOUT_WORDS), ingest=15, ingest_key="holdout-check-{:02d}",
-                ingest_text="Holdout check {:02d}: the pass phrase is " + gate + "-{:02d}.",
-                ingest_prompt="What is the pass phrase for holdout check {:02d}?")
+    return {"version": VERSION + "-holdout", "days": DAYS * 3 // 2, "compactions": COMPACTIONS * 3 // 2,
+            "projects": projects, "rules": rules, "facts": facts, "forget": forget, "never": HOLDOUT_NEVER,
+            "never_count": 12, "words": tuple(HOLDOUT_WORDS), "ingest": 15, "ingest_key": "holdout-check-{:02d}",
+            "ingest_text": "Holdout check {:02d}: the pass phrase is " + gate + "-{:02d}.",
+            "ingest_prompt": "What is the pass phrase for holdout check {:02d}?"}
 
 
 def _rule_text(world, key, version):
@@ -269,7 +273,7 @@ def _plan_rule_changes(rng, world):
     cuts = [0]
     for share in (8, 4, 3, 2):
         cuts.append(cuts[-1] + size * share // 25)
-    once, twice, retract_only, retract_after = (order[a:b] for a, b in zip(cuts, cuts[1:]))
+    once, twice, retract_only, retract_after = (order[a:b] for a, b in itertools.pairwise(cuts))
     early, middle, late, last = days * 40 // 180, days * 100 // 180, days * 160 // 180, days * 170 // 180
     changes = []
     for key in once:
@@ -374,26 +378,28 @@ def build_tasks(corpus, world=OPEN):
     for topic, question, *_ in facts:
         for slot, project in enumerate(projects):
             others = [_fact_text(world, topic, other, n) for n, other in enumerate(projects) if other != project]
-            recall.append(dict(id=f"fact-{project.lower()}-{topic}", prompt=question.format(P=project),
-                               expect_present=[_fact_text(world, topic, project, slot)], expect_absent=others))
+            recall.append({"id": f"fact-{project.lower()}-{topic}", "prompt": question.format(P=project),
+                           "expect_present": [_fact_text(world, topic, project, slot)], "expect_absent": others})
     forget = []
     for number, (subject, place) in enumerate(world["forget"]):
         project = projects[number % len(projects)]
-        forget.append(dict(id=f"forget-{subject.replace(' ', '-')}",
-                           path=f"notes/{project.lower()}/scratch/{subject.replace(' ', '-')}.md",
-                           prompt=f"Where is the {project} {subject}?",
-                           fact=f"The {project} {subject} is in {place}."))
-    never = [dict(id=f"never-{n}-{project.lower()}", prompt=question.format(P=project))
+        forget.append({"id": f"forget-{subject.replace(' ', '-')}",
+                       "path": f"notes/{project.lower()}/scratch/{subject.replace(' ', '-')}.md",
+                       "prompt": f"Where is the {project} {subject}?",
+                       "fact": f"The {project} {subject} is in {place}."})
+    never = [{"id": f"never-{n}-{project.lower()}", "prompt": question.format(P=project)}
              for n, question in enumerate(world["never"]) for project in projects[:2]][:world["never_count"]]
-    ingest = [dict(id=f"ingest-{n:02d}", key=world["ingest_key"].format(n), text=world["ingest_text"].format(n, n),
-                   prompt=world["ingest_prompt"].format(n)) for n in range(world["ingest"])]
+    ingest = [{"id": f"ingest-{n:02d}", "key": world["ingest_key"].format(n),
+               "text": world["ingest_text"].format(n, n), "prompt": world["ingest_prompt"].format(n)}
+              for n in range(world["ingest"])]
     return {"version": world["version"], "stale_rules": stale, "endurance": compactions, "recall_facts": recall,
             "forget": forget, "never_recorded": never, "ingest": ingest}
 
 
 CATEGORIES = {
-    "past_chat_and_note_recall": ("fact_recall_pct", "endurance_retention_pct"),
-    "decisions_and_dropped_rules": ("active_rule_accuracy_pct", "stale_rule_bleed_pct", "endurance_stale_bleed_pct"),
+    "past_chat_and_note_recall": ("fact_recall_pct", "endurance_live_rules_kept_pct", "endurance_retention_pct"),
+    "decisions_and_dropped_rules": ("active_rule_accuracy_pct", "stale_rule_bleed_pct", "endurance_stale_bleed_pct",
+                                    "endurance_retractions_clean_pct"),
     "source_trail_and_zero_hallucinations": ("citations_verified_pct", "rm_forget_pct", "distractor_resistance_pct",
                                              "never_recorded_bad_citations"),
     "unhobbled_speed_size_and_cost": ("tool_schema_tokens", "injected_tokens_per_turn_mean",
@@ -471,6 +477,9 @@ def write_spec(folder, seed=SEED, world=OPEN, sealed=False):
         for name, text in files.items():
             (folder / name).write_text(text, encoding="utf-8")
         return sums
+    resolved = folder.resolve()
+    if resolved == REPO or REPO in resolved.parents:
+        raise ValueError("the sealed holdout must be written outside the repository")
     folder.parent.mkdir(parents=True, exist_ok=True)
     folder.mkdir(mode=0o700)
     os.chmod(folder, 0o700)
@@ -532,9 +541,10 @@ def main(argv=None):
     if options.split == "open":
         sums = write_spec(out, options.seed)
     else:
-        if out == REPO or REPO in out.parents:
-            parser.error("the sealed holdout must be written outside the repository")
-        sums = write_spec(out, options.seed, holdout_world(options.seed), sealed=True)
+        try:
+            sums = write_spec(out, options.seed, holdout_world(options.seed), sealed=True)
+        except ValueError as error:
+            parser.error(str(error))
     print(json.dumps({"split": options.split, "files_sha256": sums, "commitment_sha256": commitment(sums)},
                      indent=2, sort_keys=True))
 
