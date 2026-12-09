@@ -354,8 +354,9 @@ def test_repair_is_told_what_each_missing_figure_means():
 
 
 def test_nested_bullet_numbering_and_wrapped_lines_keep_clean_sentence_context():
-    text = "- 1. Read chapter 4.\n\nRevenue rose by\n10% in 2024."
+    text = "- 1. Read chapter 4.\n\n# Growth\nRevenue rose by\n10% in 2024."
     assert pipeline.numbers(text) == ["4", "10%", "2024"]
+    assert pipeline.context("10%", text) == "Revenue rose by 10% in 2024."
     sent, call = calls("- reading note", "Read the note about growth.", "Read chapter 4. Revenue rose by 10% in 2024.")
     out = pipeline.run(pipeline.normalize(pipeline.TWO_PASS), [{"role": "user", "content": text}], call)
     assert sent[1] == pipeline.REWRITE_PROMPT + "- reading note\n- Read chapter 4.\n- Revenue rose by 10% in 2024."

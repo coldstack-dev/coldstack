@@ -10,7 +10,8 @@ OFF = "none"
 
 NUMBER = re.compile(r"(?<![\w$€£])(?<!\d[.,])[$€£]?\d+(?:,\d{3})*(?:\.\d+)?%?(?![\w%])(?![.,]\d)")
 LIST_MARKER = re.compile(r"^[ \t]*(?:[-*+][ \t]+)?([*_]{0,2})\d{1,3}[.)](?:\1)?(?=[ \t]|$)", re.M)
-BLOCK_START = re.compile(r"^[ \t]*(?:#+[ \t]|[-*+][ \t]+|([*_]{0,2})\d{1,3}[.)](?:\1)?(?=[ \t]|$))")
+HEADING = re.compile(r"^[ \t]*#+[ \t]")
+BLOCK_START = re.compile(r"^[ \t]*(?:[-*+][ \t]+|([*_]{0,2})\d{1,3}[.)](?:\1)?(?=[ \t]|$))")
 MARKUP = re.compile(r"\*+|__|^[ \t]*(?:#+[ \t]*|[-*+][ \t]+)")
 SENTENCE = re.compile(r"(?<=[.!?])\s+")
 LEAD_IN = re.compile(r"\A(?:please[ \t]+)?(?:rewrite|humani[sz]e|make[ \t]+this|fix[ \t]+this|edit[ \t]+this"
@@ -67,6 +68,14 @@ def context(fact, text):
             if buf:
                 blocks.append(" ".join(buf))
                 buf = []
+            continue
+        if HEADING.match(raw):
+            if buf:
+                blocks.append(" ".join(buf))
+                buf = []
+            cleaned = MARKUP.sub("", raw).strip()
+            if cleaned:
+                blocks.append(cleaned)
             continue
         if buf and BLOCK_START.match(raw):
             blocks.append(" ".join(buf))
