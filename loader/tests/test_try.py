@@ -86,12 +86,12 @@ def test_parse_sums_accepts_identical_duplicates_and_refuses_conflicts_and_trave
 
 def test_pull_verifies_pins_and_caches(env, hub):
     cache = env.tmp / "cache"
-    path = try_cmd.pull_hf(REPO, cache, hub)
-    assert path == cache / "hf" / REPO / SHA / f"{CID}.cold"
+    path, trust = try_cmd.pull_hf(REPO, cache, trust=env.trust_file, opener=hub)
+    assert trust == env.trust_file and path == cache / "hf" / REPO / SHA / f"{CID}.cold"
     assert bundle.verify(path, env.trust, env.base).manifest["id"] == CID
     assert all(u.startswith("https://huggingface.co/") for u in hub.urls)
     assert all(f"/resolve/{SHA}/" in u for u in hub.urls if "/api/" not in u)
-    assert try_cmd.pull_hf(REPO, cache, Offline()) == path
+    assert try_cmd.pull_hf(REPO, cache, trust=env.trust_file, opener=Offline()) == (path, trust)
     assert not list(path.parent.glob(".*"))
 
 
@@ -99,17 +99,17 @@ def test_pull_verifies_pins_and_caches(env, hub):
 def test_pull_refuses_unpinned_revisions(env, hub, bad_sha):
     hub.sha = bad_sha
     with pytest.raises(bundle.BundleError, match="40-hex commit sha"):
-        try_cmd.pull_hf(REPO, env.tmp / "cache", hub)
+        try_cmd.pull_hf(REPO, env.tmp / "cache", trust=env.trust_file, opener=hub)
     assert all("/resolve/" not in u for u in hub.urls)
 
 
 def test_pull_refuses_mismatched_or_missing_checksums(env, hub):
     hub.files["SHA256SUMS"] = f"{'0' * 64}  {CID}.cold.tar.gz\n".encode()
     with pytest.raises(bundle.BundleError, match="does not match SHA256SUMS"):
-        try_cmd.pull_hf(REPO, env.tmp / "cache", hub)
+        try_cmd.pull_hf(REPO, env.tmp / "cache", trust=env.trust_file, opener=hub)
     hub.files["SHA256SUMS"] = b""
     with pytest.raises(bundle.BundleError, match="no entry"):
-        try_cmd.pull_hf(REPO, env.tmp / "cache", hub)
+        try_cmd.pull_hf(REPO, env.tmp / "cache", trust=env.trust_file, opener=hub)
     assert not list((env.tmp / "cache").rglob("*.cold"))
 
 
@@ -120,19 +120,19 @@ def test_pull_refuses_a_trojan_adapter_before_loading(env):
         f.write(b"\x90" * 4096)
     hub = FakeHub({f"{CID}.cold.tar.gz": tar_bytes(folder)})
     with pytest.raises(bundle.BundleError, match="security scan found problems"):
-        try_cmd.pull_hf(REPO, env.tmp / "cache", hub)
+        try_cmd.pull_hf(REPO, env.tmp / "cache", trust=env.trust_file, opener=hub)
     assert not list((env.tmp / "cache").rglob("*.cold"))
 
 
 def test_local_bundle_dir_archive_and_raw_gguf(env, capsys):
     cache = env.tmp / "cache"
     cold = env.make("alpha")
-    assert try_cmd.local_bundle(cold, cache, None) == (cold, None)
+    assert try_cmd.local_bundle(cold, cache, None, env.trust_file) == (cold, env.trust_file)
     archive = env.tmp / "alpha.cold.tar.gz"
     archive.write_bytes(tar_bytes(cold, "alpha"))
-    path, trust = try_cmd.local_bundle(archive, cache, None)
-    assert trust is None and bundle.verify(path, env.trust).manifest["id"] == "alpha"
-    assert try_cmd.local_bundle(archive, cache, None) == (path, None)
+    path, trust = try_cmd.local_bundle(archive, cache, None, env.trust_file)
+    assert trust == env.trust_file and bundle.verify(path, env.trust).manifest["id"] == "alpha"
+    assert try_cmd.local_bundle(archive, cache, None, env.trust_file) == (path, trust)
     raw = env.tmp / "my-voice.adapter.gguf"
     shutil.copyfile(env.adapter, raw)
     with pytest.raises(bundle.BundleError, match="--base-model"):
@@ -141,6 +141,82 @@ def test_local_bundle_dir_archive_and_raw_gguf(env, capsys):
     assert path.name == "my-voice.cold" and trust.is_file()
     assert bundle.verify(path, bundle.load_trust(trust), env.base).manifest["id"] == "my-voice"
     assert try_cmd.local_bundle(raw, cache, env.base) == (path, trust)
+
+
+def trojan(env, cid=CID):
+    folder = env.tmp / f"trojan-{cid}" / f"{cid}.cold"
+    made = env.tmp / "bundles" / f"{cid}.cold"
+    shutil.copytree(made if made.exists() else env.make(cid), folder)
+    with open(folder / "adapter.gguf", "ab") as f:
+        f.write(b"\x90" * 4096)
+    return folder
+
+
+def test_local_cold_dir_is_scanned_before_serving(env, monkeypatch):
+    monkeypatch.setattr(serve, "make_proxy", lambda *a, **k: pytest.fail("proxy started"))
+    with pytest.raises(bundle.BundleError, match="security scan found problems"):
+        try_cmd.local_bundle(trojan(env), env.tmp / "cache", None, env.trust_file)
+    assert cli.main(["try", str(trojan(env, "beta")), "--backend-url", "http://127.0.0.1:9", "--no-open",
+                     "--trust", str(env.trust_file), "--cache-dir", str(env.tmp / "cache")]) == 1
+
+
+@pytest.mark.parametrize("damage", ["empty", "truncated", "trojan"])
+def test_bad_cache_entries_are_discarded_and_refetched(env, hub, capsys, damage):
+    cache = env.tmp / "cache"
+    path, _ = try_cmd.pull_hf(REPO, cache, trust=env.trust_file, opener=hub)
+    if damage == "empty":
+        shutil.rmtree(path)
+        path.mkdir()
+    elif damage == "truncated":
+        (path / "adapter.gguf").write_bytes(b"GGUF")
+    else:
+        shutil.rmtree(path)
+        shutil.copytree(trojan(env), path)
+    hub.urls.clear()
+    assert try_cmd.pull_hf(REPO, cache, trust=env.trust_file, opener=hub) == (path, env.trust_file)
+    assert "discarding bad cache entry" in capsys.readouterr().err
+    assert any(u.endswith(".cold.tar.gz") for u in hub.urls)
+    try_cmd.check(path, env.trust_file)
+
+
+def test_concurrent_publish_reuses_the_winning_bundle(env, hub, monkeypatch):
+    cache = env.tmp / "cache"
+    dest = cache / "hf" / REPO / SHA / f"{CID}.cold"
+    real = try_cmd.os.replace
+
+    def race(src, dst):
+        shutil.copytree(src, dst)
+        real(src, dst)
+
+    monkeypatch.setattr(try_cmd.os, "replace", race)
+    assert try_cmd.pull_hf(REPO, cache, trust=env.trust_file, opener=hub) == (dest, env.trust_file)
+    assert sorted(p.name for p in dest.parent.iterdir()) == [f"{CID}.cold"]
+    try_cmd.check(dest, env.trust_file)
+
+
+@pytest.mark.parametrize("sums", [True, False])
+def test_adapter_only_repo_is_wrapped_with_base_model(env, sums):
+    repo, cache = "org/voice-lora", env.tmp / "cache"
+    weights = env.adapter.read_bytes()
+    hub = FakeHub({"voice-lora.adapter.gguf": weights, "README.md": b"# hi"}, repo=repo,
+                  sums=None if sums else b"")
+    if not sums:
+        del hub.files["SHA256SUMS"]
+    with pytest.raises(bundle.BundleError, match="--base-model"):
+        try_cmd.pull_hf(repo, cache, opener=hub)
+    assert all("/resolve/" not in u or u.endswith("SHA256SUMS") for u in hub.urls)
+    path, trust = try_cmd.pull_hf(repo, cache, base=env.base, opener=hub)
+    assert path == cache / "hf" / repo / SHA / "voice-lora.cold" and trust.name == "voice-lora.draft.pub"
+    assert bundle.verify(path, bundle.load_trust(trust), env.base).manifest["id"] == "voice-lora"
+    assert try_cmd.pull_hf(repo, cache, opener=Offline()) == (path, trust)
+
+
+def test_adapter_only_repo_refuses_weights_that_miss_sha256sums(env):
+    hub = FakeHub({"voice-lora.adapter.gguf": env.adapter.read_bytes()}, repo="org/voice-lora",
+                  sums=f"{'0' * 64}  voice-lora.adapter.gguf\n".encode())
+    with pytest.raises(bundle.BundleError, match="does not match SHA256SUMS"):
+        try_cmd.pull_hf("org/voice-lora", env.tmp / "cache", base=env.base, opener=hub)
+    assert not list((env.tmp / "cache").rglob("*.cold"))
 
 
 def test_missing_base_and_backend_is_a_clear_exit_2(capsys):

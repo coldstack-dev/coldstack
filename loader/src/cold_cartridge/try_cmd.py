@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import urllib.parse
@@ -66,22 +67,65 @@ def parse_sums(text):
     return sums
 
 
-def _unpack(archive, cid, dest):
-    """Extract a .cold.tar.gz, scan its adapter, and move the bundle into dest atomically."""
+def check(path, trust):
+    """Scan the adapter and check the signature; raises on anything unsafe."""
+    wrap.scan_source(wrap.Source("bundle", "gguf", Path(path) / "adapter.gguf", Path(path).name))
+    bundle.verify(path, bundle.load_trust(cli._resolve_trust(trust)),
+                  certified_key_ids=cli._resolve_cert_ids(trust, None))
+    return path
+
+
+def _cached(path, trust):
+    """True for a usable cached bundle; a broken one is removed so the caller rebuilds it."""
+    if not path.exists():
+        return False
+    try:
+        check(path, trust)
+        return True
+    except (bundle.BundleError, OSError, ValueError) as exc:
+        print(f"discarding bad cache entry {path}: {exc}", file=sys.stderr)
+        shutil.rmtree(path, ignore_errors=True)
+        return False
+
+
+def _unpack(archive, cid, dest, trust):
+    """Extract a .cold.tar.gz, check it, and publish it at dest, reusing a bundle another run published first."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".try-", dir=dest.parent) as work:
-        extracted = registry._safe_extract_bundle_tar(Path(archive), Path(work), cid)
-        wrap.scan_source(wrap.Source("bundle", "gguf", extracted / "adapter.gguf", cid))
-        os.replace(extracted, dest)
+        extracted = check(registry._safe_extract_bundle_tar(Path(archive), Path(work), cid), trust)
+        try:
+            os.replace(extracted, dest)
+        except OSError:
+            if not _cached(dest, trust):
+                raise
     return dest
 
 
-def pull_hf(repo, cache, opener=None):
+def _wrap(source, cid, out, base):
+    """Wrap raw adapter weights into a draft-signed bundle at out (cached); returns (bundle, trust file)."""
+    trust = out.parent / f"{cid}.draft.pub"
+    if not _cached(out, trust):
+        if not base:
+            _fail(f"{cid} ships raw adapter weights, which are wrapped into a draft bundle first; "
+                  "pass --base-model <base GGUF>")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        wrap.run(wrap.parser().parse_args([str(source), "--base", str(base), "--id", cid, "--out", str(out)]))
+        check(out, trust)
+    return out, trust
+
+
+def _draft_trust(path, trust):
+    draft = path.parent / f"{path.stem}.draft.pub"
+    return draft if draft.is_file() else trust
+
+
+def pull_hf(repo, cache, base=None, trust=None, opener=None):
+    """Return (bundle, trust file) for a Hugging Face repo, from the cache when a good copy is there."""
     root = cache / "hf" / repo
-    cached = sorted(root.glob("*/*.cold"))
-    if cached:
-        print(f"using cached {cached[0]}", file=sys.stderr)
-        return cached[0]
+    for cached in sorted(root.glob("*/*.cold")):
+        if _cached(cached, _draft_trust(cached, trust)):
+            print(f"using cached {cached}", file=sys.stderr)
+            return cached, _draft_trust(cached, trust)
     opener = opener or scan._hf_build_opener()
     try:
         meta = json.loads(wrap._hf_get(opener, f"https://huggingface.co/api/models/{repo}", limit=wrap.HF_API_LIMIT))
@@ -92,15 +136,33 @@ def pull_hf(repo, cache, opener=None):
         _fail(f"Hugging Face API response for {repo} is missing a valid 40-hex commit sha; refusing unpinned download")
     siblings = meta.get("siblings")
     names = [s.get("rfilename") for s in siblings if isinstance(s, dict)] if isinstance(siblings, list) else []
-    tars = [n for n in names if isinstance(n, str) and "/" not in n and n.endswith(TAR)]
-    if len(tars) != 1:
-        _fail(f"{repo} must hold exactly one top-level *{TAR} bundle; found {len(tars)}")
-    name, cid = tars[0], tars[0][:-len(TAR)]
+    names = [n for n in names if isinstance(n, str) and "/" not in n]
+    tars = [n for n in names if n.endswith(TAR)]
+    if len(tars) > 1:
+        _fail(f"{repo} holds {len(tars)} *{TAR} bundles; pass a local path to the one you want")
 
     def url(file):
         return f"https://huggingface.co/{repo}/resolve/{sha}/{urllib.parse.quote(file)}"
 
-    sums = parse_sums(wrap._hf_get(opener, url(SUMS), limit=SUMS_LIMIT).decode("utf-8", "replace"))
+    sums = parse_sums(wrap._hf_get(opener, url(SUMS), limit=SUMS_LIMIT).decode("utf-8", "replace")) \
+        if SUMS in names or tars else None
+    if not tars:
+        cid = wrap._slug(repo)
+        out = root / sha / f"{cid}.cold"
+        if not base:
+            _fail(f"{repo} has no {TAR} bundle, only raw adapter weights, which are wrapped into a draft bundle "
+                  "first; pass --base-model <base GGUF>")
+        root.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".dl-", dir=root) as work:
+            src = wrap._fetch_hf(repo, work, opener)
+            if src.revision != sha:
+                _fail(f"{repo} changed while downloading ({sha[:12]} -> {src.revision[:12]}); try again")
+            files = [src.path / n for n in wrap.PEFT_FILES] if src.format == "peft" else [src.path]
+            for f in files if sums is not None else []:
+                if sums.get(f.name) != bundle.sha256_file(f):
+                    _fail(f"{f.name} does not match {SUMS} in {repo}@{sha}; refusing it")
+            return _wrap(src.path, cid, out, base)
+    name, cid = tars[0], tars[0][:-len(TAR)]
     if name not in sums:
         _fail(f"{repo} {SUMS} has no entry for {name}; refusing an unchecked download")
     dest = root / sha / f"{cid}.cold"
@@ -111,27 +173,20 @@ def pull_hf(repo, cache, opener=None):
         wrap._hf_get(opener, url(name), dest=archive, limit=registry.ARCHIVE_MAX_BYTES)
         if bundle.sha256_file(archive) != sums[name]:
             _fail(f"{name} does not match {SUMS} in {repo}@{sha}; refusing it")
-        return _unpack(archive, cid, dest)
+        return _unpack(archive, cid, dest, trust), trust
 
 
-def local_bundle(path, cache, base):
-    """Return (bundle dir, trust file or None) for a local .cold dir, .cold.tar.gz or raw .gguf adapter."""
+def local_bundle(path, cache, base, trust=None):
+    """Return (bundle dir, trust file) for a local .cold dir, .cold.tar.gz or raw .gguf adapter."""
     if path.is_dir() and path.suffix == ".cold":
-        return path, None
+        return check(path, trust), trust
     if path.is_file() and path.name.endswith(TAR):
         cid = path.name[:-len(TAR)]
         dest = cache / "local" / bundle.sha256_file(path) / f"{cid}.cold"
-        return (dest if dest.is_dir() else _unpack(path, cid, dest)), None
+        return (dest if _cached(dest, trust) else _unpack(path, cid, dest, trust)), trust
     if path.is_file() and path.suffix.lower() == ".gguf":
-        if not base:
-            _fail("a raw .gguf adapter is wrapped into a draft bundle first, which needs --base-model <base GGUF>")
         cid = wrap._slug(path.name.removesuffix(".gguf").removesuffix(".adapter"))
-        out = cache / "local" / bundle.sha256_file(path) / f"{cid}.cold"
-        trust = out.parent / f"{cid}.draft.pub"
-        if not out.is_dir():
-            out.parent.mkdir(parents=True, exist_ok=True)
-            wrap.run(wrap.parser().parse_args([str(path), "--base", str(base), "--id", cid, "--out", str(out)]))
-        return out, trust
+        return _wrap(path, cid, cache / "local" / bundle.sha256_file(path) / f"{cid}.cold", base)
     _fail(f"{path} is not a .cold bundle, a {TAR} archive, or a .gguf adapter")
 
 
@@ -158,8 +213,8 @@ def run(a, opener=None):
         return 2
     cache = a.cache_dir or default_cache()
     source = resolve(a.target)
-    path, trust = ((pull_hf(source, cache, opener), None) if isinstance(source, str)
-                   else local_bundle(source, cache, a.base_model))
+    path, trust = (pull_hf(source, cache, a.base_model, a.trust, opener) if isinstance(source, str)
+                   else local_bundle(source, cache, a.base_model, a.trust))
 
     def ready(root, models):
         url = f"{root}/?model={urllib.parse.quote(models[0], safe='')}"
@@ -167,7 +222,7 @@ def run(a, opener=None):
         if not a.no_open:
             webbrowser.open(url)
 
-    s = argparse.Namespace(bundles=[path], cartridge_dir=[], base=a.base_model, base_in_place=False, trust=trust or a.trust,
+    s = argparse.Namespace(bundles=[path], cartridge_dir=[], base=a.base_model, base_in_place=False, trust=trust,
                            certified_key_id=[], llama_server=a.llama_server, backend_url=a.backend_url,
                            host=serve.LOOPBACK, port=a.port, no_ui=False, dry_run=False, extra=a.extra,
                            on_ready=ready)
