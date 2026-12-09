@@ -4,9 +4,11 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import threading
 import urllib.error
+from pathlib import Path
 
 import pytest
 from test_serve import FakeLlama
@@ -310,3 +312,11 @@ def test_page_preselects_the_model_from_the_query_string(ui_stack, search, picke
                             timeout=30)
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == picked
+
+
+def test_default_trust_and_cert_ids_work_in_fresh_process():
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    code = "from cold_cartridge import cli; assert cli._resolve_trust(None); assert cli._resolve_cert_ids(None, None)"
+    env = {"PYTHONPATH": src, "PATH": ""}
+    result = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=15)
+    assert result.returncode == 0, result.stderr

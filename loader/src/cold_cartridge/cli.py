@@ -71,13 +71,17 @@ def _main(build, run):
 
 
 def _resolve_trust(trust):
-    return trust if trust is not None else bundle.default_trust_path()
+    if trust is not None:
+        return trust
+    _ensure_runtime()
+    return bundle.default_trust_path()
 
 
 def _resolve_cert_ids(trust, certified_key_ids):
     if certified_key_ids:
         return list(certified_key_ids)
     if trust is None:
+        _ensure_runtime()
         return sorted(bundle.DEFAULT_CERTIFIED_KEY_IDS)
     return None
 
