@@ -632,21 +632,21 @@
   "tradeoffs": {
     "coldmemory_wins": [
       {
-        "title": "Zero old or dropped rules leaked (0% vs 56% to 68%)",
+        "title": "Zero old or dropped rules leaked (0% vs 56% to 100%)",
         "rival": "All local rivals",
-        "detail": "When rules changed mid-project, ColdMemory leaked 0% stale rules while mousa, openclaw(), Mem0 local (56%), hermes() (64%), and Plain Markdown/BM25 (68%) all surfaced outdated notes quoting old rules.",
+        "detail": "When rules changed mid-project, ColdMemory leaked 0% stale rules while mousa, openclaw(), and Mem0 local (56%), hermes() (64%), and Naive BM25/Plain Markdown (100%) all surfaced outdated notes quoting old rules.",
         "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena"
       },
       {
-        "title": "10x to 700x smaller prompt footprint",
+        "title": "Smallest prompt footprint (178 tok on LongMemEval, 399 tok on 180-day stress)",
         "rival": "All tested baselines",
-        "detail": "ColdMemory handed ~178 tokens per turn on LongMemEval-S (vs 1,590 for openclaw, 2,044 for mousa, 5,415 for hermes, 16,023 for BM25, and 125,037 for full Markdown) and 336 tokens/turn ($13.45 per 10k turns at $4/M) on the 180-day stress suite.",
+        "detail": "ColdMemory handed ~178 tokens per turn on LongMemEval-S (vs 1,313 for bge-small, 1,590 for openclaw, 2,044 for mousa, 5,415 for hermes, 16,023 for BM25, and 125,037 for Plain Markdown) and 399 tokens/turn ($15.95 per 10k turns at $4/M) on the 180-day stress suite (vs 405 for mousa up to 17,417 for Plain Markdown).",
         "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena"
       },
       {
         "title": "Best at staying quiet on made-up topics (75% vs 0% to 40%)",
-        "rival": "mousa, bettermemory, BM25",
-        "detail": "On 20 made-up topic traps, ColdMemory stayed quiet 75% of the time vs 40% for Naive BM25 and 0% for mousa, openclaw(), hermes(), and Plain Markdown. ColdMemory also kept 80% of look-alike distractors out vs 0% to 10% for rivals.",
+        "rival": "Dense bge-small, mousa, bettermemory, BM25",
+        "detail": "On 20 made-up topic traps, ColdMemory stayed quiet 75% of the time vs 40% for Naive BM25 and 0% for dense-bge-small, mousa, openclaw(), hermes(), and Plain Markdown. ColdMemory also kept 80% of look-alike distractors out vs 0% to 10% for rivals.",
         "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena"
       },
       {
@@ -656,9 +656,9 @@
         "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena"
       },
       {
-        "title": "Highest 500-reset retention (90.6% with 0% stale bleed)",
+        "title": "Zero stale bleed across 500 context resets (0% vs 30.6% to 77.6%)",
         "rival": "All local rivals",
-        "detail": "Across 500 context resets, ColdMemory retained 90.6% of active rules with 0% stale bleed vs 64.2% to 69.4% retention (and 30.6% to 35.8% stale bleed) for every rival.",
+        "detail": "Across 500 context resets, ColdMemory was the only system with 0% stale bleed (58.4% kept via real post-compaction hooks), while every rival leaked outdated rules (30.6% to 34.4% stale bleed for openclaw, mousa, Mem0 local, and hermes; 77.6% for Naive BM25 and Plain Markdown).",
         "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena"
       }
     ],
@@ -676,9 +676,15 @@
         "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena"
       },
       {
+        "title": "500-reset raw retention under real compaction hooks",
+        "rival": "bettermemory openclaw() (69.4%), mousa (69.2%), Mem0 local (69.2%), hermes() (65.6%)",
+        "detail": "Across 500 context resets, bettermemory openclaw() (69.4%), mousa and Mem0 local (69.2%), and hermes() (65.6%) kept more rules than ColdMemory's real post-compaction hook path (58.4%), though every rival leaked 30.6% to 34.4% stale rules compared to ColdMemory's 0% stale bleed.",
+        "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena"
+      },
+      {
         "title": "Raw warm and fresh-process lookup latency",
-        "rival": "Naive BM25 (0.3 ms warm / 68 ms cold), Plain Markdown (32 ms cold)",
-        "detail": "Naive BM25 beat ColdMemory on warm median lookup (0.3 ms vs 1.7 ms), and both Plain Markdown (32 ms) and Naive BM25 (68 ms) beat ColdMemory (85 ms) on fresh-process startup.",
+        "rival": "Naive BM25 (1.7 ms warm / 203 ms cold), mousa (7.2 ms warm / 13 ms cold), hermes() (12 ms warm), Plain Markdown (69 ms cold)",
+        "detail": "Naive BM25 (1.7 ms), mousa (7.2 ms), and bettermemory hermes() (12 ms) beat ColdMemory (16 ms) on warm median lookup, and mousa (13 ms), Plain Markdown (69 ms), and Naive BM25 (203 ms) beat ColdMemory (211 ms) on fresh-process startup.",
         "receipt_url": "https://github.com/ColdStack-dev/coldstack/tree/main/benchmarks/memory-arena"
       },
       {
