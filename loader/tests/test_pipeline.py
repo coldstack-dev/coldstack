@@ -238,6 +238,10 @@ def test_fact_matching_is_exact():
     assert pipeline.kept("35", "it was 35 days")
     assert not pipeline.kept("35", "it was 135 days") and not pipeline.kept("4", "about 4.5")
     assert pipeline.source_text([{"role": "user", "content": "Humanize this:\n\nPlain text."}]) == "Plain text."
+    long_head = "Rewrite this paragraph for the newsletter using clear language and a friendly tone:\nActual body."
+    assert pipeline.source_text([{"role": "user", "content": long_head}]) == long_head
+    split_head = "Make\nthis:\n18% more"
+    assert pipeline.source_text([{"role": "user", "content": split_head}]) == split_head
     with pytest.raises(ValueError):
         pipeline.source_text([{"role": "system", "content": "x"}])
 

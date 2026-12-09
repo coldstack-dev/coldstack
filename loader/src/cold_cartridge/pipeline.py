@@ -9,8 +9,8 @@ DEFAULTS = {"coldvoice-rewrite-v3-9b": TWO_PASS}
 OFF = "none"
 
 NUMBER = re.compile(r"(?<![\w$€£])(?<!\d[.,])[$€£]?\d+(?:,\d{3})*(?:\.\d+)?%?(?![\w%])(?![.,]\d)")
-LEAD_IN = re.compile(r"\A\s*(?:please\s+)?(?:rewrite|humani[sz]e|make\s+this|fix\s+this|edit\s+this|turn\s+this"
-                     r"|polish\s+this|clean\s+up\s+this)\b[^\n\d]{0,80}:[ \t]*\n+", re.I)
+LEAD_IN = re.compile(r"\A(?:please[ \t]+)?(?:rewrite|humani[sz]e|make[ \t]+this|fix[ \t]+this|edit[ \t]+this"
+                     r"|turn[ \t]+this|polish[ \t]+this|clean[ \t]+up[ \t]+this)\b[^\n\d]*:\Z", re.I)
 BEATS_PROMPT = ("List the facts in the text as short bullet points, one fact per line, each starting with '- '. "
                 "Copy every number, date, percentage, price and name exactly as written. "
                 "Use plain words and no phrasing from the original. Output only the bullets.")
@@ -61,7 +61,12 @@ def source_text(messages):
             if isinstance(content, list):
                 content = "\n".join(p.get("text", "") for p in content if isinstance(p, dict))
             if isinstance(content, str) and content.strip():
-                return LEAD_IN.sub("", content, count=1).strip() or content.strip()
+                body = content.strip()
+                first, sep, rest = body.partition("\n")
+                head = first.strip()
+                if sep and len(head) <= 80 and LEAD_IN.fullmatch(head) and rest.strip():
+                    return rest.strip()
+                return body
     raise ValueError("the rewrite pipeline needs a non-empty user message")
 
 
