@@ -9,13 +9,20 @@ DEFAULTS = {"coldvoice-rewrite-v3-9b": TWO_PASS}
 OFF = "none"
 
 NUMBER = re.compile(r"(?<![\w$€£])(?<!\d[.,])[$€£]?\d+(?:,\d{3})*(?:\.\d+)?%?(?![\w%])(?![.,]\d)")
+LIST_MARKER = re.compile(r"^[ \t]*(?:[-*+][ \t]+)?([*_]{0,2})\d{1,3}[.)](?:\1)?(?=[ \t]|$)", re.M)
+HEADING = re.compile(r"^[ \t]*#+[ \t]")
+BLOCK_START = re.compile(r"^[ \t]*(?:[-*+][ \t]+|([*_]{0,2})\d{1,3}[.)](?:\1)?(?=[ \t]|$))")
+MARKUP = re.compile(r"\*+|__|^[ \t]*(?:#+[ \t]*|[-*+][ \t]+)")
+SENTENCE = re.compile(r"(?<=[.!?])\s+")
 LEAD_IN = re.compile(r"\A(?:please[ \t]+)?(?:rewrite|humani[sz]e|make[ \t]+this|fix[ \t]+this|edit[ \t]+this"
                      r"|turn[ \t]+this|polish[ \t]+this|clean[ \t]+up[ \t]+this)\b[^\n\d]*:\Z", re.I)
 BEATS_PROMPT = ("List the facts in the text as short bullet points, one fact per line, each starting with '- '. "
-                "Copy every number, date, percentage, price and name exactly as written. "
+                "Skip list numbering such as '1.' or '2)', but copy every real number, date, percentage, price, time "
+                "and name exactly as written. "
                 "Use plain words and no phrasing from the original. Output only the bullets.")
 REWRITE_PROMPT = "Write this as fresh, natural prose for a human reader, using every fact below and nothing else:\n\n"
 REPAIR_PROMPT = ("Revise the text below so it naturally includes these exact figures: {missing}. "
+                 "What they mean:\n{context}\n\n"
                  "Keep everything else as it is, add no filler, and use no em-dashes. "
                  "Output only the revised text.\n\n{text}")
 
@@ -44,13 +51,49 @@ def resolve(manifest, override=None):
 def numbers(text):
     """Whole numeric tokens, one per value: '$4,200' and '$4200' are the same, '0.18', '18' and '18%' are not."""
     found = {}
-    for token in NUMBER.findall(text):
+    for token in NUMBER.findall(LIST_MARKER.sub("", text)):
         found.setdefault(token.replace(",", ""), token)
     return list(found.values())
 
 
 def kept(fact, text):
     return fact.replace(",", "") in {token.replace(",", "") for token in NUMBER.findall(text)}
+
+
+def context(fact, text):
+    """The source sentence holding a fact, without list numbering or markdown, so a later pass knows what it means."""
+    blocks, buf = [], []
+    for raw in text.splitlines():
+        if not raw.strip():
+            if buf:
+                blocks.append(" ".join(buf))
+                buf = []
+            continue
+        if HEADING.match(raw):
+            if buf:
+                blocks.append(" ".join(buf))
+                buf = []
+            cleaned = MARKUP.sub("", raw).strip()
+            if cleaned:
+                blocks.append(cleaned)
+            continue
+        if buf and BLOCK_START.match(raw):
+            blocks.append(" ".join(buf))
+            buf = []
+        cleaned = MARKUP.sub("", LIST_MARKER.sub("", raw)).strip()
+        if cleaned:
+            buf.append(cleaned)
+    if buf:
+        blocks.append(" ".join(buf))
+    for block in blocks:
+        for sentence in SENTENCE.split(block):
+            if kept(fact, sentence):
+                return sentence
+    return fact
+
+
+def lines_with(facts, text):
+    return list(dict.fromkeys(line.strip() for line in text.splitlines() if any(kept(f, line) for f in facts)))
 
 
 def source_text(messages):
@@ -75,13 +118,16 @@ def run(config, messages, call):
     text = source_text(messages)
     extract = [{"role": "system", "content": BEATS_PROMPT}, {"role": "user", "content": text}]
     beats_result, beats = call(True, extract, {"temperature": 0.2})
+    facts = numbers(text)
+    rescued = dict.fromkeys(f"- {context(f, text)}" for f in facts if not kept(f, beats))
+    beats = "\n".join([beats.strip(), *rescued]).strip()
     result, prose = call(False, [{"role": "user", "content": REWRITE_PROMPT + beats.strip()}], None)
     results = [beats_result, result]
-    facts = numbers(text)
     missing = [f for f in facts if not kept(f, prose)]
     repaired, passes = False, 2
     if missing and config["fact_lock"]:
-        prompt = REPAIR_PROMPT.format(missing=", ".join(missing), text=prose)
+        prompt = REPAIR_PROMPT.format(missing=", ".join(missing), context="\n".join(lines_with(missing, beats)),
+                                      text=prose)
         try:
             fixed_result, fixed = call(False, [{"role": "user", "content": prompt}], None)
         except (RuntimeError, OSError, ValueError, KeyError):
