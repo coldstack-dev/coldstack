@@ -289,3 +289,65 @@ def test_try_coldvoice_rewrite_resolves_and_runs_the_pipeline(env, monkeypatch):
     status, data = seen["result"]
     assert status == 200 and data["coldstack_pipeline"]["passes"] == 2
     assert try_cmd.parser().parse_args(["coldvoice-rewrite", "--no-pipeline"]).pipeline == pipeline.OFF
+
+
+@pytest.mark.parametrize("text", ["1. Pick a date.", "**1. Pick a date.**", "**1.** Pick a date.", "2) Step two",
+                                  "  10. Keep it simple.", "1. **Give yourself room.**", "__2. Plan__", "3.",
+                                  "Intro\n4. Then go"])
+def test_list_numbering_is_not_a_fact(text):
+    assert pipeline.numbers(text) == []
+
+
+@pytest.mark.parametrize("text, facts", [("2024. That was a record year.", ["2024"]), ("10.5 million users", ["10.5"]),
+                                         ("42% of customers", ["42%"]), ("$4,200 was invoiced", ["$4,200"]),
+                                         ("0.18 seconds", ["0.18"]), ("# 10 Tips for Staying Focused", ["10"]),
+                                         ("1990. That year", ["1990"]), ("Read chapter 4 for 25 minutes", ["4", "25"]),
+                                         ("1. Take a 5-minute break.", ["5"]), ("2) Do 10 practice questions", ["10"])])
+def test_real_numbers_at_the_start_of_a_line_still_count(text, facts):
+    assert pipeline.numbers(text) == facts
+
+
+def calls(*replies):
+    sent, replies = [], iter(replies)
+
+    def call(base_only, messages, sampling):
+        sent.append(messages[-1]["content"])
+        reply = next(replies)
+        return {"choices": [{"message": {"content": reply}}]}, reply
+
+    return sent, call
+
+
+LISTICLE = "# Study plan\n**1. Read chapter 4.** It is short.\n2) Do 10 practice questions, then 4 more."
+
+
+def test_numbers_pass_1_dropped_reach_pass_2_once_with_clean_context():
+    sent, call = calls("- read a chapter\n- do practice questions", "Read chapter 4, then do 10 practice questions.")
+    out = pipeline.run(pipeline.normalize(pipeline.TWO_PASS), [{"role": "user", "content": LISTICLE}], call)
+    assert sent[1] == (pipeline.REWRITE_PROMPT + "- read a chapter\n- do practice questions\n- Read chapter 4."
+                       "\n- Do 10 practice questions, then 4 more.")
+    assert out["coldstack_pipeline"] == {"type": pipeline.TWO_PASS, "passes": 2, "facts_total": 2,
+                                         "facts_kept": 2, "repaired": False}
+
+
+def test_one_sentence_holding_several_dropped_numbers_is_added_once():
+    sent, call = calls("- study", "Do 10 practice questions on chapter 4.")
+    pipeline.run(pipeline.normalize(pipeline.TWO_PASS), [{"role": "user", "content": "1. Do 10 practice "
+                                                                                    "questions on chapter 4."}], call)
+    assert sent[1] == pipeline.REWRITE_PROMPT + "- study\n- Do 10 practice questions on chapter 4."
+
+
+def test_pass_1_keeping_every_number_adds_nothing():
+    beats = "- chapter 4\n- 10 practice questions"
+    sent, call = calls(beats, "Read chapter 4 and do 10 practice questions.")
+    pipeline.run(pipeline.normalize(pipeline.TWO_PASS), [{"role": "user", "content": LISTICLE}], call)
+    assert sent[1] == pipeline.REWRITE_PROMPT + beats
+
+
+def test_repair_is_told_what_each_missing_figure_means():
+    beats = "- reading: chapter 4\n- practice: 10 questions\n- topic: algebra"
+    sent, call = calls(beats, "Read the chapter and practice algebra.", "Read chapter 4 and do 10 questions.")
+    out = pipeline.run(pipeline.normalize(pipeline.TWO_PASS), [{"role": "user", "content": LISTICLE}], call)
+    assert sent[2].startswith("Revise the text below so it naturally includes these exact figures: 4, 10. "
+                              "What they mean:\n- reading: chapter 4\n- practice: 10 questions\n\n")
+    assert "- topic: algebra" not in sent[2] and out["coldstack_pipeline"]["repaired"] is True
