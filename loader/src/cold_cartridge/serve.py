@@ -5,6 +5,7 @@ import io
 import json
 import math
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -426,14 +427,14 @@ def _post_chat(backend, path, req, stage_loras, switched, label, *, timeout=600,
     return result, msg["content"]
 
 
-def run_rewrite_pipeline(backend, body, slot, config, verified, switched, *, timeout=600):
+def run_rewrite_pipeline(backend, body, slot, config, verified, switched, *, timeout=600, on_stage=None):
     """Run a cartridge's two-pass beat rewrite for one chat request; the draft never reaches pass 2."""
     profile = verified[slot].prompt_profile
     caller = {k: body[k] for k in ("temperature", "top_p", "max_tokens", "seed") if k in body}
 
     def call(base_only, messages, sampling):
         loras = [] if base_only else [(slot, 1.0)]
-        req = {"messages": messages, **(sampling or caller)}
+        req = {"messages": messages, **({} if base_only else caller), **(sampling or {})}
         if not base_only:
             req = apply_prompt_profile(dict(req, cold_raw=body.get("cold_raw", False)), profile)
         if config["disable_thinking"]:
@@ -443,7 +444,7 @@ def run_rewrite_pipeline(backend, body, slot, config, verified, switched, *, tim
         return _post_chat(backend, "/v1/chat/completions", req, loras, switched, label,
                           timeout=timeout, always_fresh=True)
 
-    return pipeline.run(config, body.get("messages"), call)
+    return pipeline.run(config, body.get("messages"), call, on_stage)
 
 
 def _run_sequential_pipeline(backend, path, body, stages, verified, options=None, *, timeout=600, switched=None):
@@ -762,6 +763,49 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True, pi
         def _error(self, status, message, kind="invalid_request_error"):
             self._json(status, {"error": {"message": message, "type": kind}})
 
+        def _event(self, payload):
+            if not self._sse:
+                self._sse = True
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("X-Accel-Buffering", "no")
+                self.end_headers()
+            data = payload if isinstance(payload, str) else json.dumps(payload)
+            self.wfile.write(f"data: {data}\n\n".encode())
+            self.wfile.flush()
+
+        def _chunk(self, delta, finish=None, **extra):
+            self._event({"id": "cold-pipe", "object": "chat.completion.chunk",
+                         "choices": [{"index": 0, "delta": delta, "finish_reason": finish}], **extra})
+
+        def _rewrite(self, body, slot, config):
+            """Answer one two-pass rewrite as JSON, or as SSE stage and content events when stream=true."""
+            self._sse = False
+            stream = bool(body.get("stream"))
+            on_stage = (lambda name: self._chunk({}, coldstack_stage=name)) if stream else None
+            try:
+                result = run_rewrite_pipeline(backend, body, slot, config, verified, switched, on_stage=on_stage)
+            except urllib.error.HTTPError as exc:
+                failure = (exc.code, f"backend pipeline error: {exc.reason}", "server_error")
+            except (ServeError, OSError) as exc:
+                failure = (502, f"backend unavailable: {exc}", "server_error")
+            except (ValueError, TypeError) as exc:
+                failure = (400, str(exc), "invalid_request_error")
+            else:
+                failure = None
+            if failure and self._sse:
+                self._event({"error": {"message": failure[1], "type": failure[2]}})
+            elif failure:
+                return self._error(*failure)
+            elif not stream:
+                return self._json(200, result)
+            else:
+                for piece in re.findall(r"\S+\s*|\s+", result["choices"][0]["message"]["content"]):
+                    self._chunk({"role": "assistant", "content": piece})
+                self._chunk({}, "stop", usage=result["usage"], coldstack_pipeline=result["coldstack_pipeline"])
+            self._event("[DONE]")
+
         def do_GET(self):
             if time.monotonic() > self._deadline:
                 raise _RequestTimeout()
@@ -895,18 +939,7 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True, pi
             stage_loras = stages[0]
             config = rewrites[stage_loras[0][0]] if len(stage_loras) == 1 and stage_loras[0][1] == 1.0 else None
             if config and self.path == "/v1/chat/completions":
-                if body.get("stream"):
-                    return self._error(400, f"{config['type']} does not support stream=true; send stream=false, "
-                                            "or start the server with --no-pipeline")
-                try:
-                    result = run_rewrite_pipeline(backend, body, stage_loras[0][0], config, verified, switched)
-                except urllib.error.HTTPError as exc:
-                    return self._error(exc.code, f"backend pipeline error: {exc.reason}", "server_error")
-                except (ServeError, OSError) as exc:
-                    return self._error(502, f"backend unavailable: {exc}", "server_error")
-                except (ValueError, TypeError) as exc:
-                    return self._error(400, str(exc))
-                return self._json(200, result)
+                return self._rewrite(body, stage_loras[0][0], config)
             primary_profile = (
                 verified[stage_loras[0][0]].prompt_profile
                 if len(stage_loras) == 1 and self.path == "/v1/chat/completions"
@@ -933,7 +966,10 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True, pi
                     return self._error(502, f"backend unavailable: {exc}", "server_error")
                 with response:
                     self.send_response(response.status)
-                    self.send_header("Content-Type", response.headers.get("Content-Type", "application/json"))
+                    kind = response.headers.get("Content-Type", "application/json")
+                    self.send_header("Content-Type", kind)
+                    if kind.startswith("text/event-stream"):
+                        self.send_header("Cache-Control", "no-cache")
                     self.end_headers()
                     while chunk := response.read1(1 << 16):
                         self.wfile.write(chunk)

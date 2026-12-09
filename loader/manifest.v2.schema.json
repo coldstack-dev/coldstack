@@ -165,7 +165,8 @@
           "properties": {
             "type": {"const": "two_pass_beat_rewrite"},
             "fact_lock": {"type": "boolean"},
-            "disable_thinking": {"type": "boolean"}
+            "disable_thinking": {"type": "boolean"},
+            "auto_rerank": {"type": "boolean"}
           }
         }
       ]

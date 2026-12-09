@@ -16,6 +16,9 @@ Short names: `email-newsletter`, `social-captions`, `anti-slop`, `substack-edito
 The cartridge then writes fresh prose from that list alone, so your original draft never reaches it.
 Fact-Lock checks that every exact number survived and runs one repair pass if any went missing.
 The web UI shows the result, for example `2-pass beat rewrite · facts 4/4`; pass `--no-pipeline` to turn it off.
+A local detector then scores the rewrite; only a flagged result gets one second take, and the lower-scoring one is kept.
+It uses the ColdVoice Check Browser v2 ONNX model when `onnxruntime` and `tokenizers` are installed and the model is in your Hugging Face cache (or `COLDSTACK_DETECTOR_DIR`), and a built-in heuristic otherwise.
+Send `stream: true` to get live step updates (`coldstack_stage`) and the text as OpenAI-style SSE chunks; the web UI does this for you.
 
 ## Try Now with Zero Clone (`uvx`, pure CPU, 0 GB downloaded)
 
