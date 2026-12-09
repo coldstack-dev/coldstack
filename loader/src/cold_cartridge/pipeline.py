@@ -2,9 +2,12 @@
 
 import re
 
+from cold_cartridge import detector
+
 TWO_PASS = "two_pass_beat_rewrite"
 TYPES = frozenset((TWO_PASS,))
-OPTIONS = {"fact_lock": True, "disable_thinking": True}
+OPTIONS = {"fact_lock": True, "disable_thinking": True, "auto_rerank": True}
+RETRY_SAMPLING = {"temperature": 0.85, "seed": 85}
 DEFAULTS = {"coldvoice-rewrite-v3-9b": TWO_PASS}
 OFF = "none"
 
@@ -113,19 +116,43 @@ def source_text(messages):
     raise ValueError("the rewrite pipeline needs a non-empty user message")
 
 
-def run(config, messages, call):
-    """Run the pipeline. `call(base_only, messages, sampling)` returns (backend result dict, reply text)."""
+def run(config, messages, call, on_stage=None, scorer=None):
+    """Run the pipeline. `call(base_only, messages, sampling)` returns (backend result dict, reply text).
+
+    `on_stage(name)` hears each step start; `scorer(text)` replaces the local AI detector.
+    """
+    stage = on_stage or (lambda name: None)
     text = source_text(messages)
+    stage("extracting_facts")
     extract = [{"role": "system", "content": BEATS_PROMPT}, {"role": "user", "content": text}]
     beats_result, beats = call(True, extract, {"temperature": 0.2})
     facts = numbers(text)
     rescued = dict.fromkeys(f"- {context(f, text)}" for f in facts if not kept(f, beats))
     beats = "\n".join([beats.strip(), *rescued]).strip()
-    result, prose = call(False, [{"role": "user", "content": REWRITE_PROMPT + beats.strip()}], None)
+    stage("rewriting")
+    rewrite = [{"role": "user", "content": REWRITE_PROMPT + beats}]
+    result, prose = call(False, rewrite, None)
     results = [beats_result, result]
+    repaired, passes, reranked, score, det_name = False, 2, False, None, None
+    if config["auto_rerank"]:
+        stage("scoring")
+        score, det_name = detector.score_ai(prose, scorer)
+        if score >= detector.THRESHOLDS.get(det_name, 0.5):
+            stage("reranking")
+            try:
+                retry_result, retry = call(False, rewrite, RETRY_SAMPLING)
+            except (RuntimeError, OSError, ValueError, KeyError):
+                retry_result = None
+            if retry_result is not None:
+                passes += 1
+                results.append(retry_result)
+                retry_score = detector.score_ai(retry, scorer)[0]
+                more_facts = sum(kept(f, retry) for f in facts) > sum(kept(f, prose) for f in facts)
+                if retry.strip() and (retry_score < score or (abs(retry_score - score) < 0.02 and more_facts)):
+                    result, prose, score, reranked = retry_result, retry, retry_score, True
     missing = [f for f in facts if not kept(f, prose)]
-    repaired, passes = False, 2
     if missing and config["fact_lock"]:
+        stage("fact_lock")
         prompt = REPAIR_PROMPT.format(missing=", ".join(missing), context="\n".join(lines_with(missing, beats)),
                                       text=prose)
         try:
@@ -138,10 +165,14 @@ def run(config, messages, call):
             still = [f for f in facts if not kept(f, fixed)]
             if fixed.strip() and len(still) < len(missing):
                 result, prose, missing, repaired = fixed_result, fixed, still, True
+                if score is not None:
+                    score = detector.score_ai(prose, scorer)[0]
     usage = {k: sum((r.get("usage") or {}).get(k, 0) for r in results)
              for k in ("prompt_tokens", "completion_tokens", "total_tokens")}
     out = dict(result, usage=usage)
     out["choices"] = [dict(out["choices"][0], message={"role": "assistant", "content": prose})]
     out["coldstack_pipeline"] = {"type": config["type"], "passes": passes, "facts_total": len(facts),
-                                 "facts_kept": len(facts) - len(missing), "repaired": repaired}
+                                 "facts_kept": len(facts) - len(missing), "repaired": repaired,
+                                 "detector": det_name, "ai_score": None if score is None else round(score, 4),
+                                 "reranked": reranked}
     return out

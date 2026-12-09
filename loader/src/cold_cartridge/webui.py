@@ -125,6 +125,26 @@ async function loadModels() {
   } catch (e) { status("Could not load cartridges: " + e.message, true); }
 }
 
+const STAGES = { extracting_facts: "Step 1/2: Pulling out facts...", rewriting: "Step 2/2: Writing in voice...",
+  scoring: "Checking score...", reranking: "Polishing a second take...", fact_lock: "Checking exact figures..." };
+
+async function readStream(r, onEvent) {
+  const reader = r.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    buf += decoder.decode(value || new Uint8Array(), { stream: !done });
+    const lines = buf.split("\\n");
+    buf = done ? "" : lines.pop();
+    for (const line of lines) {
+      const payload = line.startsWith("data:") ? line.slice(5).trim() : "";
+      if (payload && payload !== "[DONE]") onEvent(JSON.parse(payload));
+    }
+    if (done) return;
+  }
+}
+
 let inFlight = false;
 
 async function run() {
@@ -140,18 +160,32 @@ async function run() {
   const t0 = performance.now();
   try {
     const r = await fetch("/v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: $("model").value, cache_prompt: false,
-        messages: [{ role: "user", content: text }] }) });
+      body: JSON.stringify({ model: $("model").value, cache_prompt: false, stream: true,
+        stream_options: { include_usage: true }, messages: [{ role: "user", content: text }] }) });
+    let out = "", usage, p;
+    if (r.ok && (r.headers.get("content-type") || "").includes("text/event-stream")) {
+      await readStream(r, (ev) => {
+        if (ev.error) throw new Error(ev.error.message || "stream failed");
+        if (ev.coldstack_stage) status(STAGES[ev.coldstack_stage] || ev.coldstack_stage);
+        const delta = ((ev.choices || [])[0] || {}).delta || {};
+        if (typeof delta.content === "string") { out += delta.content; $("after").textContent = out; }
+        usage = ev.usage || usage;
+        p = ev.coldstack_pipeline || p;
+      });
+    } else {
+      const data = await r.json();
+      if (!r.ok) throw new Error((data.error && data.error.message) || ("HTTP " + r.status));
+      const msg = ((data.choices || [])[0] || {}).message || {};
+      out = typeof msg.content === "string" ? msg.content : "";
+      $("after").textContent = out;
+      usage = data.usage;
+      p = data.coldstack_pipeline;
+    }
     const ms = Math.round(performance.now() - t0);
-    const data = await r.json();
-    if (!r.ok) throw new Error((data.error && data.error.message) || ("HTTP " + r.status));
-    const msg = ((data.choices || [])[0] || {}).message || {};
-    const out = typeof msg.content === "string" ? msg.content : "";
-    $("after").textContent = out;
-    score(text, out, data.usage, ms);
-    const p = data.coldstack_pipeline;
-    status((p ? "2-pass beat rewrite \u00b7 facts " + p.facts_kept + "/" + p.facts_total + " \u00b7 " : "") +
-      "Done in " + ms + " ms");
+    score(text, out, usage, ms);
+    status((p ? "2-pass beat rewrite \u00b7 facts " + p.facts_kept + "/" + p.facts_total + " \u00b7 " +
+      (typeof p.ai_score === "number" ? "AI score " + Math.round(p.ai_score * 100) + "% \u00b7 " : "") +
+      (p.reranked ? "second take kept \u00b7 " : "") : "") + "Done in " + ms + " ms");
   } catch (e) { status("Run failed: " + e.message, true); }
   finally { inFlight = false; $("run").disabled = false; }
 }

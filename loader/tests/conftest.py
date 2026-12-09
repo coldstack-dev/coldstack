@@ -5,10 +5,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from cold_cartridge import bundle
+from cold_cartridge import bundle, detector
 
 TARGET = "blk.0.attn_q.weight"
 ALIGN = 32
+
+
+@pytest.fixture(autouse=True)
+def heuristic_detector(monkeypatch):
+    monkeypatch.setattr(detector, "_cache", [None])
 
 
 def _string(s):

@@ -9,7 +9,7 @@ import urllib.request
 import pytest
 from test_serve import FakeLlama, post, scales
 
-from cold_cartridge import cli, serve
+from cold_cartridge import bundle, cli, serve
 
 
 def get(url):
@@ -112,11 +112,15 @@ def test_ui_request_shape_selects_the_cartridge_and_keeps_the_switch_guard(ui_st
 
 DOM_SHIM = r"""
 const BASE = process.argv[1];
-globalThis.location = { search: process.argv[3] || "" };
+globalThis.location = { search: "" };
+const MODE = process.argv[3] || "";
 const els = {};
 const E = (id) => document.getElementById(id);
 class El {
-  constructor(id) { this.id = id; this.value = ""; this.textContent = ""; this.children = []; this.on = {}; }
+  constructor(id) { this.id = id; this.value = ""; this.text = ""; this.history = []; this.children = [];
+    this.on = {}; }
+  get textContent() { return this.text; }
+  set textContent(v) { this.text = v; this.history.push(v); }
   addEventListener(kind, fn) { this.on[kind] = fn; }
   appendChild(c) { this.children.push(c); }
   replaceChildren(...c) { this.children = c; }
@@ -126,7 +130,13 @@ globalThis.document = {
   createElement: () => new El(null),
 };
 const realFetch = fetch;
-globalThis.fetch = (path, opts) => realFetch(BASE + path, opts);
+globalThis.fetch = (path, opts) => {
+  if (MODE === "json" && opts) {
+    const { stream, stream_options, ...plain } = JSON.parse(opts.body);
+    opts = { ...opts, body: JSON.stringify(plain) };
+  }
+  return realFetch(BASE + path, opts);
+};
 eval(process.argv[2] + "\nglobalThis.__run = run;");
 (async () => {
   for (let i = 0; i < 50 && !E("model").children.length; i++) await new Promise((r) => setTimeout(r, 20));
@@ -146,7 +156,8 @@ eval(process.argv[2] + "\nglobalThis.__run = run;");
   }
   const rows = E("scores").children.map((tr) => tr.children.map((td) => td.textContent));
   console.log(JSON.stringify({ options: E("model").children.map((o) => o.value), after: E("after").textContent,
-    before: E("before").textContent, status: runStatus, copies, rows }));
+    before: E("before").textContent, status: runStatus, copies, rows, statuses: E("status").history,
+    afters: E("after").history }));
 })();
 """
 
@@ -163,6 +174,7 @@ def test_page_script_runs_end_to_end_against_the_proxy(ui_stack):
     assert out["options"] == ["cold/alpha", "cold/beta", "base"]
     assert out["before"] == "We delve into a rich tapestry \u2014 truly."
     assert out["after"] == "Plain words from [1]."
+    assert out["afters"][:5] == ["", "Plain ", "Plain words ", "Plain words from ", "Plain words from [1]."]
     assert out["status"].startswith("Done in")
     assert out["copies"] == ["Copy is not available in this browser", "Copy failed", "Copy failed", "Copied"]
     rows = {r[0]: r[1:] for r in out["rows"]}
@@ -171,4 +183,60 @@ def test_page_script_runs_end_to_end_against_the_proxy(ui_stack):
     assert rows["Words"] == ["8", "4"]
     assert path == "/v1/chat/completions" and sent["model"] == "cold/beta"
     assert sent["cache_prompt"] is False and scales(sent) == [0.0, 1.0]
+    assert sent["stream"] is True and sent["stream_options"] == {"include_usage": True}
+    assert rows["Thinking / total tokens"] == ["-", "- / 9"]
     assert sent["messages"] == [{"role": "user", "content": "We delve into a rich tapestry \u2014 truly."}]
+
+
+def page(url, mode=""):
+    html = get(url + "/")[2].decode()
+    script = re.search(r"<script nonce=\"[^\"]+\">(.*?)</script>", html, re.S).group(1)
+    result = subprocess.run(["node", "-e", DOM_SHIM, url, script, mode], capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node to run the page script")
+def test_page_falls_back_to_a_plain_json_reply(ui_stack):
+    url, backend = ui_stack
+    out = page(url, "json")
+    [(_, sent)] = backend.bodies
+    assert "stream" not in sent and out["after"] == "Plain words from [1]."
+    assert out["afters"][:2] == ["", "Plain words from [1]."] and out["status"].startswith("Done in")
+    assert {r[0]: r[1:] for r in out["rows"]}["Words"] == ["8", "4"]
+
+
+SLOPPY = "In today's fast-paced landscape this is a testament to seamless innovation."
+SECOND = "This works well and people like it."
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node to run the page script")
+@pytest.mark.parametrize("mode", ["", "json"])
+def test_page_shows_live_steps_and_the_reranked_result_for_a_two_pass_rewrite(env, mode):
+    verified = [bundle.verify(env.make(cid), env.trust, env.base) for cid in ("alpha", "coldvoice-rewrite-v3-9b")]
+
+    def reply(active, body):
+        if not active:
+            return "- it works\n- people like it"
+        return SECOND if body.get("temperature") == 0.85 else SLOPPY
+
+    backend = FakeLlama([str(v.adapter) for v in verified], reply=reply)
+    proxy = serve.make_proxy(backend.url, verified)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    try:
+        out = page(f"http://localhost:{proxy.server_address[1]}", mode)
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+        backend.close()
+    assert len(backend.bodies) == 3 and out["after"] == SECOND
+    assert out["status"].startswith("2-pass beat rewrite \u00b7 facts 0/0 \u00b7 AI score 0% \u00b7 "
+                                    "second take kept \u00b7 Done in ")
+    steps = ["Step 1/2: Pulling out facts...", "Step 2/2: Writing in voice...", "Checking score...",
+             "Polishing a second take..."]
+    shown = [s for s in out["statuses"] if s in steps]
+    if mode == "json":
+        assert shown == [] and out["afters"][:2] == ["", SECOND]
+    else:
+        assert shown == steps
+        assert out["afters"][:4] == ["", "This ", "This works ", "This works well "]

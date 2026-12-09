@@ -1,4 +1,5 @@
 import json
+import re
 import os
 import signal
 import socket
@@ -50,6 +51,13 @@ class FakeLlama:
                 time.sleep(owner.delay)
                 if body.get("max_tokens") == -1:
                     return self._send(400, {"error": {"message": "bad max_tokens"}})
+                if body.get("stream") and owner.reply:
+                    active = [a["id"] for a in body["lora"] if a["scale"] == 1.0]
+                    deltas = [{"choices": [{"index": 0, "delta": {"content": piece}}]}
+                              for piece in re.findall(r"\S+\s*", owner.reply(active, body))]
+                    deltas.append({"choices": [], "usage": {"total_tokens": 9}})
+                    events = "".join(f"data: {json.dumps(d)}\n\n" for d in deltas).encode() + b"data: [DONE]\n\n"
+                    return self._send(200, events, "text/event-stream")
                 if body.get("stream"):
                     events = b"".join(b'data: {"n": %d}\n\n' % i for i in range(3)) + b"data: [DONE]\n\n"
                     return self._send(200, events, "text/event-stream")
@@ -128,6 +136,18 @@ def test_streaming_is_passed_through(stack):
     status, body = post(url + "/v1/chat/completions", {"model": "cold/alpha", "stream": True, "messages": []})
     assert status == 200
     assert body.count(b"data: ") == 4 and body.endswith(b"data: [DONE]\n\n")
+
+
+def test_streamed_replies_keep_the_event_stream_type_and_are_not_cached(stack):
+    url, _ = stack
+    body = {"model": "cold/alpha", "stream": True, "messages": []}
+    request = urllib.request.Request(url + "/v1/chat/completions", data=json.dumps(body).encode(), method="POST")
+    with urllib.request.urlopen(request, timeout=10) as r:
+        assert r.headers["Content-Type"] == "text/event-stream" and r.headers["Cache-Control"] == "no-cache"
+    request = urllib.request.Request(url + "/v1/chat/completions", method="POST",
+                                     data=json.dumps(dict(body, stream=False)).encode())
+    with urllib.request.urlopen(request, timeout=10) as r:
+        assert r.headers["Content-Type"] == "application/json" and r.headers["Cache-Control"] is None
 
 
 def test_backend_errors_are_relayed(stack):
