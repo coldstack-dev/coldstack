@@ -6,17 +6,17 @@ ColdMemory gives any MCP client short answers from your notes and repos. Each an
 
 - **It works today without a GPU.** Disk search is the default.
 - **This public build has no training code.** It searches and serves notes from disk; it can load a cartridge you already have.
-- **It needs** Linux or macOS, Python 3.11 or newer (tested on 3.14.4), `git`, and `openssl` for signing. The package uses only the Python standard library (`dependencies = []`).
+- **It needs** Linux, macOS, or Windows (via WSL), Python 3.11 or newer (tested on 3.14.4), `git`, and `openssl` for signing. The package uses only the Python standard library (`dependencies = []`). On Windows, run ColdMemory inside WSL (native `cmd.exe`/PowerShell exits cleanly because ColdMemory enforces POSIX `0700`/`0600` store permissions).
 
-## Quickstart
+## Quickstart (macOS, Linux & Windows via WSL)
 
-Try ColdMemory with zero setup and zero demo files left behind:
+Try ColdMemory on macOS, Linux, or Windows (inside WSL) with zero setup and zero demo files left behind:
 
 ```bash
 uvx coldmemory demo                       # self-contained temporary demo: decision override, secret redaction, rm forget
 ```
 
-Install `coldmemory` on macOS or Linux (Apache-2.0, Python 3.11+, zero runtime dependencies) and initialize your notes in one command:
+Install `coldmemory` on macOS, Linux, or Windows (WSL) (Apache-2.0, Python 3.11+, zero runtime dependencies) and initialize your notes in one command:
 
 ```bash
 brew install coldstack-dev/tap/coldmemory # macOS (Homebrew)
@@ -108,6 +108,8 @@ coldmemory ask --local-unsigned --store "$DEMO/store" "When do production deploy
 Because ColdMemory verifies every cited file against live disk at query time, the deleted note's `file:line` citation disappears on the next lookup, in any fresh session, and after compaction across every connected agent. Earlier messages already printed in an open chat window stay in that client's local scrollback until you compact or start a new session, while ColdMemory stops re-injecting the deleted note from the next turn onward.
 
 ## Serve a signed scope
+
+Scopes isolate what one ColdMemory server process can read (for example, a `public` server process never opens `private` bundles). They do not protect against other programs running as the same OS user; use separate OS accounts for an OS-level boundary.
 
 Provision keys once on the signer. Keep the public-key copies used by the server outside the bundle store. The policy file contains a `mosaics` array. Each rule has an `entity` string and at least two distinct `facts` strings. Use the review and custody guidance in [THREAT_MODEL.md](https://github.com/coldstack-dev/coldstack/blob/main/memory/THREAT_MODEL.md).
 

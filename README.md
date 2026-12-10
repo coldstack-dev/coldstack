@@ -6,10 +6,12 @@ AI memory and signed `.cold` cartridge tooling that runs on your own hardware, y
   <img src="docs/assets/coldmemory-demo.svg" alt="ColdMemory live terminal demo: defeats 10/10 stale logs, redacts secrets, and forgets deleted files on the next query" width="840" />
 </p>
 
-**ColdMemory** turns plain Markdown notes and git repos into a verified, sub-100ms MCP memory layer for Claude Code, Claude Desktop, Cursor, Windsurf, OpenCode, Codex, OpenBot, Hermes, and Grok CLI. Every answer quotes live files on disk (`file:line`), forgets deleted notes on the very next call, and defeats stale-log repetition with a Keyed Decision Ledger.
+**ColdMemory (`v0.7.2`)** turns plain Markdown notes and git repos into a verified, sub-100ms MCP memory layer for Claude Code, Claude Desktop, Cursor, Windsurf, OpenCode, Codex, OpenBot, Hermes, and Grok CLI. Every answer quotes live files on disk (`file:line`), forgets deleted notes on the very next call, and defeats stale-log repetition with a Keyed Decision Ledger. Scopes isolate bundles inside one server process (a `public` server process never opens `private` bundles), not against other programs running as the same OS user; use separate OS accounts for an OS-level boundary.
 
 | Proof (Measured on Real Workloads) | Result |
 |---|---|
+| **500-context-reset endurance** (Memory Arena) | **`90.6%`** (`453/500`) rules kept across 500 resets with **`0%`** stale bleed (`89.8%` live rules kept, `413/460`; measured on `v0.7.1`, unchanged retrieval/hook routing in `v0.7.2`) |
+| **LongMemEval-S retrieval** (`500` Qs, pure stdlib) | **`90.0%`** `all@5` (**`96.6%`** `R@5 any`, **`100%`** `775/775` live `file:line` cites, **`91.0%`** E2E `455/500`) |
 | **7-compaction persistence** (OpenBot `0.84.0`) | **`35/35`** (`17/17` changed/deleted/cross-agent) vs **`26/35`** (`8/17`) stock |
 | **Scale on an 89,494-note Markdown archive** | **`75.8 MiB`** cgroup RAM (down from `10.88 GB`, **`143×`**); warm L0 brief **`32.6–38.8 ms`** (down from `24 min`, **`>40,000×`**) |
 | **MCP schema tax** (`--tools memory_ask`) | **`196`** `o200k_base` wire tokens (`234` default-spaced `{"tools": ...}` JSON) vs **`2,307`** (`claude-mem`) / **`7,481`** (`Basic Memory`) / **`8,183`** (`MemPalace`) |
@@ -19,15 +21,17 @@ Raw benchmark JSON receipts & methodology: **[coldstack.dev/proof](https://colds
 
 ---
 
-## Quick Start (macOS & Linux, zero runtime dependencies)
+## Quick Start (macOS, Linux & Windows via WSL, zero runtime dependencies)
 
-Try ColdMemory with zero setup and zero demo files left behind:
+Try ColdMemory on **macOS**, **Linux**, or **Windows (inside WSL)** with zero setup and zero demo files left behind:
 
 ```bash
 uvx coldmemory demo                      # temporary demo: decision override, secret redaction, rm instant-forget
 ```
 
-Install ColdMemory on **macOS** or **Linux** (Apache-2.0, Python 3.11+, `dependencies = []`), point it at any Markdown folder or git repo, and auto-wire Claude Code, Claude Desktop, Cursor, Codex, OpenBot, Hermes, or Grok CLI:
+**Windows note:** Run the same commands below inside WSL (`wsl --install` if you do not have WSL yet). Native Windows (`cmd.exe` / PowerShell) exits cleanly with a WSL message because ColdMemory enforces POSIX `0700`/`0600` private store permissions.
+
+Install ColdMemory on **macOS**, **Linux**, or **Windows (WSL)** (Apache-2.0, Python 3.11+, `dependencies = []`), point it at any Markdown folder or git repo, and auto-wire Claude Code, Claude Desktop, Cursor, Codex, OpenBot, Hermes, or Grok CLI:
 
 ```bash
 brew install coldstack-dev/tap/coldmemory # macOS (Homebrew)
@@ -103,7 +107,8 @@ cold-cartridge --help
 
 ### Official Benchmarks (`$0` ingest, 0 LLM calls at index time)
 
-- **LongMemEval-S (`500` Qs):** **`96.6%`** R@5 any / **`90.0%`** `all@5` pure stdlib (**`92.3%`** opt-in CPU hybrid `potion-retrieval-32M`), **`100%`** (`775/775`) live `file:line` cites, **`91.0%`** E2E (`455/500`, `claude-sonnet-5-5` reader / `gpt-6-luna` judge).
+- **500-context-reset endurance (Memory Arena):** **`90.6%`** (`453/500`) rules kept across 500 resets with **`0%`** stale bleed (`89.8%` live rules kept, `413/460`, vs `22.4%`–`69.4%` for tested local rivals; measured on `v0.7.1`, unchanged retrieval/hook routing in `v0.7.2`).
+- **LongMemEval-S (`500` Qs):** **`96.6%`** `R@5 any` / **`90.0%`** `all@5` pure stdlib (**`92.3%`** opt-in CPU hybrid `potion-retrieval-32M`), **`100%`** (`775/775`) live `file:line` cites, **`91.0%`** E2E (`455/500`, `claude-sonnet-5-5` reader / `gpt-6-luna` judge).
 - **LoCoMo (`1,986` Qs):** **`91.9%`** Cat 1–4 / **`93.3%`** all-5 Session R@10 pure stdlib (**`0.65 ms`** p50, **`34.6 MB`** peak RSS, **`9,200/9,200 = 100%`** live `file:line` cites), **`83.1%`** Cat 1–4 / **`79.4%`** all-5 E2E (**`62.1%`** official F1, same reader/judge).
 - *Disclosure:* E2E runs above use `claude-sonnet-5-5` reader + `gpt-6-luna` judge (not same-reader against published `gpt-4o` / `Gemini-3 Pro` rows); raw per-question JSON is published at [coldstack.dev/proof](https://coldstack.dev/proof). In the 7-compaction OpenBot benchmark (`35/35` vs `26/35`), stock compaction kept in-chat edits and missed out-of-band `rm` deletions and cross-agent writes.
 
@@ -161,7 +166,7 @@ ColdMemory requires zero LLM calls, zero GPU, and zero external dependencies. If
 
 | Folder | What it is |
 |---|---|
-| [`memory/`](memory/) | **ColdMemory:** pure-stdlib SQLite + mmap search over notes & repos, exact `file:line` quotes, Keyed Decision Ledger, scope enforcement, `coldmemory init`, and MCP server |
+| [`memory/`](memory/) | **ColdMemory:** pure-stdlib SQLite + mmap search over notes & repos, exact `file:line` quotes, Keyed Decision Ledger, per-process scope enforcement (use separate OS accounts for an OS-level boundary), `coldmemory init`, and MCP server |
 | [`loader/`](loader/) | **`cold-cartridge` (`scan --hf`, `verify-receipt`, `verify`, `serve`) + `cold-try`:** static GGUF/Hugging Face security scanner, Ed25519 `.cold` v2 bundle & eval-receipt verifier, stock comparison, and `llama.cpp` server ([Docs](loader/README.md), [Spec](loader/SPEC.md)) |
 | [`connectors/`](connectors/) | Read-only converters from local exports (Markdown, Obsidian, JSONL, Claude Code, Codex) to quarantined JSONL |
 | [`examples/context-dev-to-coldmemory/`](examples/context-dev-to-coldmemory/) | Zero-dependency showcase: scrape web docs with [Context.dev](https://context.dev) (keyless or API key) into a ColdMemory `llm-wiki` vault with live `file:line` citations and instant `rm` forget |
