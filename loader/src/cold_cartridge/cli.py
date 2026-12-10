@@ -615,7 +615,26 @@ def _is_coldvoice_receipt(a):
     return "payload" in data and "signature" in data and not sig.exists()
 
 
+_EVAL_ONLY_RECEIPT_FLAGS = (
+    ("sig", "--sig"),
+    ("trust", "--trust"),
+    ("creator", "--creator"),
+    ("bundle", "--bundle"),
+    ("revision", "--revision"),
+    ("adapter_sha256", "--adapter-sha256"),
+    ("base_sha256", "--base-sha256"),
+)
+
+
 def _verify_coldvoice_receipt(a):
+    disallowed = [flag for attr, flag in _EVAL_ONLY_RECEIPT_FLAGS if getattr(a, attr, None) is not None]
+    if disallowed:
+        print(
+            f"FAIL: {', '.join(disallowed)} can only be used with coldcartridge-eval/v1 receipts, "
+            f"not coldvoice-receipt/v1",
+            file=sys.stderr,
+        )
+        return 2
     receipt = importlib.import_module(".receipt", __package__)
     certified = None
     if a.certified_keys is not None:
@@ -625,7 +644,12 @@ def _verify_coldvoice_receipt(a):
             print(f"FAIL: invalid --certified-keys {a.certified_keys}: {exc}", file=sys.stderr)
             return 2
     if a.certified_key_id:
-        certified = (certified or frozenset()) | {receipt._normalize_key_id(k) for k in a.certified_key_id}
+        try:
+            norm_ids = frozenset(receipt._normalize_key_id(k) for k in a.certified_key_id)
+        except ValueError as exc:
+            print(f"FAIL: invalid --certified-key-id: {exc}", file=sys.stderr)
+            return 2
+        certified = (certified or frozenset()) | norm_ids
     res = receipt.verify_receipt(a.receipt, artifacts_dir=a.artifacts_dir, certified_key_ids=certified,
                                  revocation_list_path=a.revocation_list,
                                  check_revocations_online=a.check_revocations)

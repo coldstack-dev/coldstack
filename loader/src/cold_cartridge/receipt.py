@@ -7,15 +7,15 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import http.client
 import ipaddress
 import json
 import os
 import re
 import socket
+import ssl
 import stat
-import urllib.error
 import urllib.parse
-import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -47,8 +47,12 @@ def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return out
 
 
+def _reject_constant(val: str) -> Any:
+    raise ValueError(f"Non-standard JSON constant rejected: {val!r}")
+
+
 def _loads_strict_json(text: str) -> Any:
-    return json.loads(text, object_pairs_hook=_reject_duplicate_keys)
+    return json.loads(text, object_pairs_hook=_reject_duplicate_keys, parse_constant=_reject_constant)
 
 
 def _normalize_key_id(raw: Any) -> str:
@@ -60,13 +64,20 @@ def _normalize_key_id(raw: Any) -> str:
     return norm
 
 
-class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
-        raise urllib.error.HTTPError(req.full_url, code, f"Redirects are disabled ({code} -> {newurl})", headers, fp)
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPSConnection pinned to an already-validated IP while preserving TLS SNI and cert hostname checks."""
 
+    def __init__(self, host: str, pinned_ip: str, *, port: int = 443, timeout: float = 10.0, context: ssl.SSLContext | None = None):
+        super().__init__(host, port=port, timeout=timeout, context=context)
+        self._pinned_ip = pinned_ip
 
-def _build_no_redirect_opener() -> urllib.request.OpenerDirector:
-    return urllib.request.build_opener(_NoRedirectHandler())
+    def connect(self) -> None:
+        raw_sock = socket.create_connection((self._pinned_ip, self.port), self.timeout, self.source_address)
+        try:
+            self.sock = self._context.wrap_socket(raw_sock, server_hostname=self.host)
+        except Exception:
+            raw_sock.close()
+            raise
 
 
 def _validate_revocation_url(url: Any, *, allowed_hosts: frozenset[str] | None = None) -> str:
@@ -91,18 +102,27 @@ def _validate_revocation_url(url: Any, *, allowed_hosts: frozenset[str] | None =
     return url
 
 
-def _assert_host_resolves_globally(hostname: str) -> None:
+def _resolve_global_ips(hostname: str) -> list[str]:
     infos = socket.getaddrinfo(hostname, 443, type=socket.SOCK_STREAM)
     if not infos:
         raise ValueError(f"Unable to resolve revocation host: {hostname!r}")
+    ips: list[str] = []
     for _fam, _stype, _proto, _canon, sockaddr in infos:
-        ip = ipaddress.ip_address(sockaddr[0])
+        ip_str = sockaddr[0]
+        ip = ipaddress.ip_address(ip_str)
         if not ip.is_global:
             raise ValueError(f"Refusing to connect to non-global IP {ip} for host {hostname!r}")
+        if ip_str not in ips:
+            ips.append(ip_str)
+    return ips
+
+
+def _assert_host_resolves_globally(hostname: str) -> None:
+    _resolve_global_ips(hostname)
 
 
 def canonical_json_bytes(obj: Any) -> bytes:
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
 
 
 def pubkey_raw_bytes(pub: Ed25519PublicKey) -> bytes:
@@ -124,9 +144,12 @@ def _hash_fd(fd: int) -> tuple[int, str]:
 
 
 def _open_regular_under_root(root_resolved: Path, safe_rel: Path) -> tuple[int, str]:
-    """Safely open & hash a regular file strictly under root_resolved without symlink/TOCTOU races."""
-    o_nofollow = getattr(os, "O_NOFOLLOW", 0)
-    o_directory = getattr(os, "O_DIRECTORY", 0)
+    """Safely open & hash a regular file strictly under root_resolved without symlink/FIFO/TOCTOU races."""
+    if not (hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_DIRECTORY") and hasattr(os, "O_NONBLOCK")):
+        raise OSError("Platform lacks required O_NOFOLLOW/O_DIRECTORY/O_NONBLOCK flags for safe artifact verification")
+    o_nofollow = os.O_NOFOLLOW
+    o_directory = os.O_DIRECTORY
+    o_nonblock = os.O_NONBLOCK
     dir_fd = os.open(str(root_resolved), os.O_RDONLY | o_directory)
     try:
         parts = safe_rel.parts
@@ -134,14 +157,13 @@ def _open_regular_under_root(root_resolved: Path, safe_rel: Path) -> tuple[int, 
             next_fd = os.open(seg, os.O_RDONLY | o_directory | o_nofollow, dir_fd=dir_fd)
             os.close(dir_fd)
             dir_fd = next_fd
-        leaf_fd = os.open(parts[-1], os.O_RDONLY | o_nofollow, dir_fd=dir_fd)
+        leaf_fd = os.open(parts[-1], os.O_RDONLY | o_nofollow | o_nonblock, dir_fd=dir_fd)
     finally:
         os.close(dir_fd)
 
     try:
         st = os.fstat(leaf_fd)
         if not stat.S_ISREG(st.st_mode):
-            os.close(leaf_fd)
             raise ValueError(f"Artifact is not a regular file: {safe_rel.as_posix()}")
     except Exception:
         try:
@@ -165,6 +187,9 @@ def load_public_key_from_b64(b64_raw: str) -> Ed25519PublicKey:
 def _validate_safe_relpath(rel: Any) -> Path:
     if not isinstance(rel, str) or not rel or rel.startswith("/") or "\\" in rel or "\x00" in rel:
         raise ValueError(f"Unsafe artifact path: {rel!r}")
+    raw_parts = rel.split("/")
+    if any(part in ("", ".", "..") for part in raw_parts):
+        raise ValueError(f"Path traversal or dot segment not allowed in artifact path: {rel!r}")
     p = Path(rel)
     if p.is_absolute() or not p.parts or any(part in ("", ".", "..") for part in p.parts):
         raise ValueError(f"Path traversal not allowed in artifact path: {rel!r}")
@@ -233,19 +258,33 @@ def _fetch_online_revocations(url: str, *, allowed_hosts: frozenset[str]) -> set
     validated = _validate_revocation_url(url, allowed_hosts=allowed_hosts)
     parsed = urllib.parse.urlparse(validated)
     assert parsed.hostname is not None
-    _assert_host_resolves_globally(parsed.hostname)
-    req = urllib.request.Request(validated, headers={"User-Agent": "cold-cartridge-verifier/0.1"})
-    opener = _build_no_redirect_opener()
-    with opener.open(req, timeout=10) as resp:
-        status = getattr(resp, "status", None)
-        if status is None and hasattr(resp, "getcode"):
-            status = resp.getcode()
-        if status != 200:
-            raise ValueError(f"Expected HTTP 200 from revocation endpoint, got {status!r}")
-        raw = resp.read(MAX_REVOCATION_BYTES + 1)
-        if len(raw) > MAX_REVOCATION_BYTES:
-            raise ValueError(f"Revocation response exceeded {MAX_REVOCATION_BYTES} byte limit")
-    return _parse_revocation_payload(raw.decode("utf-8"))
+    host = parsed.hostname
+    global_ips = _resolve_global_ips(host)
+    target = parsed.path or "/"
+    if parsed.query:
+        target = f"{target}?{parsed.query}"
+    ctx = ssl.create_default_context()
+    last_exc: Exception | None = None
+    for ip_str in global_ips:
+        conn = _PinnedHTTPSConnection(host, ip_str, port=443, timeout=10.0, context=ctx)
+        try:
+            conn.request("GET", target, headers={"Host": host, "User-Agent": "cold-cartridge-verifier/0.1", "Connection": "close"})
+            resp = conn.getresponse()
+            if 300 <= resp.status < 400:
+                loc = resp.getheader("Location", "")
+                raise ValueError(f"Redirects are disabled ({resp.status} -> {loc})")
+            if resp.status != 200:
+                raise ValueError(f"Expected HTTP 200 from revocation endpoint, got {resp.status!r}")
+            raw = resp.read(MAX_REVOCATION_BYTES + 1)
+            if len(raw) > MAX_REVOCATION_BYTES:
+                raise ValueError(f"Revocation response exceeded {MAX_REVOCATION_BYTES} byte limit")
+            return _parse_revocation_payload(raw.decode("utf-8"))
+        except OSError as exc:
+            last_exc = exc
+        finally:
+            conn.close()
+    assert last_exc is not None
+    raise last_exc
 
 
 def verify_receipt(

@@ -3,12 +3,18 @@ import copy
 import hashlib
 import json
 import os
+import socket
+import ssl
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from cold_cartridge import cli, receipt
+
+_REAL_FETCH_ONLINE_REVOCATIONS = receipt._fetch_online_revocations
 
 FIXTURE = Path(__file__).parent / "fixtures" / "chesterton_receipt.v1.json"
 CHESTERTON_KEY_ID = "55a842e53188d32c4bceec751f4e93c16aae511eb0bd2af70c6d95c55cd773fe"
@@ -223,6 +229,157 @@ def test_cli_invalid_certified_keys_exit_2(tmp_path, content, capsys):
     assert "invalid --certified-keys" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("const_val", ["NaN", "Infinity", "-Infinity"])
+def test_signed_non_finite_json_constants_rejected(tmp_path, key, const_val):
+    payload = _payload(key)
+    payload["metrics"] = {"bad": 1}
+    raw_payload = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).replace('"bad":1', f'"bad":{const_val}')
+    sig = base64.b64encode(key.sign(raw_payload.encode("utf-8"))).decode("ascii")
+    pub = base64.b64encode(receipt.pubkey_raw_bytes(key.public_key())).decode("ascii")
+    raw_env = f'{{"payload":{raw_payload},"signature":{{"algorithm":"ed25519","public_key_b64":"{pub}","signature_b64":"{sig}"}}}}'
+    p = tmp_path / f"const_{const_val}.json"
+    p.write_text(raw_env, encoding="utf-8")
+    res = receipt.verify_receipt(p)
+    _fails_with(res, "INVALID_JSON")
+    with pytest.raises(ValueError):
+        receipt.canonical_json_bytes({"bad": float(const_val)})
+
+
+@pytest.mark.parametrize("bad_rel", ["./adapter.gguf", "sub/./adapter.gguf", "sub//adapter.gguf", "adapter.gguf/"])
+def test_raw_dot_or_empty_artifact_segments_rejected(tmp_path, key, artifacts, bad_rel):
+    files = {bad_rel: {"bytes": len(ADAPTER_BYTES), "sha256": hashlib.sha256(ADAPTER_BYTES).hexdigest()}}
+    path = _write(tmp_path, _sign(_payload(key, files=files), key))
+    res = receipt.verify_receipt(path, artifacts_dir=artifacts)
+    _fails_with(res, "UNSAFE_ARTIFACT_PATH")
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="FIFO test requires POSIX mkfifo")
+def test_fifo_artifact_fails_immediately_without_blocking(tmp_path, key):
+    art_dir = tmp_path / "fifo_art"
+    art_dir.mkdir()
+    fifo_path = art_dir / "pipe.gguf"
+    os.mkfifo(fifo_path)
+    files = {"pipe.gguf": {"bytes": 1, "sha256": "0" * 64}}
+    rpath = _write(tmp_path, _sign(_payload(key, files=files), key))
+    # Run in a bounded subprocess so any blocking open fails fast instead of hanging pytest
+    env = os.environ.copy()
+    src_root = str(Path(receipt.__file__).resolve().parents[1])
+    env["PYTHONPATH"] = src_root + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    proc = subprocess.run(
+        [sys.executable, "-c",
+         f"import json, sys; from pathlib import Path; from cold_cartridge import receipt; "
+         f"print(json.dumps(receipt.verify_receipt(Path({str(rpath)!r}), artifacts_dir=Path({str(art_dir)!r}))))"],
+        env=env, capture_output=True, text=True, timeout=5, check=True,
+    )
+    res = json.loads(proc.stdout)
+    _fails_with(res, "UNSAFE_ARTIFACT_FILE")
+
+
+def test_missing_nofollow_fails_explicitly(tmp_path, monkeypatch, artifacts):
+    monkeypatch.delattr(os, "O_NOFOLLOW", raising=False)
+    with pytest.raises(OSError, match="O_NOFOLLOW"):
+        receipt._open_regular_under_root(artifacts.resolve(), Path("adapter.gguf"))
+
+
+def test_fetch_online_revocations_pins_validated_ip_and_blocks_rebinding(monkeypatch):
+    calls = {"getaddrinfo": 0, "connect_addr": None, "sni_host": None}
+
+    def fake_getaddrinfo(host, port, type=0):
+        calls["getaddrinfo"] += 1
+        if calls["getaddrinfo"] == 1:
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 443))]
+
+    class FakeResp:
+        status = 200
+        def getheader(self, _k, default=""):
+            return default
+        def read(self, _n=-1):
+            return b'{"revoked_key_ids":[]}'
+
+    class FakeSock:
+        def close(self):
+            pass
+
+    class FakeCtx:
+        def wrap_socket(self, sock, server_hostname=None):
+            calls["sni_host"] = server_hostname
+            return sock
+
+    def fake_create_connection(addr, timeout=None, source_address=None):
+        calls["connect_addr"] = addr
+        return FakeSock()
+
+    monkeypatch.setattr(receipt.socket, "getaddrinfo", fake_getaddrinfo)
+    monkeypatch.setattr(receipt.socket, "create_connection", fake_create_connection)
+    monkeypatch.setattr(receipt.ssl, "create_default_context", lambda: FakeCtx())
+    monkeypatch.setattr(receipt._PinnedHTTPSConnection, "request", lambda self, *a, **k: self.connect())
+    monkeypatch.setattr(receipt._PinnedHTTPSConnection, "getresponse", lambda self: FakeResp())
+    monkeypatch.setattr(receipt._PinnedHTTPSConnection, "close", lambda self: None)
+
+    out = _REAL_FETCH_ONLINE_REVOCATIONS(
+        "https://coldstack.dev/.well-known/coldstack-revocations.json",
+        allowed_hosts=receipt.TRUSTED_REVOCATION_HOSTS,
+    )
+    assert out == set()
+    assert calls["getaddrinfo"] == 1
+    assert calls["connect_addr"] == ("93.184.216.34", 443)
+    assert calls["sni_host"] == "coldstack.dev"
+
+
+def test_fetch_online_revocations_rejects_nonglobal_redirect_and_oversize(monkeypatch):
+    # 1. Non-global IP rejected before connecting
+    monkeypatch.setattr(
+        receipt.socket,
+        "getaddrinfo",
+        lambda *_a, **_k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 443))],
+    )
+    with pytest.raises(ValueError, match="non-global IP"):
+        _REAL_FETCH_ONLINE_REVOCATIONS(
+            "https://coldstack.dev/.well-known/coldstack-revocations.json",
+            allowed_hosts=receipt.TRUSTED_REVOCATION_HOSTS,
+        )
+
+    # Global IP for redirect + oversize checks
+    monkeypatch.setattr(
+        receipt.socket,
+        "getaddrinfo",
+        lambda *_a, **_k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))],
+    )
+    monkeypatch.setattr(receipt._PinnedHTTPSConnection, "request", lambda self, *a, **k: None)
+    monkeypatch.setattr(receipt._PinnedHTTPSConnection, "close", lambda self: None)
+
+    # 2. Redirect rejected
+    class RedirectResp:
+        status = 302
+        def getheader(self, _k, default=""):
+            return "https://evil.example/rev.json"
+        def read(self, _n=-1):
+            return b""
+
+    monkeypatch.setattr(receipt._PinnedHTTPSConnection, "getresponse", lambda self: RedirectResp())
+    with pytest.raises(ValueError, match="Redirects are disabled"):
+        _REAL_FETCH_ONLINE_REVOCATIONS(
+            "https://coldstack.dev/.well-known/coldstack-revocations.json",
+            allowed_hosts=receipt.TRUSTED_REVOCATION_HOSTS,
+        )
+
+    # 3. Oversized body (> 2 MiB) rejected
+    class HugeResp:
+        status = 200
+        def getheader(self, _k, default=""):
+            return default
+        def read(self, n=-1):
+            return b"x" * (receipt.MAX_REVOCATION_BYTES + 1)
+
+    monkeypatch.setattr(receipt._PinnedHTTPSConnection, "getresponse", lambda self: HugeResp())
+    with pytest.raises(ValueError, match="byte limit"):
+        _REAL_FETCH_ONLINE_REVOCATIONS(
+            "https://coldstack.dev/.well-known/coldstack-revocations.json",
+            allowed_hosts=receipt.TRUSTED_REVOCATION_HOSTS,
+        )
+
+
 def test_cli_autodetects_coldvoice_envelope_without_schema(tmp_path, key, capsys):
     payload = _payload(key)
     payload["schema_version"] = "other/v1"
@@ -244,3 +401,28 @@ def test_cli_certified_key_id_flag_trusts_coldvoice_key(tmp_path, key):
     path = _write(tmp_path, _sign(payload, key))
     key_id = receipt.compute_key_id(key.public_key())
     assert cli.main(["verify-receipt", str(path), "--certified-key-id", key_id]) == 0
+
+
+def test_cli_invalid_certified_key_id_exit_2(capsys):
+    assert cli.main(["verify-receipt", str(FIXTURE), "--certified-key-id", "not-hex"]) == 2
+    assert "invalid --certified-key-id" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "extra_args",
+    [
+        ["--trust", "DOES-NOT-EXIST"],
+        ["--creator", "coldstack"],
+        ["--sig", "DOES-NOT-EXIST"],
+        ["--bundle", "DOES-NOT-EXIST"],
+        ["--revision", "0" * 64],
+        ["--adapter-sha256", "0" * 64],
+        ["--base-sha256", "0" * 64],
+        ["--trust", "DOES-NOT-EXIST", "--artifacts-dir", "."],
+    ],
+)
+def test_cli_rejects_eval_only_constraints_on_coldvoice_receipt(extra_args, capsys):
+    rc = cli.main(["verify-receipt", str(FIXTURE), *extra_args])
+    assert rc == 2
+    err = capsys.readouterr().err
+    assert "coldcartridge-eval/v1" in err

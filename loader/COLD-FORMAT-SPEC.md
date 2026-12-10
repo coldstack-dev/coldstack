@@ -20,8 +20,8 @@ A cartridge is a directory named `<id>.cold` holding exactly these five regular 
 | `LICENSE.txt` | The adapter's license text |
 | `NOTICE.txt` | Data sources and rights statement; its SHA-256 is `license.rights_sha256` |
 
-Extra members, missing members, subdirectories, symlinks, hard links and device files are errors. Public keys
-never travel inside a cartridge.
+Extra members, missing members, subdirectories, symlinks, FIFOs and device files are errors (tar hard-link entries
+are also rejected during `.cold.tar.gz` extraction). Public keys never travel inside a cartridge.
 
 The cartridge revision is the SHA-256 of the `manifest.v2.json` bytes. The signature covers those bytes and the
 manifest covers every payload byte, so the revision names the whole cartridge.
@@ -67,15 +67,23 @@ Required fields:
 | `base` | object with exactly `sha256` (`sha256`), `runtime_sha256` (`sha256`), `architecture` (`^(?:[a-z0-9][a-z0-9_.-]{0,63})$`) |
 | `files` | object with exactly `adapter.gguf`, `LICENSE.txt`, `NOTICE.txt`, each a `file` |
 
-### Forward-compatible optional fields
+### Forward-compatible optional fields (`coldstack/loader` extensions)
 
-The `coldstack/loader` distribution also accepts two optional top-level fields. Verifiers that do not know them
-(including the standalone `cold-cartridge-kit`) reject a manifest that contains them, which is the fail-closed outcome.
+The standalone `cold-cartridge-kit` (`cold-loader`) enforces the strict required field set in `manifest.v2.schema.json`
+and rejects unknown top-level keys (fail-closed). The `coldstack/loader` distribution accepts up to three optional
+top-level fields (`eval_receipt` and `pipeline` in its extended `manifest.v2.schema.json`, plus `prompt_profile` in
+runtime validation):
 
 | Field | Type and constraint |
 | --- | --- |
-| `eval_receipt` | object with exactly `schema` (const `"coldcartridge-eval/v1"`), `attestation` (see section 5.2), `benchmark_id` (`slug`), `dataset_sha256` (`sha256`), `seed` (integer), `repro_cmd` (string, 1 to 1024 chars), `evaluated_at` (`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`), `base_metrics` and `adapter_metrics` (objects with at least 1 property; keys `^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`, values numbers) |
+| `eval_receipt` | object with exactly `schema` (const `"coldcartridge-eval/v1"`), `attestation` (embedded rules below), `benchmark_id` (`slug`), `dataset_sha256` (`sha256`), `seed` (integer), `repro_cmd` (string, 1 to 1024 chars), `evaluated_at` (`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`), `base_metrics` and `adapter_metrics` (objects with at least 1 property; keys `^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`, values finite numbers) |
 | `pipeline` | `null`, `"none"`, `"two_pass_beat_rewrite"`, or an object with required `type` (const `"two_pass_beat_rewrite"`) and optional booleans `fact_lock`, `disable_thinking`, `auto_rerank` |
+| `prompt_profile` | runtime optional object with allowed keys `system_prompt` (string up to 16,384 chars), `temperature`, `top_p`, `enable_thinking`, `max_tokens`, `stop` |
+
+Embedded `coldcartridge-eval/v1` `attestation` rules differ slightly from standalone `coldvoice-receipt/v1` (section
+5.2): `("self", "self-attested")` MUST set `revocation_url` to `null`, while `("coldstack.dev", "coldstack-certified")`
+MUST set `revocation_url` to an `https://` URL with a valid public DNS hostname (no IP literals or private/internal
+hosts; not restricted solely to `coldstack.dev`).
 
 ## 3. Base-model pinning
 
@@ -148,7 +156,8 @@ closed; pass `--certified-keys <file.json>` to trust specific key IDs.
 `cold-cartridge verify-receipt receipt.json [--artifacts-dir DIR] [--certified-keys FILE] [--revocation-list FILE]
 [--check-revocations]` reports `FAIL` if any of these hold:
 
-- The file is not JSON, or any object in it repeats a key.
+- The file is not strict JSON (duplicate object keys and non-standard numeric constants `NaN`, `Infinity`, `-Infinity`
+  are rejected).
 - `payload` or `signature` is missing or not an object; `schema_version` is not `coldvoice-receipt/v1`; `attestation`
   is missing.
 - `signature.algorithm` is not `ed25519`, the public key is not 32 bytes, base64 is invalid, or the signature does
@@ -157,10 +166,12 @@ closed; pass `--certified-keys <file.json>` to trust specific key IDs.
 - The issuer pair or `revocation_url` breaks section 5.2, or a `coldstack-certified` key is not in the keyset.
 - `--revocation-list` is missing, malformed, or lists the signing `key_id`. The file is a JSON object with
   `revoked_key_ids` (list of key IDs) and/or `revoked` (list of key IDs or `{"key_id": ...}` objects).
-- With `--artifacts-dir`, any listed file path is absolute, contains `..`, `.`, a backslash or a NUL, or any file is
-  missing, not a regular file, reached through a symlink, or differs in size or SHA-256. Files are opened relative
-  to the directory one path segment at a time with `O_NOFOLLOW` and hashed from the open descriptor, so a swapped
-  link cannot redirect the read.
+- With `--artifacts-dir`, any listed raw file path is absolute, contains empty, `.`, or `..` segments, a backslash, or
+  a NUL byte, or any file is missing, not a regular file (including FIFOs opened non-blocking with `O_NONBLOCK`),
+  reached through a symlink, or differs in size or SHA-256. Files are opened relative to the directory one path segment
+  at a time with `O_NOFOLLOW` and `O_DIRECTORY` (and `O_NONBLOCK` on the leaf) and hashed from the open descriptor, so
+  a swapped link or FIFO cannot redirect or hang the read. Platforms lacking `O_NOFOLLOW`, `O_DIRECTORY`, or
+  `O_NONBLOCK` fail explicitly.
 
 `--certified-keys` is a JSON list of key IDs, or an object with a `certified_key_ids`, `trusted_key_ids` or `keys`
 list (entries may be `{"key_id": ...}` objects).
@@ -171,9 +182,9 @@ Verification is offline by default and never contacts the network. `--check-revo
 
 - fails without any request if the receipt has no `revocation_url`;
 - fails without any request if any other check already failed;
-- otherwise fetches only from a trusted host (`coldstack.dev`) whose every resolved address is global, with
-  redirects disabled, a 10 second timeout, HTTP 200 required and a 2 MiB body limit, and parses the body with the
-  revocation-list rules above.
+- otherwise connects directly to an already-validated global IP resolved for a trusted host (`coldstack.dev`) with
+  TLS hostname/SNI verification intact and environment proxies disabled, redirects disabled, a 10 second timeout, HTTP
+  200 required and a 2 MiB body limit, and parses the body with the revocation-list rules above.
 
 ## 6. CLI exit codes
 
@@ -183,15 +194,21 @@ Verification is offline by default and never contacts the network. `--check-revo
 | `cold-cartridge verify-receipt` | `status: PASS` | `status: FAIL` | invalid or missing `--certified-keys`, or usage error | |
 | `cold-cartridge scan` | clean | unreadable input | flagged | |
 
-`verify-receipt` always prints its full JSON result (`status`, `schema_version`, `adapter_id`, `issuer`,
-`certification_level`, `key_id`, `revocation_url`, `files_verified`, `offline`, `errors`).
+On parsed envelopes, `verify-receipt` prints its full JSON result (`status`, `schema_version`, `adapter_id`, `issuer`,
+`certification_level`, `key_id`, `revocation_url`, `files_verified`, `offline`, `errors`). On early parse or envelope
+failures (`INVALID_JSON`, `MALFORMED_ENVELOPE`, `MISSING_ATTESTATION`), it returns a minimal fail-closed JSON object
+(`status: "FAIL"` and `errors`).
 
 ## 7. Security invariants
 
-- A verifier never trusts a key carried inside the object it verifies; trust comes from `trusted-keys.txt` or an
-  explicit certified keyset.
-- Anything unknown, duplicated, malformed or unprovable is a failure, never a warning.
+- Cartridge manifests never carry public keys; trust comes exclusively from `trusted-keys.txt`. Standalone
+  `coldvoice-receipt/v1` envelopes carry `signature.public_key_b64` bound to `attestation.key_id` for `self-attested`
+  proof of key possession, while `coldstack-certified` receipts NEVER trust an embedded key unless its `key_id` is in
+  the verifier's explicit certified keyset.
+- In `manifest.v2.json`, any unknown, duplicated, malformed or unprovable field is a failure, never a warning. In
+  `coldvoice-receipt/v1`, duplicated keys, non-finite numbers and malformed required fields fail closed while
+  extensible metadata inside `payload` (such as `metrics`) remains covered by the Ed25519 signature.
 - Signatures are checked over exact bytes (cartridge) or canonical JSON (receipt), never over a re-serialized view.
-- File reads never follow symlinks and never leave the given root.
+- File reads never follow symlinks, never block on FIFOs, and never leave the given root.
 - No network access happens unless explicitly requested, and never before the signature authenticates.
 - A valid signature proves who signed and that bytes are unchanged. It does not prove an adapter is safe or useful.
