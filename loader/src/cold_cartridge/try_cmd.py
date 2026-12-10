@@ -1,11 +1,13 @@
 """cold-cartridge try: pull a verified cartridge, serve it, and open the web UI on it."""
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
 import re
 import shutil
+import stat
 import sys
 import tempfile
 import urllib.parse
@@ -69,6 +71,23 @@ def llama_server_hint(platform=None):
             "Pass --backend-url http://127.0.0.1:8080")
 
 
+def models_folder(models_dir=None):
+    """Create the models folder; other users get no write access to folders made here or to the default one.
+
+    A base model is only loaded in place from folders that other users cannot change.
+    """
+    folder = models_dir or default_models_dir()
+    for path in reversed([p for p in (folder, *folder.parents) if not p.exists()]):
+        path.mkdir(mode=0o700, exist_ok=True)
+    if models_dir is None and os.name != "nt":
+        for path in (folder.parent, folder):
+            mode = stat.S_IMODE(path.stat().st_mode)
+            if mode & 0o022:
+                with contextlib.suppress(OSError):
+                    os.chmod(path, mode & ~0o022)
+    return folder
+
+
 def fetch_base(dest, opener=None):
     """Download the pinned base model to dest; only a file that matches the pinned SHA-256 is kept."""
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -93,6 +112,8 @@ def fetch_base(dest, opener=None):
             _fail(f"the downloaded {BASE_MODEL_NAME} does not match its pinned SHA-256, so it was deleted; "
                   "run the command again")
         os.replace(part, dest)
+        if os.name != "nt":
+            os.chmod(dest, 0o444)
     except BaseException:
         part.unlink(missing_ok=True)
         raise
@@ -103,6 +124,10 @@ def ensure_base(models_dir, yes, opener=None):
     """Return the cached pinned base model, downloading it once after a yes; None when there is no yes."""
     dest = (models_dir or default_models_dir()) / BASE_MODEL_NAME
     if dest.is_file():
+        models_folder(models_dir)
+        if os.name != "nt" and dest.stat().st_mode & 0o222:
+            with contextlib.suppress(OSError):
+                os.chmod(dest, 0o444)
         return dest
     if not yes:
         if not sys.stdin.isatty():
@@ -117,6 +142,7 @@ def ensure_base(models_dir, yes, opener=None):
         if answer.strip().lower() not in ("", "y", "yes"):
             print(f"Nothing was downloaded. To use your own base model, pass one of:\n{OWN_BASE}", file=sys.stderr)
             return None
+    models_folder(models_dir)
     return fetch_base(dest, opener)
 
 
@@ -296,8 +322,30 @@ def parser():
     return p
 
 
+def _loads_in_place(base):
+    """True when the base this command downloaded can be loaded where it is instead of from a private copy."""
+    if os.name == "nt":
+        return False
+    try:
+        bundle.check_trusted_store(base)
+    except (bundle.BundleError, OSError):
+        return False
+    return True
+
+
+def _scratch_root(models_dir):
+    """The models folder when scratch copies can go there, which keeps them off a RAM-backed system temp folder."""
+    try:
+        root = models_folder(models_dir)
+    except OSError:
+        return None
+    return root if os.access(root, os.W_OK) else None
+
+
 def run(a, opener=None):
     source = resolve(a.target)
+    own_base = not a.backend_url and a.base_model is None
+    workdir_root = None
     if not a.backend_url:
         if not _find_llama_server(a.llama_server):
             print(llama_server_hint(), file=sys.stderr)
@@ -305,6 +353,7 @@ def run(a, opener=None):
         a.base_model = a.base_model or ensure_base(a.models_dir, a.yes, opener)
         if not a.base_model:
             return 2
+        workdir_root = _scratch_root(a.models_dir)
     cache = a.cache_dir or default_cache()
     path, trust = (pull_hf(source, cache, a.base_model, a.trust, opener) if isinstance(source, str)
                    else local_bundle(source, cache, a.base_model, a.trust))
@@ -315,8 +364,9 @@ def run(a, opener=None):
         if not a.no_open:
             webbrowser.open(url)
 
-    s = argparse.Namespace(bundles=[path], cartridge_dir=[], base=a.base_model, base_in_place=False, trust=trust,
-                           certified_key_id=[], llama_server=a.llama_server, backend_url=a.backend_url,
+    s = argparse.Namespace(bundles=[path], cartridge_dir=[], base=a.base_model,
+                           base_in_place=own_base and _loads_in_place(a.base_model), workdir_root=workdir_root,
+                           trust=trust, certified_key_id=[], llama_server=a.llama_server, backend_url=a.backend_url,
                            host=serve.LOOPBACK, port=a.port, no_ui=False, dry_run=False, extra=a.extra,
                            pipeline=a.pipeline, on_ready=ready)
     return cli._serve(s)

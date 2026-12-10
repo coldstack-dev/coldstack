@@ -4,6 +4,7 @@ import os
 import signal
 import socket
 from ipaddress import IPv4Address
+import struct
 import subprocess
 import sys
 import threading
@@ -141,10 +142,12 @@ def test_streaming_is_passed_through(stack):
 def test_streamed_replies_keep_the_event_stream_type_and_are_not_cached(stack):
     url, _ = stack
     body = {"model": "cold/alpha", "stream": True, "messages": []}
-    request = urllib.request.Request(url + "/v1/chat/completions", data=json.dumps(body).encode(), method="POST")
+    json_body = {"Content-Type": "application/json"}
+    request = urllib.request.Request(url + "/v1/chat/completions", data=json.dumps(body).encode(), method="POST",
+                                     headers=json_body)
     with urllib.request.urlopen(request, timeout=10) as r:
         assert r.headers["Content-Type"] == "text/event-stream" and r.headers["Cache-Control"] == "no-cache"
-    request = urllib.request.Request(url + "/v1/chat/completions", method="POST",
+    request = urllib.request.Request(url + "/v1/chat/completions", method="POST", headers=json_body,
                                      data=json.dumps(dict(body, stream=False)).encode())
     with urllib.request.urlopen(request, timeout=10) as r:
         assert r.headers["Content-Type"] == "application/json" and r.headers["Cache-Control"] is None
@@ -350,8 +353,9 @@ def child_env(env, monkeypatch):
 
 
 @pytest.mark.skipif(os.name == "nt", reason="uses a shebang script as the fake llama-server")
-def test_failed_proxy_bind_stops_the_launched_server(env, child_env, capsys):
+def test_failed_proxy_bind_stops_the_launched_server(env, child_env, capsys, monkeypatch):
     from cold_cartridge import cli
+    monkeypatch.setattr(serve, "check_listen", lambda host, port: None)
     env.make("alpha")
     busy = socket.socket()
     busy.bind(("localhost", 0))
@@ -377,7 +381,7 @@ def test_sigterm_during_backend_startup_stops_the_backend(env, child_env, monkey
     env.make("alpha")
     exe = fake_exe(env, "hang", HANG.replace("signal.SIG_IGN", "signal.SIG_DFL"))
     cmd = cold_serve_cmd(env, env.tmp / "bundles" / "alpha.cold", "--base", env.base, "--trust", env.trust_file,
-                         "--llama-server", exe)
+                         "--llama-server", exe, "--port", 0)
     proxy = subprocess.Popen(cmd, stderr=subprocess.PIPE)
     deadline = time.monotonic() + 20
     while not child_env.exists() or not child_env.read_text():
@@ -1075,6 +1079,215 @@ def test_overtaking_same_adapter_request_also_disables_cache_during_switch(two):
         assert observed == [([1.0, 0.0], True), ([0.0, 1.0], False), ([0.0, 1.0], False), ([0.0, 1.0], True)]
     finally:
         release_beta1.set()
+        proxy.shutdown()
+        proxy.server_close()
+        backend.close()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="uses a shebang script as the fake llama-server")
+def test_a_port_in_use_fails_before_llama_server_starts(env, child_env, capsys):
+    from cold_cartridge import cli
+    env.make("alpha")
+    busy = socket.socket()
+    busy.bind(("localhost", 0))
+    busy.listen()
+    port = busy.getsockname()[1]
+    try:
+        code = cli.serve_main([str(env.tmp / "bundles" / "alpha.cold"), "--base", str(env.base),
+                               "--trust", str(env.trust_file), "--port", str(port),
+                               "--llama-server", fake_exe(env, "fake-llama-server", FAKE_SERVER)])
+    finally:
+        busy.close()
+    err = capsys.readouterr().err
+    assert code == 1 and f"FAIL: cannot listen on 127.0.0.1:{port}" in err and "--port" in err
+    assert "starting llama-server" not in err and not child_env.exists()
+
+
+def test_a_second_listener_on_the_same_port_is_refused(two):
+    assert serve.Proxy.allow_reuse_address is (os.name != "nt")
+    proxy = serve.make_proxy("http://localhost:9", two)
+    try:
+        with pytest.raises(serve.ServeError, match="cannot listen on"):
+            serve.check_listen(serve.LOOPBACK, proxy.server_address[1])
+        with pytest.raises(OSError):
+            serve.make_proxy("http://localhost:9", two, port=proxy.server_address[1])
+    finally:
+        proxy.server_close()
+    serve.check_listen(serve.LOOPBACK, proxy.server_address[1])
+
+
+def send(url, method, path, headers, body=b""):
+    port = url.rsplit(":", 1)[1]
+    lines = [f"{method} {path} HTTP/1.1", *(f"{k}: {v.replace('PORT', port)}" for k, v in headers.items())]
+    if body:
+        lines.append(f"Content-Length: {len(body)}")
+    code, data = raw(url, "\r\n".join(lines) + "\r\n", body)
+    return code, json.loads(data.partition(b"\r\n\r\n")[2])
+
+
+CHAT = json.dumps({"model": "cold/alpha", "messages": [{"role": "user", "content": "hi"}]}).encode()
+JSON_BODY = {"Content-Type": "application/json"}
+
+
+@pytest.mark.parametrize("headers", [
+    {"Host": "evil.example"},
+    {"Host": "evil.example:PORT"},
+    {"Host": "localhost.evil.example:PORT"},
+    {"Host": "localhost:1"},
+    {"Host": "localhost:PORT:1"},
+    {"Host": "localhost:PORT", "Origin": "https://evil.example"},
+    {"Host": "localhost:PORT", "Origin": "http://localhost:1"},
+    {"Host": "localhost:PORT", "Origin": "http://127.0.0.1:PORT"},
+    {"Host": "localhost:PORT", "Origin": "null"},
+    {"Origin": "http://localhost:PORT"},
+])
+def test_requests_from_other_sites_are_refused(stack, headers):
+    url, backend = stack
+    for method, path, extra, body in (("GET", "/v1/models", {}, b""), ("GET", "/", {}, b""),
+                                      ("POST", "/v1/chat/completions", JSON_BODY, CHAT)):
+        code, reply = send(url, method, path, {**headers, **extra}, body)
+        assert code == 403 and reply["error"]["type"] == "invalid_request_error"
+        assert any(word in reply["error"]["message"] for word in ("Host header", "other sites"))
+    assert backend.bodies == []
+
+
+@pytest.mark.parametrize("headers", [
+    {},
+    {"Host": "localhost:PORT"},
+    {"Host": "LocalHost:PORT"},
+    {"Host": "127.0.0.1:PORT"},
+    {"Host": "[::1]:PORT"},
+    {"Host": "localhost"},
+    {"Host": "localhost:PORT", "Origin": "http://localhost:PORT"},
+    {"Host": "127.0.0.1:PORT", "Origin": "http://127.0.0.1:PORT"},
+])
+def test_requests_addressed_to_this_server_are_answered(stack, headers):
+    url, backend = stack
+    assert send(url, "GET", "/v1/models", headers)[0] == 200
+    assert send(url, "POST", "/v1/chat/completions", {**headers, **JSON_BODY}, CHAT)[0] == 200
+    assert len(backend.bodies) == 1
+
+
+@pytest.mark.parametrize("kind, status", [(None, 415), ("text/plain", 415), ("application/x-www-form-urlencoded", 415),
+                                          ("multipart/form-data", 415), ("application/json", 200),
+                                          ("Application/JSON; charset=utf-8", 200)])
+def test_post_needs_a_json_content_type(stack, kind, status):
+    url, backend = stack
+    code, reply = send(url, "POST", "/v1/chat/completions", {"Content-Type": kind} if kind else {}, CHAT)
+    assert code == status and len(backend.bodies) == (status == 200)
+    if status == 415:
+        assert reply == {"error": {"message": "send Content-Type: application/json", "type": "invalid_request_error"}}
+
+
+def test_a_listener_on_every_address_accepts_local_names_and_blocks_dns_rebinding(two):
+    backend = FakeLlama([str(v.adapter) for v in two])
+    proxy = serve.make_proxy(backend.url, two, host=str(IPv4Address(socket.INADDR_ANY)))
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    url = f"http://localhost:{proxy.server_address[1]}"
+    local_host = socket.gethostname().strip().lower()
+    try:
+        local = {"Host": f"{local_host}:PORT", **JSON_BODY}
+        assert send(url, "POST", "/v1/chat/completions", local, CHAT)[0] == 200
+        assert send(url, "POST", "/v1/chat/completions", {**local, "Origin": f"http://{local_host}:PORT"}, CHAT)[0] == 200
+        assert send(url, "POST", "/v1/chat/completions", {**local, "Origin": "http://evil.example"}, CHAT)[0] == 403
+        # DNS rebinding: attacker controls both Host and Origin, must still be 403 refused on 0.0.0.0.
+        rebind = {"Host": "attacker.example:PORT", "Origin": "http://attacker.example:PORT"}
+        assert send(url, "GET", "/v1/models", rebind)[0] == 403
+        assert send(url, "POST", "/v1/chat/completions", {**rebind, **JSON_BODY}, CHAT)[0] == 403
+        assert len(backend.bodies) == 2
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+        backend.close()
+
+
+def test_a_named_listen_host_is_the_only_extra_name_answered():
+    assert serve._listen_names("192.168.1.5") == {"192.168.1.5"}
+    assert serve._listen_names("My-Box.lan") == {"my-box.lan"}
+    assert serve._listen_names("localhost") == serve._listen_names("127.0.0.1") == serve.LOCAL_NAMES
+    for wild in ("0.0.0.0", "::"):
+        allowed = serve._listen_names(wild)
+        assert allowed is not None and serve.LOCAL_NAMES.issubset(allowed)
+        assert "attacker.example" not in allowed
+
+
+def hang_up(url, body, after):
+    """Send a chat request, wait for `after`, then reset the connection the way a closed browser tab does."""
+    host, port = url.split("//")[1].split(":")
+    s = socket.create_connection((host, int(port)), timeout=5)
+    s.sendall(f"POST /v1/chat/completions HTTP/1.1\r\nHost: {host}:{port}\r\nContent-Type: application/json\r\n"
+              f"Content-Length: {len(body)}\r\n\r\n".encode() + body)
+    after(s)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+    s.close()
+
+
+def wait_for(check, what, timeout=10):
+    deadline = time.monotonic() + timeout
+    while not check():
+        assert time.monotonic() < deadline, f"timed out waiting for {what}"
+        time.sleep(0.02)
+
+
+def one_slot_proxy(backend, verified):
+    """A proxy with one request slot that records every error a handler lets escape."""
+    proxy = serve.make_proxy(backend.url, verified, limit=1)
+    errors = []
+    proxy.handle_error = lambda request, client_address: errors.append(sys.exc_info()[1])
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    url = f"http://localhost:{proxy.server_address[1]}"
+
+    def idle():
+        try:
+            with urllib.request.urlopen(url + "/v1/models", timeout=5) as r:
+                return r.status == 200
+        except OSError:
+            return False
+
+    return proxy, url, errors, idle
+
+
+@pytest.mark.parametrize("stream", [True, False])
+def test_a_client_that_hangs_up_mid_reply_ends_the_request_quietly(two, stream):
+    backend = FakeLlama([str(v.adapter) for v in two], delay=0.4)
+    proxy, url, errors, idle = one_slot_proxy(backend, two)
+    try:
+        hang_up(url, json.dumps({"model": "cold/alpha", "stream": stream, "messages": []}).encode(),
+                lambda s: wait_for(lambda: backend.bodies, "the backend call"))
+        wait_for(idle, "the request slot")
+        assert errors == [] and len(backend.bodies) == 1
+        assert post(url + "/v1/chat/completions", {"model": "cold/beta", "messages": []})[0] == 200
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+        backend.close()
+
+
+def test_a_cross_adapter_request_waits_a_bounded_time_then_gets_a_503(two, monkeypatch):
+    monkeypatch.setattr(serve, "SWITCH_TIMEOUT", 0.2)
+    backend = FakeLlama([str(v.adapter) for v in two], delay=1.2)
+    proxy = serve.make_proxy(backend.url, two)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    url = f"http://localhost:{proxy.server_address[1]}/v1/chat/completions"
+    first = []
+    slow = threading.Thread(target=lambda: first.append(post(url, {"model": "cold/alpha", "messages": []})))
+    try:
+        slow.start()
+        wait_for(lambda: backend.bodies, "the first backend call")
+        started = time.monotonic()
+        same = threading.Thread(target=lambda: first.append(post(url, {"model": "cold/alpha", "messages": []})))
+        same.start()
+        status, body = post(url, {"model": "cold/beta", "messages": []})
+        waited = time.monotonic() - started
+        assert status == 503 and 0.2 <= waited < 1.0
+        assert json.loads(body) == {"error": {"message": "another cartridge is still answering; try again in a moment",
+                                              "type": "server_error"}}
+        slow.join(10)
+        same.join(10)
+        assert [status for status, _ in first] == [200, 200]
+        assert [scales(sent) for _, sent in backend.bodies] == [[1.0, 0.0], [1.0, 0.0]]
+        assert post(url, {"model": "cold/beta", "messages": []})[0] == 200
+    finally:
         proxy.shutdown()
         proxy.server_close()
         backend.close()

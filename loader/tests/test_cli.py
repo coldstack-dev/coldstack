@@ -1,9 +1,12 @@
+import argparse
 import json
 import os
+import signal
 import socket
 from ipaddress import IPv4Address
 import stat
 import sys
+import time
 
 import pytest
 
@@ -341,3 +344,113 @@ def test_top_level_help_describes_every_command(capsys, argv):
     assert {"try", "serve", "pull", "list", "scan", "verify", "wrap", "pack", "run", "keygen", "sign-receipt",
             "verify-receipt"} == set(described)
     assert all(len(about.split()) >= 4 for about in described.values())
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+@pytest.mark.parametrize("name", ["SIGHUP", "SIGTERM"])
+def test_a_closed_terminal_still_cleans_up_the_private_copy(tmp_path, monkeypatch, name):
+    monkeypatch.setattr(cli.tempfile, "tempdir", str(tmp_path))
+    signum = getattr(signal, name)
+    seen = []
+
+    def ignore(*_):
+        pass
+
+    def serve_until_told_to_stop(args):
+        with cli._workdir("cold-serve-") as workdir:
+            seen.append(workdir)
+            (tmp_path / workdir / "base.gguf").write_bytes(b"base")
+            os.kill(os.getpid(), signum)
+            time.sleep(2)
+            pytest.fail("the signal did not interrupt the command")
+
+    original = signal.signal(signum, ignore)
+    try:
+        assert cli._main(argparse.ArgumentParser, serve_until_told_to_stop)([]) == 130
+        assert signal.getsignal(signum) is ignore
+    finally:
+        signal.signal(signum, original)
+    assert len(seen) == 1 and list(tmp_path.iterdir()) == []
+
+
+def test_starting_removes_private_copies_a_killed_run_left_behind(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli.tempfile, "tempdir", str(tmp_path / "system"))
+    day = 24 * 3600
+    made = {}
+    for root in ("system", "models"):
+        for kind, age in (("old", 2 * day), ("recent", day - 600)):
+            folder = tmp_path / root / f"cold-serve-{kind}"
+            folder.mkdir(parents=True)
+            (folder / "base.gguf").write_bytes(b"base")
+            os.utime(folder, (time.time() - age,) * 2)
+            made[root, kind] = folder
+    other = tmp_path / "system" / "cold-run-old"
+    other.mkdir()
+    plain = tmp_path / "system" / "cold-serve-file"
+    plain.write_bytes(b"keep")
+    kept = tmp_path / "elsewhere"
+    kept.mkdir()
+    (kept / "data").write_bytes(b"keep")
+    for path in (other, plain, kept):
+        os.utime(path, (time.time() - 2 * day,) * 2)
+    if os.name != "nt":
+        (tmp_path / "system" / "cold-serve-link").symlink_to(kept, target_is_directory=True)
+    with cli._workdir("cold-serve-", dir=tmp_path / "models") as workdir:
+        assert workdir.startswith(str(tmp_path / "models" / "cold-serve-"))
+        assert [made[root, "old"].exists() for root in ("system", "models")] == [False, False]
+        assert all((made[root, "recent"] / "base.gguf").is_file() for root in ("system", "models"))
+        assert other.is_dir() and plain.read_bytes() == b"keep" and (kept / "data").read_bytes() == b"keep"
+    assert not os.path.exists(workdir)
+
+
+def test_a_missing_scratch_folder_does_not_stop_the_sweep(tmp_path):
+    cli._sweep_stale(tmp_path / "missing", "cold-serve-")
+    cli._sweep_stale(tmp_path / "file-not-folder", "cold-serve-")
+
+
+def test_stale_sweep_never_deletes_an_active_aged_workdir(tmp_path, monkeypatch):
+    from pathlib import Path
+    monkeypatch.setattr(cli.tempfile, "tempdir", str(tmp_path))
+    old_ts = time.time() - 3 * 24 * 3600
+    with cli._workdir("cold-serve-", dir=tmp_path) as active:
+        adapter = Path(active) / "adapter.gguf"
+        adapter.write_bytes(b"live")
+        os.utime(active, (old_ts, old_ts))
+        with cli._workdir("cold-serve-", dir=tmp_path) as second:
+            assert Path(active).is_dir() and adapter.read_bytes() == b"live"
+            assert Path(second).is_dir()
+    assert not os.path.exists(active)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX flock")
+def test_stale_sweep_respects_cross_process_owner_lock(tmp_path):
+    import fcntl
+    import subprocess
+    old_ts = time.time() - 3 * 24 * 3600
+    held = tmp_path / "cold-serve-live"
+    held.mkdir()
+    (held / "adapter.gguf").write_bytes(b"live")
+    lock_path = held / cli._OWNER_LOCK
+    # Hold flock in a real child process so flock enforces cross-process exclusion.
+    child = subprocess.Popen(
+        [sys.executable, "-c",
+         "import fcntl, sys, time; "
+         "f = open(sys.argv[1], 'a+b'); "
+         "fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB); "
+         "print('LOCKED', flush=True); "
+         "time.sleep(30)", str(lock_path)],
+        stdout=subprocess.PIPE, text=True,
+    )
+    try:
+        assert child.stdout.readline().strip() == "LOCKED"
+        os.utime(held, (old_ts, old_ts))
+        cli._sweep_stale(tmp_path, "cold-serve-")
+        assert held.is_dir() and (held / "adapter.gguf").read_bytes() == b"live"
+    finally:
+        child.terminate()
+        child.wait(timeout=10)
+    # Once the owner process is dead, the aged directory is reclaimed cleanly.
+    assert fcntl is not None
+    os.utime(held, (old_ts, old_ts))
+    cli._sweep_stale(tmp_path, "cold-serve-")
+    assert not held.exists()

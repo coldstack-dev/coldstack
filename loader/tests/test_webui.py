@@ -240,3 +240,28 @@ def test_page_shows_live_steps_and_the_reranked_result_for_a_two_pass_rewrite(en
     else:
         assert shown == steps
         assert out["afters"][:4] == ["", "This ", "This works ", "This works well "]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node to run the page script")
+@pytest.mark.parametrize("mode", ["", "json"])
+@pytest.mark.parametrize("reply", ["", " \n"])
+def test_page_says_so_when_the_model_returns_no_text(two, mode, reply):
+    backend = FakeLlama([str(v.adapter) for v in two], reply=lambda active, body: reply)
+    proxy = serve.make_proxy(backend.url, two)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    try:
+        out = page(f"http://localhost:{proxy.server_address[1]}", mode)
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+        backend.close()
+    assert len(backend.bodies) == 1 and out["after"].strip() == ""
+    assert out["status"] == "The model returned no text. Try again or shorten the input."
+    assert not any(s.startswith("Done in") for s in out["statuses"])
+    assert {r[0]: r[1:] for r in out["rows"]}["Words"] == ["8", "0"]
+
+
+def test_page_posts_json_so_the_endpoint_accepts_it(ui_stack):
+    url, _ = ui_stack
+    html = get(url + "/")[2].decode()
+    assert 'method: "POST", headers: { "Content-Type": "application/json" }' in html

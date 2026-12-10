@@ -15,7 +15,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from ipaddress import IPv4Address
+from ipaddress import IPv4Address, ip_address
 from pathlib import Path
 
 from cold_cartridge import pipeline, webui
@@ -32,6 +32,9 @@ READ_TIMEOUT = 30
 MAX_CLIENTS = 32
 STARTUP_TIMEOUT = 600
 STOP_GRACE = 10
+SWITCH_TIMEOUT = 120.0
+LOCAL_NAMES = frozenset(("localhost", LOOPBACK, "::1"))
+STOP_SIGNALS = tuple(getattr(signal, name) for name in ("SIGTERM", "SIGHUP", "SIGBREAK") if hasattr(signal, name))
 
 COMMON_FLAGS = frozenset("""
 --swa-full --perf --no-perf -e --escape --no-escape -kvo --kv-offload -nkvo --no-kv-offload
@@ -88,6 +91,10 @@ class ServeError(RuntimeError):
     pass
 
 
+class SwitchTimeout(ServeError):
+    pass
+
+
 class _RequestTimeout(Exception):
     pass
 
@@ -107,8 +114,7 @@ def defer_interrupts(*, reraise=True):
     if threading.current_thread() is not threading.main_thread():
         yield
         return
-    sigs = [s for s in (signal.SIGINT, getattr(signal, "SIGTERM", None)) if s is not None]
-    prev = {s: signal.signal(s, _record_interrupt) for s in sigs}
+    prev = {s: signal.signal(s, _record_interrupt) for s in (signal.SIGINT, *STOP_SIGNALS)}
     _defer_depth += 1
     try:
         yield
@@ -216,7 +222,7 @@ def switch_tracker():
 
     Same-adapter requests run concurrently; a request targeting a different adapter waits for
     in-flight requests of the previous adapter to complete so backend arrival order cannot bypass
-    the `cache_prompt: false` switch guard.
+    the `cache_prompt: false` switch guard. A wait longer than SWITCH_TIMEOUT raises SwitchTimeout.
     """
     cond = threading.Condition()
     state = {"last": None, "has_last": False, "inflight": 0, "switching": False}
@@ -229,8 +235,8 @@ def switch_tracker():
 
         def __enter__(self):
             with cond:
-                while state["inflight"] > 0 and state["last"] != self._key:
-                    cond.wait()
+                if not cond.wait_for(lambda: state["inflight"] == 0 or state["last"] == self._key, SWITCH_TIMEOUT):
+                    raise SwitchTimeout("another cartridge is still answering; try again in a moment")
                 changed = state["has_last"] and state["last"] != self._key
                 if changed:
                     state["switching"] = True
@@ -676,8 +682,51 @@ def _raw_error(status, reason, message, kind="invalid_request_error"):
 TIMEOUT_RESPONSE = _raw_error(408, "Request Timeout", "request was not received in time")
 
 
+def _wildcard_local_names():
+    """Concrete local hostnames and interface IPs for a wildcard listener (0.0.0.0 / ::)."""
+    allowed = set(LOCAL_NAMES)
+    for fn in (socket.gethostname, socket.getfqdn):
+        try:
+            label = fn().strip().lower()
+            if label:
+                allowed.add(label)
+        except OSError:
+            pass
+    try:
+        for _, _, _, _, sockaddr in socket.getaddrinfo(socket.gethostname(), None):
+            addr = sockaddr[0].split("%", 1)[0].lower()
+            if addr:
+                allowed.add(addr)
+    except OSError:
+        pass
+    return frozenset(allowed)
+
+
+def _listen_names(host):
+    """Host header names a listener on `host` answers to."""
+    name = host.strip("[]").lower()
+    try:
+        address = ip_address(name)
+    except ValueError:
+        address = None
+    if address is not None and address.is_unspecified:
+        return _wildcard_local_names()
+    local = name == "localhost" if address is None else address.is_loopback
+    return LOCAL_NAMES | {name} if local else frozenset((name,))
+
+
+def _host_port(authority):
+    """Split a Host header into (lowercase name, port or None); (None, None) when it is malformed."""
+    try:
+        parts = urllib.parse.urlsplit("//" + authority)
+        return parts.hostname, parts.port
+    except ValueError:
+        return None, None
+
+
 class Proxy(ThreadingHTTPServer):
     daemon_threads = True
+    allow_reuse_address = os.name != "nt"
     busy = _raw_error(503, "Service Unavailable", "too many open requests", "server_error")
 
     def __init__(self, address, handler, limit):
@@ -706,6 +755,15 @@ class Proxy(ThreadingHTTPServer):
             self.slots.release()
 
 
+def check_listen(host, port):
+    """Fail now, not after the model load, when the listen address cannot be bound."""
+    try:
+        Proxy((host, port), BaseHTTPRequestHandler, 1).server_close()
+    except OSError as exc:
+        raise ServeError(f"cannot listen on {host}:{port} ({exc.strerror or exc}); "
+                         "stop the server that is using it or pass a different --port") from None
+
+
 def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True, pipeline_override=None):
     if not host:
         raise ServeError("listen host must not be empty; use localhost or name an interface")
@@ -725,6 +783,11 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True, pi
          "adapter_bytes": verified[slot].manifest["files"]["adapter.gguf"]["bytes"]}
         for name, slot in table.items()]}
     switched = switch_tracker()
+    names = _listen_names(host)
+    try:
+        wildcard = ip_address(host.strip("[]")).is_unspecified
+    except ValueError:
+        wildcard = False
 
     class Handler(BaseHTTPRequestHandler):
         timeout = READ_TIMEOUT
@@ -751,6 +814,27 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True, pi
                     self.connection.sendall(TIMEOUT_RESPONSE)
                 except OSError:
                     pass
+            except OSError:
+                self.close_connection = True
+
+        def _refusal(self):
+            """Why a request that a web page on another site sent here is refused, or None."""
+            host_hdr, origin = self.headers.get("Host"), self.headers.get("Origin")
+            if host_hdr is not None:
+                allowed = names
+                if wildcard:
+                    try:
+                        local_ip = self.connection.getsockname()[0].split("%", 1)[0].lower()
+                        if local_ip:
+                            allowed = names | {local_ip}
+                    except OSError:
+                        pass
+                name, port = _host_port(host_hdr)
+                if name not in allowed or port not in (None, self.server.server_address[1]):
+                    return "the Host header does not name this server"
+            if origin is not None and (host_hdr is None or origin.partition("://")[2].lower() != host_hdr.lower()):
+                return "requests from other sites are not allowed"
+            return None
 
         def _json(self, status, payload):
             data = json.dumps(payload).encode()
@@ -786,6 +870,8 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True, pi
             on_stage = (lambda name: self._chunk({}, coldstack_stage=name)) if stream else None
             try:
                 result = run_rewrite_pipeline(backend, body, slot, config, verified, switched, on_stage=on_stage)
+            except SwitchTimeout as exc:
+                failure = (503, str(exc), "server_error")
             except urllib.error.HTTPError as exc:
                 failure = (exc.code, f"backend pipeline error: {exc.reason}", "server_error")
             except (ServeError, OSError) as exc:
@@ -810,6 +896,8 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True, pi
             if time.monotonic() > self._deadline:
                 raise _RequestTimeout()
             self.connection.settimeout(600)
+            if reason := self._refusal():
+                return self._error(403, reason)
             if ui and urllib.parse.urlsplit(self.path).path in webui.UI_PATHS:
                 data, headers = webui.render()
                 self.send_response(200)
@@ -892,6 +980,10 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True, pi
                 return self._error(400, "request body is not JSON")
             if not isinstance(body, dict):
                 return self._error(400, "request body must be a JSON object")
+            if reason := self._refusal():
+                return self._error(403, reason)
+            if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
+                return self._error(415, "send Content-Type: application/json")
             selector = body.pop("cartridge", None)
             if selector is None:
                 selector = self.headers.get(CARTRIDGE_HEADER)
@@ -930,6 +1022,8 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True, pi
                 try:
                     result = _run_sequential_pipeline(backend, self.path, body, stages, verified, options,
                                                       switched=switched)
+                except SwitchTimeout as exc:
+                    return self._error(503, str(exc), "server_error")
                 except urllib.error.HTTPError as exc:
                     return self._error(exc.code, f"backend pipeline error: {exc.reason}", "server_error")
                 except (ServeError, OSError, ValueError, TypeError) as exc:
@@ -949,6 +1043,12 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True, pi
                 body = _with_system(body, options[2][0])
             body = apply_prompt_profile(body, primary_profile)
             body["lora"] = _lora_payload(stage_loras, count)
+            try:
+                return self._relay(body, stage_loras)
+            except SwitchTimeout as exc:
+                return self._error(503, str(exc), "server_error")
+
+        def _relay(self, body, stage_loras):
             with switched(stage_loras) as changed:
                 if changed:
                     body["cache_prompt"] = False

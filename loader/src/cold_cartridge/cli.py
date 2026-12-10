@@ -5,12 +5,20 @@ import contextlib
 import importlib
 import ipaddress
 import json
+import os
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows
+    fcntl = None
 
 from . import pipeline
 from . import scan as gguf_scan
@@ -35,9 +43,99 @@ def __getattr__(name):
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
+STALE_SECONDS = 24 * 3600
+_OWNER_LOCK = ".owner.lock"
+_ACTIVE_LOCK = threading.Lock()
+_ACTIVE_WORKDIRS = set()
+
+
+def _acquire_owner_lock(path):
+    """Hold an exclusive lock inside `path` so another process cannot sweep an active workdir."""
+    handle = open(Path(path) / _OWNER_LOCK, "a+b")
+    try:
+        if fcntl is not None:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        handle.seek(0)
+        handle.truncate()
+        handle.write(f"{os.getpid()}\n".encode("ascii"))
+        handle.flush()
+    except OSError:
+        handle.close()
+        raise
+    return handle
+
+
+def _pid_alive(pid):
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def _owner_alive(entry):
+    """True when `entry` belongs to a live workdir in this or another process."""
+    try:
+        real = os.path.realpath(entry)
+    except OSError:
+        return True
+    with _ACTIVE_LOCK:
+        if real in _ACTIVE_WORKDIRS:
+            return True
+    lock_file = entry / _OWNER_LOCK
+    if not lock_file.is_file() or lock_file.is_symlink():
+        return False
+    try:
+        with open(lock_file, "r+b") as handle:
+            if fcntl is not None:
+                try:
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except OSError:
+                    return True
+                try:
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+                except OSError:
+                    pass
+                return False
+            raw = handle.read(32).strip()
+            if raw.isdigit():
+                pid = int(raw)
+                return pid != os.getpid() and _pid_alive(pid)
+    except OSError:
+        return True
+    return False
+
+
+def _sweep_stale(root, prefix):
+    """Remove scratch folders that a killed run left behind more than a day ago."""
+    cutoff = time.time() - STALE_SECONDS
+    try:
+        for entry in Path(root).glob(f"{prefix}*"):
+            try:
+                if (entry.is_dir() and not entry.is_symlink()
+                        and entry.lstat().st_mtime < cutoff and not _owner_alive(entry)):
+                    shutil.rmtree(entry, ignore_errors=True)
+            except OSError:
+                continue
+    except OSError:
+        pass
+
+
 @contextlib.contextmanager
-def _workdir(prefix, *, reraise=False):
-    path = tempfile.mkdtemp(prefix=prefix)
+def _workdir(prefix, *, reraise=False, dir=None):
+    for root in filter(None, (dir, tempfile.gettempdir())):
+        _sweep_stale(root, prefix)
+    path = tempfile.mkdtemp(prefix=prefix, dir=dir)
+    real = os.path.realpath(path)
+    lock_handle = _acquire_owner_lock(path)
+    with _ACTIVE_LOCK:
+        _ACTIVE_WORKDIRS.add(real)
     failed = False
     try:
         yield path
@@ -46,6 +144,12 @@ def _workdir(prefix, *, reraise=False):
         raise
     finally:
         with serve.defer_interrupts(reraise=reraise and not failed):
+            with _ACTIVE_LOCK:
+                _ACTIVE_WORKDIRS.discard(real)
+            try:
+                lock_handle.close()
+            except OSError:
+                pass
             shutil.rmtree(path, ignore_errors=True)
 
 
@@ -57,7 +161,7 @@ def _main(build, run):
         argv, extra = argv[:cut], argv[cut + 1:]
         args = build().parse_args(argv)
         args.extra = extra
-        previous = signal.signal(signal.SIGTERM, _interrupt)
+        previous = {s: signal.signal(s, _interrupt) for s in serve.STOP_SIGNALS}
         try:
             return run(args) or 0
         except (bundle.BundleError, serve.ServeError, registry.RegistryError, OSError, ValueError) as exc:
@@ -66,7 +170,8 @@ def _main(build, run):
         except KeyboardInterrupt:
             return 130
         finally:
-            signal.signal(signal.SIGTERM, previous)
+            for s, handler in previous.items():
+                signal.signal(s, handler)
     return main
 
 
@@ -352,7 +457,7 @@ def _serve(a):
         with _workdir("cold-serve-", reraise=True) as workdir:
             verified, _ = _verify_snapshots(a, workdir)
         return _serve_live(a, verified, None, serve.routes(verified), extra)
-    with _workdir("cold-serve-") as workdir:
+    with _workdir("cold-serve-", dir=getattr(a, "workdir_root", None)) as workdir:
         verified, base = _verify_snapshots(a, workdir)
         return _serve_live(a, verified, base, serve.routes(verified), extra)
 
@@ -374,6 +479,7 @@ def _serve_live(a, verified, base, table, extra):
             for v in verified:
                 if note := bundle.runtime_warning(v, exe):
                     print(note, file=sys.stderr)
+            serve.check_listen(a.host, a.port)
             print("starting llama-server (loading the base model can take a minute)...", file=sys.stderr)
             _, backend = serve.launch(exe, base, verified, extra, owner=children.append)
         proxy = serve.make_proxy(backend, verified, a.host, a.port, ui=not a.no_ui,

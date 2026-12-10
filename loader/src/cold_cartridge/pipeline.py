@@ -11,7 +11,9 @@ RETRY_SAMPLING = {"temperature": 0.85, "seed": 85}
 DEFAULTS = {"coldvoice-rewrite-v3-9b": TWO_PASS}
 OFF = "none"
 
-NUMBER = re.compile(r"(?<![\w$€£])(?<!\d[.,])[$€£]?\d+(?:,\d{3})*(?:\.\d+)?%?(?![\w%])(?![.,]\d)")
+NUMBER = re.compile(r"(?<![\w$€£])(?<!\d[.,])[$€£]?\d+(?:,\d{3})*(?:\.\d+)?"
+                    r"(?:%|(?!(?:st|nd|rd|th)\b)[A-Za-z]{1,4}\b)?(?![\w%])(?![.,]\d)")
+MAX_FACTS = 60
 LIST_MARKER = re.compile(r"^[ \t]*(?:[-*+][ \t]+)?([*_]{0,2})\d{1,3}[.)](?:\1)?(?=[ \t]|$)", re.M)
 HEADING = re.compile(r"^[ \t]*#+[ \t]")
 BLOCK_START = re.compile(r"^[ \t]*(?:[-*+][ \t]+|([*_]{0,2})\d{1,3}[.)](?:\1)?(?=[ \t]|$))")
@@ -126,7 +128,7 @@ def run(config, messages, call, on_stage=None, scorer=None):
     stage("extracting_facts")
     extract = [{"role": "system", "content": BEATS_PROMPT}, {"role": "user", "content": text}]
     beats_result, beats = call(True, extract, {"temperature": 0.2})
-    facts = numbers(text)
+    facts = numbers(text)[:MAX_FACTS]
     rescued = dict.fromkeys(f"- {context(f, text)}" for f in facts if not kept(f, beats))
     beats = "\n".join([beats.strip(), *rescued]).strip()
     stage("rewriting")

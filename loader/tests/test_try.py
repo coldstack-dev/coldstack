@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -471,3 +472,82 @@ def test_concurrent_base_downloads_use_isolated_temp_files(tmp_path, monkeypatch
     try_cmd.fetch_base(dest, opener=BaseHub())
     assert len(seen_parts) == 2 and seen_parts[0] != seen_parts[1]
     assert dest.read_bytes() == payload and list(tmp_path.glob("*.part")) == []
+
+
+def try_args(env, *flags):
+    args = try_cmd.parser().parse_args(["email-newsletter", "--no-open", "--cache-dir", str(env.tmp / "cache"),
+                                        "--trust", str(env.trust_file), *flags])
+    args.extra = []
+    return args
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
+def test_the_cached_base_is_kept_read_only(env, no_tty):
+    models = env.tmp / "models"
+    dest = try_cmd.ensure_base(models, True, no_tty)
+    assert dest.stat().st_mode & 0o777 == 0o444
+    dest.chmod(0o644)
+    assert try_cmd.ensure_base(models, False, Offline()) == dest and dest.stat().st_mode & 0o777 == 0o444
+
+
+@pytest.fixture
+def loose_umask():
+    """The Ubuntu default, under which new folders are writable by the user's group."""
+    old = os.umask(0o002)
+    yield
+    os.umask(old)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
+def test_the_default_models_folder_is_closed_to_other_users(tmp_path, monkeypatch, loose_umask):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    (tmp_path / "cache" / "coldstack" / "try").mkdir(parents=True)
+    assert (tmp_path / "cache" / "coldstack").stat().st_mode & 0o020
+    folder = try_cmd.models_folder()
+    assert folder == tmp_path / "cache" / "coldstack" / "models"
+    assert [p.stat().st_mode & 0o022 for p in (folder, folder.parent)] == [0, 0]
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    assert try_cmd.models_folder(shared / "new") == shared / "new"
+    assert shared.stat().st_mode & 0o020 and not (shared / "new").stat().st_mode & 0o077
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX ownership checks")
+def test_try_loads_its_own_base_in_place_and_copies_any_other(env, no_tty, hub, monkeypatch, loose_umask):
+    served = []
+    monkeypatch.setattr(cli, "_serve", lambda s: served.append(s) or 0)
+    both = SimpleNamespace(open=lambda request, timeout=None: (
+        no_tty if BASE_REPO in request.full_url else hub).open(request, timeout))
+    models = env.tmp / "models"
+    assert try_cmd.run(try_args(env, "-y", "--models-dir", str(models)), opener=both) == 0
+    assert try_cmd.run(try_args(env, "--base", str(env.base), "--models-dir", str(models)), opener=both) == 0
+    own, given = served
+    assert bundle.stage_base(own.base, env.tmp / "scratch", own.base_in_place) == own.base
+
+    def untrusted_store(path):
+        raise bundle.BundleError("not a trusted store")
+
+    monkeypatch.setattr(bundle, "check_trusted_store", untrusted_store)
+    assert try_cmd.run(try_args(env, "-y", "--models-dir", str(models)), opener=both) == 0
+    assert own.base == served[2].base == models / try_cmd.BASE_MODEL_NAME and given.base == env.base
+    assert [s.base_in_place for s in served] == [True, False, False]
+    assert [s.workdir_root for s in served] == [models, models, models]
+    assert [p.name for p in models.iterdir()] == [own.base.name] and not (env.tmp / "scratch").exists()
+
+
+def test_try_with_a_running_backend_keeps_the_system_temp_folder(env, hub, monkeypatch):
+    served = []
+    monkeypatch.setattr(cli, "_serve", lambda s: served.append(s) or 0)
+    assert try_cmd.run(try_args(env, "--backend-url", "http://127.0.0.1:9", "--models-dir", str(env.tmp / "models")),
+                       opener=hub) == 0
+    assert served[0].workdir_root is None and served[0].base_in_place is False
+    assert not (env.tmp / "models").exists()
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs a folder this user cannot write to")
+def test_a_models_folder_that_cannot_be_written_falls_back_to_the_system_temp_folder(tmp_path):
+    locked = tmp_path / "models"
+    locked.mkdir(mode=0o555)
+    assert try_cmd._scratch_root(locked) is None
+    assert try_cmd._scratch_root(locked / "below") is None
+    assert try_cmd._scratch_root(tmp_path / "new" / "models") == tmp_path / "new" / "models"

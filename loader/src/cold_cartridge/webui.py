@@ -183,6 +183,7 @@ async function run() {
     }
     const ms = Math.round(performance.now() - t0);
     score(text, out, usage, ms);
+    if (!out.trim()) { status("The model returned no text. Try again or shorten the input.", true); return; }
     status((p ? "2-pass beat rewrite \u00b7 facts " + p.facts_kept + "/" + p.facts_total + " \u00b7 " +
       (typeof p.ai_score === "number" ? "AI score " + Math.round(p.ai_score * 100) + "% \u00b7 " : "") +
       (p.reranked ? "second take kept \u00b7 " : "") : "") + "Done in " + ms + " ms");
