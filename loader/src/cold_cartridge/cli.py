@@ -574,7 +574,7 @@ def _sign_receipt(a):
 def _verify_receipt_parser():
     p = argparse.ArgumentParser(
         prog="cold-cartridge verify-receipt",
-        description="Verify a standalone signed coldcartridge-eval/v1 receipt.",
+        description="Verify a signed coldcartridge-eval/v1 receipt (with .sig) or coldvoice-receipt/v1 receipt.",
     )
     p.add_argument("receipt", type=Path, help="path to <name>.eval-receipt.json")
     p.add_argument("--sig", type=Path, default=None, help="path to .sig file (default: <receipt>.sig)")
@@ -588,10 +588,78 @@ def _verify_receipt_parser():
     p.add_argument("--base-sha256", default=None, help="expected 64-hex base SHA-256")
     p.add_argument("--certified-key-id", action="append", default=[], metavar="HEX",
                    help="64-hex key_id trusted for coldstack-certified receipts (repeatable)")
+    p.add_argument("--artifacts-dir", type=Path, default=None,
+                   help="coldvoice-receipt/v1: also check the listed adapter files under this directory")
+    p.add_argument("--certified-keys", type=Path, default=None,
+                   help="coldvoice-receipt/v1: JSON list of key_ids trusted for coldstack-certified receipts")
+    p.add_argument("--revocation-list", type=Path, default=None,
+                   help="coldvoice-receipt/v1: local JSON list of revoked key_ids")
+    p.add_argument("--check-revocations", action="store_true",
+                   help="coldvoice-receipt/v1: after the receipt authenticates, fetch its revocation_url")
     return p
 
 
+def _is_coldvoice_receipt(a):
+    if a.artifacts_dir or a.certified_keys or a.revocation_list or a.check_revocations:
+        return True
+    try:
+        data = json.loads(a.receipt.read_bytes())
+    except (OSError, ValueError):
+        return False
+    if not isinstance(data, dict):
+        return False
+    payload = data.get("payload")
+    if isinstance(payload, dict) and payload.get("schema_version") == "coldvoice-receipt/v1":
+        return True
+    sig = a.sig or a.receipt.with_suffix(".sig")
+    return "payload" in data and "signature" in data and not sig.exists()
+
+
+_EVAL_ONLY_RECEIPT_FLAGS = (
+    ("sig", "--sig"),
+    ("trust", "--trust"),
+    ("creator", "--creator"),
+    ("bundle", "--bundle"),
+    ("revision", "--revision"),
+    ("adapter_sha256", "--adapter-sha256"),
+    ("base_sha256", "--base-sha256"),
+)
+
+
+def _verify_coldvoice_receipt(a):
+    disallowed = [flag for attr, flag in _EVAL_ONLY_RECEIPT_FLAGS if getattr(a, attr, None) is not None]
+    if disallowed:
+        print(
+            f"FAIL: {', '.join(disallowed)} can only be used with coldcartridge-eval/v1 receipts, "
+            f"not coldvoice-receipt/v1",
+            file=sys.stderr,
+        )
+        return 2
+    receipt = importlib.import_module(".receipt", __package__)
+    certified = None
+    if a.certified_keys is not None:
+        try:
+            certified = receipt.load_certified_key_ids(a.certified_keys)
+        except (OSError, ValueError) as exc:
+            print(f"FAIL: invalid --certified-keys {a.certified_keys}: {exc}", file=sys.stderr)
+            return 2
+    if a.certified_key_id:
+        try:
+            norm_ids = frozenset(receipt._normalize_key_id(k) for k in a.certified_key_id)
+        except ValueError as exc:
+            print(f"FAIL: invalid --certified-key-id: {exc}", file=sys.stderr)
+            return 2
+        certified = (certified or frozenset()) | norm_ids
+    res = receipt.verify_receipt(a.receipt, artifacts_dir=a.artifacts_dir, certified_key_ids=certified,
+                                 revocation_list_path=a.revocation_list,
+                                 check_revocations_online=a.check_revocations)
+    print(json.dumps(res, indent=2))
+    return 0 if res["status"] == "PASS" else 1
+
+
 def _verify_receipt(a):
+    if _is_coldvoice_receipt(a):
+        return _verify_coldvoice_receipt(a)
     trusted = bundle.load_trust(_resolve_trust(a.trust))
     cert_ids = a.certified_key_id or (sorted(bundle.DEFAULT_CERTIFIED_KEY_IDS) if a.trust is None else None)
     bundle_path = registry.resolve_bundle_ref(a.bundle) if a.bundle is not None else None
