@@ -26,7 +26,11 @@ sys.path.insert(0, str(PROJECT))
 import coldmemory
 from coldmemory import __main__ as cli
 from coldmemory import cartridge_spec as spec
-from coldmemory import hooks_snippet, ingest, redact, train_cartridge
+from coldmemory import hooks_snippet, ingest, redact
+try:
+    from coldmemory import train_cartridge
+except ImportError:
+    train_cartridge = None
 from coldmemory.benchmark import CANARIES, Client, leaks, materialize, run
 from coldmemory.ingest import (Corpus, Refused, Source, compile_dataset, decision_section, parse_answer, parse_source,
                                read_bytes, render_answer, render_prompt)
@@ -1491,6 +1495,7 @@ def test_command_line(small, capsys):
         cli.main(["compile", *common, "--source", "other:/tmp"])
 
 
+@pytest.mark.skipif(train_cartridge is None, reason="open-core build omits train_cartridge.py")
 def test_training_dry_runs_start_nothing_remote(small, capsys, monkeypatch):
     real = subprocess.run
     calls = []
@@ -1517,6 +1522,7 @@ def test_training_dry_runs_start_nothing_remote(small, capsys, monkeypatch):
         train_cartridge.preflight(data, Path(f"/models/{spec.BASE['revision']}"))
 
 
+@pytest.mark.skipif(train_cartridge is None, reason="open-core build omits train_cartridge.py")
 def test_training_command_uploads_only_needed_files_and_attaches(trained, monkeypatch, capsys):
     uploaded, real = [], subprocess.run
 
@@ -1593,11 +1599,13 @@ def test_package_imports_only_the_standard_library():
             for name in names:
                 if name.split(".")[0] not in sys.stdlib_module_names:
                     lazy[path.name].add(name.split(".")[0])
-    assert lazy == {
-        "train_cartridge.py": {"torch", "peft", "transformers", "gguf"},
+    expected = {
         "hybrid.py": {"numpy", "onnxruntime", "tokenizers"},
         "hermes_provider.py": {"agent"},
     }
+    if train_cartridge is not None:
+        expected["train_cartridge.py"] = {"torch", "peft", "transformers", "gguf"}
+    assert lazy == expected
 
 
 # Benchmark
