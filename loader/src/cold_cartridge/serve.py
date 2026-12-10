@@ -682,15 +682,35 @@ def _raw_error(status, reason, message, kind="invalid_request_error"):
 TIMEOUT_RESPONSE = _raw_error(408, "Request Timeout", "request was not received in time")
 
 
+def _wildcard_local_names():
+    """Concrete local hostnames and interface IPs for a wildcard listener (0.0.0.0 / ::)."""
+    allowed = set(LOCAL_NAMES)
+    for fn in (socket.gethostname, socket.getfqdn):
+        try:
+            label = fn().strip().lower()
+            if label:
+                allowed.add(label)
+        except OSError:
+            pass
+    try:
+        for _, _, _, _, sockaddr in socket.getaddrinfo(socket.gethostname(), None):
+            addr = sockaddr[0].split("%", 1)[0].lower()
+            if addr:
+                allowed.add(addr)
+    except OSError:
+        pass
+    return frozenset(allowed)
+
+
 def _listen_names(host):
-    """Host header names a listener on `host` answers to; None when it listens on every address."""
+    """Host header names a listener on `host` answers to."""
     name = host.strip("[]").lower()
     try:
         address = ip_address(name)
     except ValueError:
         address = None
     if address is not None and address.is_unspecified:
-        return None
+        return _wildcard_local_names()
     local = name == "localhost" if address is None else address.is_loopback
     return LOCAL_NAMES | {name} if local else frozenset((name,))
 
@@ -764,6 +784,10 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True, pi
         for name, slot in table.items()]}
     switched = switch_tracker()
     names = _listen_names(host)
+    try:
+        wildcard = ip_address(host.strip("[]")).is_unspecified
+    except ValueError:
+        wildcard = False
 
     class Handler(BaseHTTPRequestHandler):
         timeout = READ_TIMEOUT
@@ -795,12 +819,20 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True, pi
 
         def _refusal(self):
             """Why a request that a web page on another site sent here is refused, or None."""
-            host, origin = self.headers.get("Host"), self.headers.get("Origin")
-            if host is not None and names is not None:
-                name, port = _host_port(host)
-                if name not in names or port not in (None, self.server.server_address[1]):
+            host_hdr, origin = self.headers.get("Host"), self.headers.get("Origin")
+            if host_hdr is not None:
+                allowed = names
+                if wildcard:
+                    try:
+                        local_ip = self.connection.getsockname()[0].split("%", 1)[0].lower()
+                        if local_ip:
+                            allowed = names | {local_ip}
+                    except OSError:
+                        pass
+                name, port = _host_port(host_hdr)
+                if name not in allowed or port not in (None, self.server.server_address[1]):
                     return "the Host header does not name this server"
-            if origin is not None and (host is None or origin.partition("://")[2].lower() != host.lower()):
+            if origin is not None and (host_hdr is None or origin.partition("://")[2].lower() != host_hdr.lower()):
                 return "requests from other sites are not allowed"
             return None
 

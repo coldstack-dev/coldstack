@@ -406,3 +406,51 @@ def test_starting_removes_private_copies_a_killed_run_left_behind(tmp_path, monk
 def test_a_missing_scratch_folder_does_not_stop_the_sweep(tmp_path):
     cli._sweep_stale(tmp_path / "missing", "cold-serve-")
     cli._sweep_stale(tmp_path / "file-not-folder", "cold-serve-")
+
+
+def test_stale_sweep_never_deletes_an_active_aged_workdir(tmp_path, monkeypatch):
+    from pathlib import Path
+    monkeypatch.setattr(cli.tempfile, "tempdir", str(tmp_path))
+    old_ts = time.time() - 3 * 24 * 3600
+    with cli._workdir("cold-serve-", dir=tmp_path) as active:
+        adapter = Path(active) / "adapter.gguf"
+        adapter.write_bytes(b"live")
+        os.utime(active, (old_ts, old_ts))
+        with cli._workdir("cold-serve-", dir=tmp_path) as second:
+            assert Path(active).is_dir() and adapter.read_bytes() == b"live"
+            assert Path(second).is_dir()
+    assert not os.path.exists(active)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX flock")
+def test_stale_sweep_respects_cross_process_owner_lock(tmp_path):
+    import fcntl
+    import subprocess
+    old_ts = time.time() - 3 * 24 * 3600
+    held = tmp_path / "cold-serve-live"
+    held.mkdir()
+    (held / "adapter.gguf").write_bytes(b"live")
+    lock_path = held / cli._OWNER_LOCK
+    # Hold flock in a real child process so flock enforces cross-process exclusion.
+    child = subprocess.Popen(
+        [sys.executable, "-c",
+         "import fcntl, sys, time; "
+         "f = open(sys.argv[1], 'a+b'); "
+         "fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB); "
+         "print('LOCKED', flush=True); "
+         "time.sleep(30)", str(lock_path)],
+        stdout=subprocess.PIPE, text=True,
+    )
+    try:
+        assert child.stdout.readline().strip() == "LOCKED"
+        os.utime(held, (old_ts, old_ts))
+        cli._sweep_stale(tmp_path, "cold-serve-")
+        assert held.is_dir() and (held / "adapter.gguf").read_bytes() == b"live"
+    finally:
+        child.terminate()
+        child.wait(timeout=10)
+    # Once the owner process is dead, the aged directory is reclaimed cleanly.
+    assert fcntl is not None
+    os.utime(held, (old_ts, old_ts))
+    cli._sweep_stale(tmp_path, "cold-serve-")
+    assert not held.exists()

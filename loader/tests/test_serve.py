@@ -1179,16 +1179,21 @@ def test_post_needs_a_json_content_type(stack, kind, status):
         assert reply == {"error": {"message": "send Content-Type: application/json", "type": "invalid_request_error"}}
 
 
-def test_a_listener_on_every_address_accepts_any_host_name_but_no_other_site(two):
+def test_a_listener_on_every_address_accepts_local_names_and_blocks_dns_rebinding(two):
     backend = FakeLlama([str(v.adapter) for v in two])
     proxy = serve.make_proxy(backend.url, two, host=str(IPv4Address(socket.INADDR_ANY)))
     threading.Thread(target=proxy.serve_forever, daemon=True).start()
     url = f"http://localhost:{proxy.server_address[1]}"
+    local_host = socket.gethostname().strip().lower()
     try:
-        named = {"Host": "my-box.lan:PORT", **JSON_BODY}
-        assert send(url, "POST", "/v1/chat/completions", named, CHAT)[0] == 200
-        assert send(url, "POST", "/v1/chat/completions", {**named, "Origin": "http://my-box.lan:PORT"}, CHAT)[0] == 200
-        assert send(url, "POST", "/v1/chat/completions", {**named, "Origin": "http://evil.example"}, CHAT)[0] == 403
+        local = {"Host": f"{local_host}:PORT", **JSON_BODY}
+        assert send(url, "POST", "/v1/chat/completions", local, CHAT)[0] == 200
+        assert send(url, "POST", "/v1/chat/completions", {**local, "Origin": f"http://{local_host}:PORT"}, CHAT)[0] == 200
+        assert send(url, "POST", "/v1/chat/completions", {**local, "Origin": "http://evil.example"}, CHAT)[0] == 403
+        # DNS rebinding: attacker controls both Host and Origin, must still be 403 refused on 0.0.0.0.
+        rebind = {"Host": "attacker.example:PORT", "Origin": "http://attacker.example:PORT"}
+        assert send(url, "GET", "/v1/models", rebind)[0] == 403
+        assert send(url, "POST", "/v1/chat/completions", {**rebind, **JSON_BODY}, CHAT)[0] == 403
         assert len(backend.bodies) == 2
     finally:
         proxy.shutdown()
@@ -1200,7 +1205,10 @@ def test_a_named_listen_host_is_the_only_extra_name_answered():
     assert serve._listen_names("192.168.1.5") == {"192.168.1.5"}
     assert serve._listen_names("My-Box.lan") == {"my-box.lan"}
     assert serve._listen_names("localhost") == serve._listen_names("127.0.0.1") == serve.LOCAL_NAMES
-    assert serve._listen_names("0.0.0.0") is None and serve._listen_names("::") is None
+    for wild in ("0.0.0.0", "::"):
+        allowed = serve._listen_names(wild)
+        assert allowed is not None and serve.LOCAL_NAMES.issubset(allowed)
+        assert "attacker.example" not in allowed
 
 
 def hang_up(url, body, after):
