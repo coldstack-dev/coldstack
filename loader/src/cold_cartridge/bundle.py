@@ -27,6 +27,8 @@ MEMBERS = frozenset((MANIFEST, SIGNATURE, *PAYLOAD))
 META_LIMIT = 1024 * 1024
 TEXT_LIMIT = 1024 * 1024
 ADAPTER_LIMIT = 4 << 30
+PINNED_BASE_NAME = "Qwen3.5-9B-Q4_K_M.gguf"
+PINNED_BASE_SHA256 = "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"
 PAYLOAD_LIMITS = {"adapter.gguf": ADAPTER_LIMIT, "LICENSE.txt": TEXT_LIMIT, "NOTICE.txt": TEXT_LIMIT}
 HEX = r"[0-9a-f]{64}"
 SLUG = r"[a-z0-9][a-z0-9-]{0,63}"
@@ -730,8 +732,11 @@ def verify(path, trust, base=None, into=None, *, certified_key_ids=None):
     adapter_index = _index(into / "adapter.gguf")
     _adapter_fields(adapter_index, manifest["base"]["architecture"])
     if base is not None:
-        if sha256_file(base) != manifest["base"]["sha256"]:
-            raise BundleError("base model mismatch: this cartridge was built for another base file")
+        expected = manifest["base"]["sha256"]
+        if sha256_file(base) != expected:
+            named = f"{PINNED_BASE_NAME}, " if expected == PINNED_BASE_SHA256 else ""
+            raise BundleError("base model mismatch: this cartridge was built for another base file "
+                              f"(it needs {named}SHA-256 {expected[:16]}...)")
         check_against_base(adapter_index, _index(base, adapter=False))
     return Verified(path, into, hashlib.sha256(raw).hexdigest(), manifest, base is not None)
 

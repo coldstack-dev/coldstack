@@ -1,8 +1,10 @@
 """Tests for zero-dependency static GGUF security scanner (`cold-cartridge scan`)."""
 import json
 import struct
+import urllib.error
 from pathlib import Path
 
+import pytest
 from conftest import ALIGN, TARGET, _string, lora, write_gguf
 
 from cold_cartridge import cli, scan
@@ -827,3 +829,23 @@ def test_detects_aliased_covert_triggers_and_conditional_system_injection(tmp_pa
     assert any(f["code"] == "template_covert_system_injection" for f in rep_pad["findings"])
 
 
+
+
+@pytest.mark.parametrize("code", [401, 404])
+def test_scan_hf_missing_or_private_repo_is_a_clear_error(capsys, monkeypatch, code):
+    class _Missing:
+        def open(self, req, timeout=20):
+            raise urllib.error.HTTPError(req.full_url, code, "Unauthorized", {}, None)
+
+    monkeypatch.setattr(scan, "_hf_build_opener", lambda: _Missing())
+    assert scan.main(["--hf", "Coldstack/does-not-exist"]) == 1
+    assert capsys.readouterr().err.strip() == "FAIL: Hugging Face repo not found (or private): Coldstack/does-not-exist"
+
+
+def test_scan_hf_keeps_other_http_errors_as_they_are():
+    class _Down:
+        def open(self, req, timeout=20):
+            raise urllib.error.HTTPError(req.full_url, 503, "Service Unavailable", {}, None)
+
+    with pytest.raises(urllib.error.HTTPError):
+        scan.scan_hf_repo("acme/demo-model", opener=_Down())

@@ -1728,9 +1728,14 @@ def scan_hf_repo(
 
     http_opener = opener if opener is not None else _hf_build_opener()
     api_url = f"https://huggingface.co/api/models/{repo_id}"
-    api_raw, api_oversized = _hf_fetch_bounded(
-        http_opener, api_url, max_bytes=REMOTE_API_MAX_BYTES, timeout=timeout
-    )
+    try:
+        api_raw, api_oversized = _hf_fetch_bounded(
+            http_opener, api_url, max_bytes=REMOTE_API_MAX_BYTES, timeout=timeout
+        )
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 404):
+            raise ValueError(f"Hugging Face repo not found (or private): {repo_id}") from None
+        raise
     if api_oversized:
         raise ValueError(f"Hugging Face API response exceeded {REMOTE_API_MAX_BYTES} bytes")
     try:

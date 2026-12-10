@@ -1,6 +1,7 @@
 """cold-cartridge try: pull a verified cartridge, serve it, and open the web UI on it."""
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -14,21 +15,29 @@ from pathlib import Path
 from . import bundle, cli, registry, scan, serve, wrap
 
 SLUGS = {
+    "coldvoice-rewrite": "Coldstack/coldvoice-rewrite-v3-9b",
     "email-newsletter": "Coldstack/email-newsletter-v1-9b",
     "social-captions": "Coldstack/social-captions-v1-9b",
     "anti-slop": "Coldstack/anti-slop-editor-v2-9b",
+    "anti-slop-editor": "Coldstack/anti-slop-editor-v2-9b",
     "substack-editor": "Coldstack/substack-editor-v2-9b",
     "context-compactor": "Coldstack/context-compactor-v1-9b",
     "ui-editorial": "Coldstack/ui-editorial-v2-9b",
-    "coldvoice-rewrite": "Coldstack/coldvoice-rewrite-v3-9b",
     "invoice-extract": "Coldstack/invoice-extract-v2-9b",
+    "code-debloat": "Coldstack/code-debloat-v1-9b",
 }
 TAR = ".cold.tar.gz"
 SUMS = "SHA256SUMS"
 SUMS_LIMIT = 1 << 20
-NEEDS_BACKEND = ("cold-cartridge try needs a base model to run the cartridge on. Pass one of:\n"
-                 "  --base-model Qwen3.5-9B.gguf    (path to the base GGUF; llama-server must be on PATH)\n"
-                 "  --backend-url http://127.0.0.1:8080    (a llama-server you already started)")
+BASE_MODEL_NAME = bundle.PINNED_BASE_NAME
+BASE_MODEL_URL = ("https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/"
+                  f"3885219b6810b007914f3a7950a8d1b469d598a5/{BASE_MODEL_NAME}")
+BASE_MODEL_SHA256 = bundle.PINNED_BASE_SHA256
+BASE_MODEL_BYTES = 5_680_522_464
+BASE_MODEL_SIZE_HINT = "~5.7 GB"
+OWN_BASE = (f"  --base-model /path/to/{BASE_MODEL_NAME}    (a copy you already have)\n"
+            "  --backend-url http://127.0.0.1:8080    (a llama-server you already started)")
+RELEASES = "https://github.com/ggml-org/llama.cpp/releases"
 
 
 def _fail(message):
@@ -37,6 +46,78 @@ def _fail(message):
 
 def default_cache():
     return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "coldstack" / "try"
+
+
+def default_models_dir():
+    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "coldstack" / "models"
+
+
+def _find_llama_server(given=None):
+    return given or shutil.which("llama-server")
+
+
+def llama_server_hint(platform=None):
+    platform = platform or sys.platform
+    if platform == "darwin":
+        how = "  brew install llama.cpp"
+    elif platform == "win32":
+        how = f"  winget install ggml.llamacpp\n  or download a build from {RELEASES}"
+    else:
+        how = f"  brew install llama.cpp\n  or download a release binary from {RELEASES}"
+    return ("cold-cartridge try runs the cartridge with llama-server, which was not found on your PATH. "
+            f"Install it with:\n{how}\nThen run this command again. Already running a llama-server? "
+            "Pass --backend-url http://127.0.0.1:8080")
+
+
+def fetch_base(dest, opener=None):
+    """Download the pinned base model to dest; only a file that matches the pinned SHA-256 is kept."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", suffix=".part", dir=dest.parent)
+    os.close(fd)
+    part = Path(tmp_name)
+    digest, seen = hashlib.sha256(), [0, ""]
+
+    def on_chunk(chunk):
+        digest.update(chunk)
+        seen[0] += len(chunk)
+        line = f"downloading {BASE_MODEL_NAME}: {seen[0] / 1e9:.1f} of {BASE_MODEL_BYTES / 1e9:.1f} GB"
+        if line != seen[1]:
+            seen[1] = line
+            print(f"\r{line}", end="", file=sys.stderr, flush=True)
+
+    try:
+        wrap._hf_get(opener or scan._hf_build_opener(), BASE_MODEL_URL, dest=part, limit=BASE_MODEL_BYTES,
+                     on_chunk=on_chunk)
+        print(file=sys.stderr)
+        if digest.hexdigest() != BASE_MODEL_SHA256:
+            _fail(f"the downloaded {BASE_MODEL_NAME} does not match its pinned SHA-256, so it was deleted; "
+                  "run the command again")
+        os.replace(part, dest)
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
+    return dest
+
+
+def ensure_base(models_dir, yes, opener=None):
+    """Return the cached pinned base model, downloading it once after a yes; None when there is no yes."""
+    dest = (models_dir or default_models_dir()) / BASE_MODEL_NAME
+    if dest.is_file():
+        return dest
+    if not yes:
+        if not sys.stdin.isatty():
+            print(f"cold-cartridge try needs the base model {BASE_MODEL_NAME} ({BASE_MODEL_SIZE_HINT}). "
+                  f"Pass one of:\n  --yes    (download it once to {dest})\n{OWN_BASE}", file=sys.stderr)
+            return None
+        try:
+            answer = input(f"Base model {BASE_MODEL_NAME} ({BASE_MODEL_SIZE_HINT}) is needed once and cached at "
+                           f"{dest}.\nDownload now from Hugging Face? [Y/n] ")
+        except EOFError:
+            answer = "n"
+        if answer.strip().lower() not in ("", "y", "yes"):
+            print(f"Nothing was downloaded. To use your own base model, pass one of:\n{OWN_BASE}", file=sys.stderr)
+            return None
+    return fetch_base(dest, opener)
 
 
 def resolve(target):
@@ -198,7 +279,12 @@ def parser():
         description="Pull a verified cartridge, serve it locally, and open the web UI on it.",
         epilog=f"Short names: {', '.join(SLUGS)}. Arguments after -- go to llama-server.")
     p.add_argument("target", help="short name, Hugging Face org/repo, or local .cold / .cold.tar.gz / .gguf path")
-    p.add_argument("--base-model", type=Path, help="base GGUF to run the cartridge on (e.g. Qwen3.5-9B.gguf)")
+    p.add_argument("--base-model", "--base", type=Path,
+                   help=f"base GGUF to run the cartridge on (default: {BASE_MODEL_NAME}, downloaded once)")
+    p.add_argument("-y", "--yes", action="store_true",
+                   help=f"download the base model ({BASE_MODEL_SIZE_HINT}) without asking")
+    p.add_argument("--models-dir", type=Path, default=None,
+                   help="where the base model is kept (default: ~/.cache/coldstack/models)")
     p.add_argument("--backend-url", help="use a llama-server you already started instead of --base-model")
     p.add_argument("--trust", type=Path, default=None, help="trust keys file (default: bundled ColdStack keys)")
     p.add_argument("--llama-server", help="path to llama-server (default: from PATH)")
@@ -211,11 +297,15 @@ def parser():
 
 
 def run(a, opener=None):
-    if not a.base_model and not a.backend_url:
-        print(NEEDS_BACKEND, file=sys.stderr)
-        return 2
-    cache = a.cache_dir or default_cache()
     source = resolve(a.target)
+    if not a.backend_url:
+        if not _find_llama_server(a.llama_server):
+            print(llama_server_hint(), file=sys.stderr)
+            return 2
+        a.base_model = a.base_model or ensure_base(a.models_dir, a.yes, opener)
+        if not a.base_model:
+            return 2
+    cache = a.cache_dir or default_cache()
     path, trust = (pull_hf(source, cache, a.base_model, a.trust, opener) if isinstance(source, str)
                    else local_bundle(source, cache, a.base_model, a.trust))
 

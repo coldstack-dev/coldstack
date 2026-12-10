@@ -330,3 +330,14 @@ def test_serve_needs_at_least_one_cartridge(env, capsys):
     code = cli.serve_main(["--cartridge-dir", str(env.tmp), "--base", str(env.base), "--dry-run"])
     assert code == 1
     assert "at least one cartridge" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("argv", [[], ["--help"], ["-h"]])
+def test_top_level_help_describes_every_command(capsys, argv):
+    assert cli.main(argv) == 0
+    lines = capsys.readouterr().out.splitlines()
+    described = {line.split()[0]: line.split(None, 1)[1] for line in lines if line.startswith("  ")}
+    assert list(described)[0] == "try" and len(described) == 12
+    assert {"try", "serve", "pull", "list", "scan", "verify", "wrap", "pack", "run", "keygen", "sign-receipt",
+            "verify-receipt"} == set(described)
+    assert all(len(about.split()) >= 4 for about in described.values())

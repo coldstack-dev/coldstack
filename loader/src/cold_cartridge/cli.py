@@ -589,28 +589,31 @@ def main(argv=None):
     """Unified `cold-cartridge <command>` entry point."""
     args = list(sys.argv[1:] if argv is None else argv)
     commands = {
-        "scan": gguf_scan.main,
-        "wrap": wrap_main,
-        "pull": pull_main,
-        "list": list_main,
-        "keygen": keygen,
-        "pack": pack,
-        "verify": verify,
-        "run": run,
-        "serve": serve_main,
-        "sign-receipt": sign_receipt,
-        "verify-receipt": verify_receipt,
-        "try": lambda rest: importlib.import_module(".try_cmd", __package__).main(rest),
+        "try": (lambda rest: importlib.import_module(".try_cmd", __package__).main(rest),
+                "Download a cartridge, start it, and open a chat page in your browser"),
+        "serve": (serve_main, "Serve cartridges you already have behind one OpenAI-compatible endpoint"),
+        "run": (run, "Check a cartridge, then run one prompt through it in the terminal"),
+        "pull": (pull_main, "Download a cartridge from the registry and install it"),
+        "list": (list_main, "List the cartridges installed on this machine"),
+        "scan": (gguf_scan.main, "Check a model file or Hugging Face repo for hidden dangers"),
+        "verify": (verify, "Check that a cartridge is signed by a key you trust"),
+        "wrap": (wrap_main, "Turn a LoRA adapter into a signed draft cartridge"),
+        "pack": (pack, "Build and sign a cartridge from an adapter and its card"),
+        "keygen": (keygen, "Create a signing key pair for your own cartridges"),
+        "sign-receipt": (sign_receipt, "Sign a benchmark result so others can check it"),
+        "verify-receipt": (verify_receipt, "Check the signature on a benchmark result"),
     }
     if not args or args[0] in ("-h", "--help"):
-        print("usage: cold-cartridge {try,scan,wrap,pull,list,keygen,pack,verify,run,serve,sign-receipt,"
-              "verify-receipt} [args...]")
+        print("usage: cold-cartridge <command> [args...]\n\nCommands:")
+        for name, (_, about) in commands.items():
+            print(f"  {name:<16}{about}")
+        print("\nRun cold-cartridge <command> --help for the options of one command.")
         return 0
     cmd, rest = args[0], args[1:]
     if cmd not in commands:
         print(f"FAIL: unknown command {cmd!r}; expected one of {', '.join(commands)}", file=sys.stderr)
         return 1
-    return commands[cmd](rest)
+    return commands[cmd][0](rest)
 
 
 if __name__ == "__main__":
