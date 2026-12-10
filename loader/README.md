@@ -37,9 +37,10 @@ uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" 
 uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" \
   cold-cartridge pull anti-slop-editor-v2-9b
 
-# 3. Verify a signed coldvoice-receipt/v1 receipt offline (zero network access)
+# 3. Verify a signed coldvoice-receipt/v1 receipt offline (zero network access during verification)
+curl -fsSLO https://raw.githubusercontent.com/coldstack-dev/coldstack/main/loader/tests/fixtures/chesterton_receipt.v1.json
 uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" \
-  cold-cartridge verify-receipt loader/tests/fixtures/chesterton_receipt.v1.json
+  cold-cartridge verify-receipt chesterton_receipt.v1.json
 ```
 
 - **Live Hugging Face audit proof:** **55 top Hugging Face repos (`77.4M` downloads, `75/75` GGUF headers + `203` sidecars) audited in `79.5s` with `0 GB` downloaded** via pure HTTP `Range` header inspection.
