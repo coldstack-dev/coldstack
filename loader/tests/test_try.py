@@ -320,7 +320,7 @@ def test_a_bad_or_interrupted_base_download_leaves_nothing_behind(env, no_tty, m
         class Cut(io.BytesIO):
             def read(self, size=-1):
                 if self.tell():
-                    assert (models / (try_cmd.BASE_MODEL_NAME + ".part")).is_file()
+                    assert list(models.glob(f".{try_cmd.BASE_MODEL_NAME}.*.part"))
                     raise KeyboardInterrupt
                 return super().read(size)
 
@@ -448,3 +448,26 @@ def test_default_trust_and_cert_ids_work_in_fresh_process():
     env = {"PYTHONPATH": src, "PATH": ""}
     result = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=15)
     assert result.returncode == 0, result.stderr
+
+
+def test_concurrent_base_downloads_use_isolated_temp_files(tmp_path, monkeypatch):
+    payload = b"GGUF" + b"x" * 128
+    monkeypatch.setattr(try_cmd, "BASE_MODEL_SHA256", hashlib.sha256(payload).hexdigest())
+    monkeypatch.setattr(try_cmd, "BASE_MODEL_BYTES", len(payload))
+    seen_parts = []
+    real_get = try_cmd.wrap._hf_get
+
+    def spy_get(opener, url, *, dest=None, limit=None, on_chunk=None):
+        seen_parts.append(dest)
+        return real_get(opener, url, dest=dest, limit=limit, on_chunk=on_chunk)
+
+    class BaseHub:
+        def open(self, request, timeout=None):
+            return io.BytesIO(payload)
+
+    monkeypatch.setattr(try_cmd.wrap, "_hf_get", spy_get)
+    dest = tmp_path / try_cmd.BASE_MODEL_NAME
+    try_cmd.fetch_base(dest, opener=BaseHub())
+    try_cmd.fetch_base(dest, opener=BaseHub())
+    assert len(seen_parts) == 2 and seen_parts[0] != seen_parts[1]
+    assert dest.read_bytes() == payload and list(tmp_path.glob("*.part")) == []

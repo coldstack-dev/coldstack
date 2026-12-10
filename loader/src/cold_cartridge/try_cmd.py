@@ -72,7 +72,9 @@ def llama_server_hint(platform=None):
 def fetch_base(dest, opener=None):
     """Download the pinned base model to dest; only a file that matches the pinned SHA-256 is kept."""
     dest.parent.mkdir(parents=True, exist_ok=True)
-    part = dest.with_name(dest.name + ".part")
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", suffix=".part", dir=dest.parent)
+    os.close(fd)
+    part = Path(tmp_name)
     digest, seen = hashlib.sha256(), [0, ""]
 
     def on_chunk(chunk):
