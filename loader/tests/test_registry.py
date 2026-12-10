@@ -1,10 +1,12 @@
 import io
+import re
 import socket
 import tarfile
+from pathlib import Path
 
 import pytest
 
-from cold_cartridge import registry
+from cold_cartridge import bundle, registry
 
 PUBLIC = {"a.example": "93.184.216.34", "b.example": "1.1.1.1", "c.example": "8.8.8.8", "evil.example": "127.0.0.1"}
 
@@ -178,3 +180,42 @@ def test_valid_bundle_archive_still_extracts(env, tmp_path):
     out = registry._safe_extract_bundle_tar(archive, tmp_path / "ext", "demo-ok")
     for f in bundle_dir.iterdir():
         assert (out / f.name).read_bytes() == f.read_bytes()
+
+
+def test_public_demo_catalog_and_default_url():
+    assert registry.DEFAULT_CATALOG_URL == (
+        "https://raw.githubusercontent.com/coldstack-dev/coldstack/main/loader/catalog.json"
+    )
+    assert "cold-cartridges" not in registry.DEFAULT_CATALOG_URL
+
+    catalog_path = Path(__file__).resolve().parents[1] / "catalog.json"
+    cat = registry.load_catalog(catalog_path)
+    assert cat["schema_version"] == "coldstack-catalog/v1"
+
+    cartridge_ids = [c["id"] for c in cat["cartridges"]]
+    detector_ids = [d["id"] for d in cat.get("detectors", [])]
+    assert cartridge_ids == [
+        "coldvoice-rewrite-v3-9b",
+        "anti-slop-editor-v2-9b",
+        "invoice-extract-v2-9b",
+        "json-repair-v1-9b",
+    ]
+    assert detector_ids == [
+        "coldvoice-check-large-v1.1",
+        "coldvoice-check-browser-v2",
+    ]
+
+    for c in cat["cartridges"]:
+        assert bundle.matches(c["id"], bundle.SLUG)
+        assert bundle.matches(c["bundle_sha256"], bundle.HEX)
+        assert bundle.matches(c["revision"], bundle.HEX)
+        assert bundle.matches(c["adapter_sha256"], bundle.HEX)
+        assert bundle.matches(c["base_sha256"], bundle.HEX)
+        assert c["bundle_bytes"] > 0 and c["adapter_bytes"] > 0
+        assert re.fullmatch(
+            r"https://huggingface\.co/Coldstack/[a-z0-9-]+/resolve/[0-9a-f]{40}/[a-z0-9-]+\.cold\.tar\.gz",
+            c["release_url"],
+        )
+
+    listed = registry.list_remote(catalog_source=catalog_path)
+    assert [it["id"] for it in listed] == cartridge_ids

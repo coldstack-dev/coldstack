@@ -41,7 +41,7 @@ classifiers = [
 Homepage = "https://coldstack.dev"
 Documentation = "https://github.com/coldstack-dev/coldstack/blob/main/loader/README.md"
 Repository = "https://github.com/coldstack-dev/coldstack"
-Cartridges = "https://github.com/coldstack-dev/cold-cartridges"
+Catalog = "https://github.com/coldstack-dev/coldstack/blob/main/loader/catalog.json"
 Issues = "https://github.com/coldstack-dev/coldstack/issues"
 
 [project.optional-dependencies]
