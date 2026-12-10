@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import socket
+import ssl
 import subprocess
 import sys
 from pathlib import Path
@@ -301,6 +302,9 @@ def test_fetch_online_revocations_pins_validated_ip_and_blocks_rebinding(monkeyp
             pass
 
     class FakeCtx:
+        verify_mode = ssl.CERT_REQUIRED
+        check_hostname = True
+
         def wrap_socket(self, sock, server_hostname=None):
             calls["sni_host"] = server_hostname
             return sock
