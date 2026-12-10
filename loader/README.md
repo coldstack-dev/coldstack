@@ -69,12 +69,17 @@ Run without installing using `uvx`:
 uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" cold-cartridge --help
 ```
 
-Or install locally from this `loader/` folder:
+Or install locally from this `loader/` folder. Run `pip` inside a virtual environment, because the system Python
+on Debian, Ubuntu and Fedora refuses a plain `pip install` (PEP 668):
 
 ```sh
+python -m venv .venv
+. .venv/bin/activate    # Windows: .venv\Scripts\activate
 python -m pip install .
 cold-cartridge --help
 ```
+
+`pipx install .` also works and needs no virtual environment of your own.
 
 To execute cartridges (`cold-run` / `cold-serve`), you also need llama.cpp's `llama-server` (and `llama-cli` for `cold-run`). Install it from a [release](https://github.com/ggml-org/llama.cpp/releases), with `brew install llama.cpp`, or build it yourself, then put it on your `PATH` or pass `--llama-server PATH`.
 
@@ -158,6 +163,12 @@ adapters change; this is a second guard. Requests that keep the same adapter kee
 The endpoint accepts at most 32 open connections (more get a 503), bodies up to 32 MiB with an exact
 `Content-Length` (chunked bodies get a 411), and request headers and body must arrive within 30 seconds total (else 408).
 `GET /health` returns 200 only while the backend answers. It listens on 127.0.0.1 unless you pass `--host`.
+
+Web pages on other sites cannot use the endpoint. A request whose `Host` header names another address than the one
+`cold-serve` listens on, or whose `Origin` header names another site, gets a 403, and a `POST` needs
+`Content-Type: application/json` (else 415). With `--host 0.0.0.0` any `Host` name is accepted. A request for a
+different adapter waits up to 2 minutes for requests on the current adapter to finish, then gets a 503.
+`cold-serve` checks that the port is free before it loads the model.
 
 ### Sequential pipeline controls
 
@@ -302,6 +313,9 @@ so a different binary prints a note and does not refuse.
 into a private temporary directory, verify that copy and give llama.cpp the copy. The base is copied there too
 (into `TMPDIR`, so it needs free space for the base). `--base-in-place` loads the base where it is instead, but only
 from an unambiguous path (no `..` traversal or links) to a read-only file whose directories other users cannot change.
+`cold-cartridge try` keeps the base it downloads read-only and loads it in place under the same rule on macOS and
+Linux; when the rule is not met it copies the base next to the model cache, not into `TMPDIR`. Each start also
+removes private directories that a killed run left behind more than a day ago.
 
 ## Limitations
 

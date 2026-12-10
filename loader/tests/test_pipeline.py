@@ -2,13 +2,14 @@ import json
 import math
 import sys
 import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 import urllib.error
 import urllib.request
 
 import pytest
-from test_serve import FakeLlama
+from test_serve import FakeLlama, hang_up, one_slot_proxy, wait_for
 from test_try import FakeHub, drive, sums_for, tar_bytes
 
 from cold_cartridge import bundle, cli, detector, pipeline, serve, try_cmd
@@ -610,3 +611,64 @@ def test_non_finite_or_non_positive_onnx_temperature_falls_back_to_heuristic(mon
     monkeypatch.setattr(detector, "_cache", [fake_loaded])
     score, backend = detector.score_ai("Plain coffee tastes good in the morning.")
     assert backend == detector.HEURISTIC and score == 0.0 and detector._cache == [None]
+
+
+UNITS = "Revenue hit $4.2M, up 10x, with 5k users, 3pm launch, 20mg dose, 2GB file, 18% and $4,200."
+
+
+def test_numbers_with_a_unit_attached_are_facts_and_ordinals_are_not():
+    assert pipeline.numbers(UNITS) == ["$4.2M", "10x", "5k", "3pm", "20mg", "2GB", "18%", "$4,200"]
+    assert pipeline.numbers("The 1st, 2nd, 3rd, 4th and 21st runs took 6 days, 4.5 hours and 310 tries.") == \
+        ["6", "4.5", "310"]
+    assert pipeline.numbers("Build v2 of H2O at 5kilometers, 1e10 and 0x1F.") == []
+    assert pipeline.kept("$4.2M", "It reached $4.2M.") and not pipeline.kept("$4.2M", "It reached $4.2B.")
+    assert not pipeline.kept("10x", "It grew 10 times.") and not pipeline.kept("5k", "About 50k people came.")
+
+
+def test_fact_lock_catches_a_changed_unit(cartridges):
+    wrong = "Revenue reached $4.2B, 10x more, from 5k users."
+    right = "Revenue reached $4.2M, 10x more, from 5k users."
+
+    def reply(active, body):
+        if not active:
+            return "- revenue was high"
+        return right if "exact figures" in body["messages"][-1]["content"] else wrong
+
+    url, backend, close = start(cartridges, reply)
+    try:
+        status, data = chat(url, f"cold/{CID}", "Revenue hit $4.2M, up 10x, with 5k users.")
+    finally:
+        close()
+    assert status == 200 and data["choices"][0]["message"]["content"] == right
+    assert data["coldstack_pipeline"]["facts_total"] == 3 and data["coldstack_pipeline"]["facts_kept"] == 3
+    assert data["coldstack_pipeline"]["repaired"] is True
+    assert backend.bodies[1][1]["messages"][-1]["content"].endswith("- Revenue hit $4.2M, up 10x, with 5k users.")
+    assert "$4.2M" in backend.bodies[2][1]["messages"][-1]["content"]
+
+
+def test_a_flood_of_numbers_is_capped_so_the_request_stays_fast(cartridges):
+    soup = ";".join(str(n) for n in range(1000, 7300))
+    assert len(pipeline.numbers(soup)) == 6300
+    url, backend, close = start(cartridges, lambda active, body: "- many numbers" if active == [] else "Many.")
+    started = time.monotonic()
+    try:
+        status, data = chat(url, f"cold/{CID}", soup)
+    finally:
+        close()
+    assert status == 200 and time.monotonic() - started < 5
+    assert data["coldstack_pipeline"]["facts_total"] == pipeline.MAX_FACTS == 60
+    assert backend.bodies[1][1]["messages"][-1]["content"].count(soup) == 1
+
+
+def test_a_client_that_hangs_up_mid_rewrite_stops_the_pipeline_quietly(cartridges):
+    backend = FakeLlama([str(v.adapter) for v in cartridges], delay=0.4, reply=Rewriter())
+    proxy, url, errors, idle = one_slot_proxy(backend, cartridges)
+    body = {"model": f"cold/{CID}", "stream": True, "messages": [{"role": "user", "content": DRAFT}]}
+    try:
+        hang_up(url, json.dumps(body).encode(), lambda s: s.recv(65536) and wait_for(lambda: backend.bodies, "pass 1"))
+        wait_for(idle, "the request slot")
+        assert errors == [] and len(backend.bodies) == 1
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+        backend.close()

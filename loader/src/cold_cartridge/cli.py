@@ -10,6 +10,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from . import pipeline
@@ -35,9 +36,28 @@ def __getattr__(name):
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
+STALE_SECONDS = 24 * 3600
+
+
+def _sweep_stale(root, prefix):
+    """Remove scratch folders that a killed run left behind more than a day ago."""
+    cutoff = time.time() - STALE_SECONDS
+    try:
+        for entry in Path(root).glob(f"{prefix}*"):
+            try:
+                if entry.is_dir() and not entry.is_symlink() and entry.lstat().st_mtime < cutoff:
+                    shutil.rmtree(entry, ignore_errors=True)
+            except OSError:
+                continue
+    except OSError:
+        pass
+
+
 @contextlib.contextmanager
-def _workdir(prefix, *, reraise=False):
-    path = tempfile.mkdtemp(prefix=prefix)
+def _workdir(prefix, *, reraise=False, dir=None):
+    for root in filter(None, (dir, tempfile.gettempdir())):
+        _sweep_stale(root, prefix)
+    path = tempfile.mkdtemp(prefix=prefix, dir=dir)
     failed = False
     try:
         yield path
@@ -57,7 +77,7 @@ def _main(build, run):
         argv, extra = argv[:cut], argv[cut + 1:]
         args = build().parse_args(argv)
         args.extra = extra
-        previous = signal.signal(signal.SIGTERM, _interrupt)
+        previous = {s: signal.signal(s, _interrupt) for s in serve.STOP_SIGNALS}
         try:
             return run(args) or 0
         except (bundle.BundleError, serve.ServeError, registry.RegistryError, OSError, ValueError) as exc:
@@ -66,7 +86,8 @@ def _main(build, run):
         except KeyboardInterrupt:
             return 130
         finally:
-            signal.signal(signal.SIGTERM, previous)
+            for s, handler in previous.items():
+                signal.signal(s, handler)
     return main
 
 
@@ -352,7 +373,7 @@ def _serve(a):
         with _workdir("cold-serve-", reraise=True) as workdir:
             verified, _ = _verify_snapshots(a, workdir)
         return _serve_live(a, verified, None, serve.routes(verified), extra)
-    with _workdir("cold-serve-") as workdir:
+    with _workdir("cold-serve-", dir=getattr(a, "workdir_root", None)) as workdir:
         verified, base = _verify_snapshots(a, workdir)
         return _serve_live(a, verified, base, serve.routes(verified), extra)
 
@@ -374,6 +395,7 @@ def _serve_live(a, verified, base, table, extra):
             for v in verified:
                 if note := bundle.runtime_warning(v, exe):
                     print(note, file=sys.stderr)
+            serve.check_listen(a.host, a.port)
             print("starting llama-server (loading the base model can take a minute)...", file=sys.stderr)
             _, backend = serve.launch(exe, base, verified, extra, owner=children.append)
         proxy = serve.make_proxy(backend, verified, a.host, a.port, ui=not a.no_ui,
