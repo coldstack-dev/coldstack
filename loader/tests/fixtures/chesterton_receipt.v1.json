@@ -1,0 +1,62 @@
+{
+  "payload": {
+    "adapter": {
+      "base_model": "Qwen/Qwen3.5-9B",
+      "files": {
+        "voice-9b.adapter.gguf": {
+          "bytes": 128996224,
+          "sha256": "6aa6611b73b2717688ac7abe4b510f8aa0d2d0f305b3f2d55744691fe8c505ff"
+        }
+      },
+      "id": "chesterton-heretics-public-9b",
+      "tier": "9b"
+    },
+    "attestation": {
+      "certification_level": "self-attested",
+      "issuer": "self",
+      "key_id": "55a842e53188d32c4bceec751f4e93c16aae511eb0bd2af70c6d95c55cd773fe",
+      "revocation_url": null
+    },
+    "issued_at": "2026-12-06T15:45:08Z",
+    "metrics": {
+      "audit_compiled": {
+        "antithesis_total": 0,
+        "avg_jaccard": 0.171,
+        "em_per_1k_words": 0.0,
+        "exact_nums_pct": 100.0,
+        "n": 8,
+        "pass_count": 8,
+        "pass_pct": 100.0,
+        "slop_total": 0,
+        "zero_copied_8grams_pct": 100.0,
+        "zero_invented_nums_pct": 100.0
+      },
+      "audit_stock": {
+        "antithesis_total": 3,
+        "avg_jaccard": 0.419,
+        "em_per_1k_words": 2.72,
+        "exact_nums_pct": 100.0,
+        "n": 8,
+        "pass_count": 5,
+        "pass_pct": 62.5,
+        "slop_total": 0,
+        "zero_copied_8grams_pct": 100.0,
+        "zero_invented_nums_pct": 100.0
+      },
+      "compile_wall_s": 509.9,
+      "corpus": "Project Gutenberg #470 (G.K. Chesterton, Heretics, 1905, Public Domain \u2014 Ch. I-VI, 9,099 words)",
+      "dpo_dev_acc_pct": 100.0,
+      "dpo_dev_margin": 1.6398,
+      "dpo_dev_raw_pref_pct": 100.0,
+      "heldout_eval": "8 unseen prompts from Ch. XV-XVIII (zero training overlap)",
+      "sft_best_nll": 2.1678,
+      "sft_init_nll": 2.4183
+    },
+    "schema_version": "coldvoice-receipt/v1"
+  },
+  "signature": {
+    "algorithm": "ed25519",
+    "public_key_b64": "m7FcS4e5KEiC4GN3neqz5o7zHSADeKEIXCyFSAQAzW0=",
+    "signature_b64": "N3oOxPxZUEe9fzJAo9bk0kN7xZDWCJcAb+3kTdxVinMm3N0JaibMfmlV5FztAx4U7zv1hLlmyCKs8c8/zJhADw=="
+  }
+}

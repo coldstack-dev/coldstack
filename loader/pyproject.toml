@@ -56,6 +56,7 @@ cold-pack = "cold_cartridge.cli:pack"
 cold-verify = "cold_cartridge.cli:verify"
 cold-run = "cold_cartridge.cli:run"
 cold-serve = "cold_cartridge.cli:serve_main"
+cold-verify-receipt = "cold_cartridge.cli:verify_receipt"
 
 [tool.setuptools.packages.find]
 where = ["src"]

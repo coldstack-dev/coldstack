@@ -275,6 +275,10 @@ Set `--id`, `--creator`, `--release`, `--license-id`, `--base-license`, `--comme
 
 ## The `.cold` v2 format
 
+The full format, signature and exit-code rules are in [`COLD-FORMAT-SPEC.md`](COLD-FORMAT-SPEC.md).
+`cold-cartridge verify-receipt` (also `cold-verify-receipt`) checks both signed `coldcartridge-eval/v1` receipts with a
+`.sig` file and `coldvoice-receipt/v1` training or audit receipts, offline unless you pass `--check-revocations`.
+
 A cartridge is a directory named `<id>.cold` with exactly five regular files. It can't hold anything else,
 so there is no place for scripts, links or extra data.
 
