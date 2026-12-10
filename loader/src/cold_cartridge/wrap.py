@@ -49,7 +49,7 @@ def _layout(names, where):
     _fail(f"no LoRA adapter in {where}: expected one .gguf file, or {PEFT_FILES[0]} + {PEFT_FILES[1]}")
 
 
-def _hf_get(opener, url, dest=None, limit=bundle.ADAPTER_LIMIT):
+def _hf_get(opener, url, dest=None, limit=bundle.ADAPTER_LIMIT, on_chunk=None):
     """GET a huggingface.co URL, following only validated HF redirects; stream into dest or return bytes."""
     current = scan._validate_hf_url(url)
     for _ in range(scan.MAX_REDIRECTS + 1):
@@ -68,6 +68,8 @@ def _hf_get(opener, url, dest=None, limit=bundle.ADAPTER_LIMIT):
                         if total > limit:
                             _fail(f"{url} is larger than {limit} bytes")
                         out.write(chunk)
+                        if on_chunk:
+                            on_chunk(chunk)
                 return None
         except scan._RedirectSignal as redirect:
             current = scan._validate_hf_url(urllib.parse.urljoin(current, redirect.location))

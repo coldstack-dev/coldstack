@@ -111,6 +111,13 @@ def test_base_model_mismatch_is_rejected(env):
     path = env.make()
     other = write_gguf(env.tmp / "other-base.gguf", [(TARGET, (5, 7))], strings=[("general.name", "other")])
     fails("base model mismatch", path, env.trust, other)
+    with pytest.raises(bundle.BundleError) as unnamed:
+        bundle.verify(path, env.trust, other)
+    assert f"SHA-256 {bundle.sha256_file(env.base)[:16]}" in str(unnamed.value)
+    assert bundle.PINNED_BASE_NAME not in str(unnamed.value)
+    env.resign(path, lambda m: m["base"].update(sha256=bundle.PINNED_BASE_SHA256))
+    with pytest.raises(bundle.BundleError, match="base model mismatch.*Qwen3.5-9B-Q4_K_M.gguf, SHA-256 03b74727a860a563"):
+        bundle.verify(path, env.trust, env.base)
 
 
 def test_adapter_shape_that_differs_from_base_is_rejected(env):

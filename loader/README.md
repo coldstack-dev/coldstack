@@ -7,10 +7,12 @@ Zero-clone static GGUF security scanner and Ed25519-signed `.cold` v2 LoRA cartr
 ```sh
 # Pulls the pinned, SHA-256 checked and scanned cartridge, serves it locally, and opens the web UI on it
 uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" \
-  cold-cartridge try email-newsletter --base-model Qwen3.5-9B.gguf
+  cold-cartridge try email-newsletter
 ```
 
-Short names: `email-newsletter`, `social-captions`, `anti-slop`, `substack-editor`, `context-compactor`, `ui-editorial`, `coldvoice-rewrite`, `invoice-extract`. Any Hugging Face `org/repo` or local `.cold`, `.cold.tar.gz` or `.gguf` path works too. Use `--backend-url` for a running llama-server and `--no-open` on headless machines.
+The first run asks before it downloads the base model `Qwen3.5-9B-Q4_K_M.gguf` (~5.7 GB) to `~/.cache/coldstack/models`, checks its SHA-256, and reuses it afterwards. Pass `--yes` to skip the question, `--base-model` to use a copy you already have, or `--backend-url` for a running llama-server. It needs `llama-server` from llama.cpp on your PATH and prints the install command for your system when it is missing.
+
+Short names: `coldvoice-rewrite`, `email-newsletter`, `social-captions`, `anti-slop`, `substack-editor`, `context-compactor`, `ui-editorial`, `invoice-extract`, `code-debloat`. Any Hugging Face `org/repo` or local `.cold`, `.cold.tar.gz` or `.gguf` path works too. Use `--no-open` on headless machines.
 
 `cold-cartridge try coldvoice-rewrite` rewrites in two passes on one click. The base model first lists the facts in your text.
 The cartridge then writes fresh prose from that list alone, so your original draft never reaches it.

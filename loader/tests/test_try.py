@@ -9,6 +9,7 @@ import tarfile
 import threading
 import urllib.error
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from test_serve import FakeLlama
@@ -63,6 +64,9 @@ def hub(env):
 
 @pytest.mark.parametrize("slug, repo", [("email-newsletter", REPO), ("substack-editor", "Coldstack/substack-editor-v2-9b"),
                                         ("anti-slop", "Coldstack/anti-slop-editor-v2-9b"),
+                                        ("anti-slop-editor", "Coldstack/anti-slop-editor-v2-9b"),
+                                        ("code-debloat", "Coldstack/code-debloat-v1-9b"),
+                                        ("coldvoice-rewrite", "Coldstack/coldvoice-rewrite-v3-9b"),
                                         ("org/some-repo", "org/some-repo"), ("hf://org/some-repo", "org/some-repo")])
 def test_resolve_maps_slugs_and_repo_ids(slug, repo):
     assert try_cmd.resolve(slug) == repo
@@ -221,10 +225,134 @@ def test_adapter_only_repo_refuses_weights_that_miss_sha256sums(env):
     assert not list((env.tmp / "cache").rglob("*.cold"))
 
 
-def test_missing_base_and_backend_is_a_clear_exit_2(capsys):
-    assert cli.main(["try", "email-newsletter", "--no-open"]) == 2
+def test_slugs_cover_the_nine_text_cartridges():
+    assert len(set(try_cmd.SLUGS.values())) == 9
+    assert all(re.fullmatch(r"Coldstack/[a-z-]+-v\d-9b", repo) for repo in try_cmd.SLUGS.values())
+
+
+BASE = b"pretend base model " * 100_000
+BASE_REPO, BASE_REV = try_cmd.BASE_MODEL_URL.removeprefix("https://huggingface.co/").split("/resolve/")
+BASE_REV = BASE_REV.split("/")[0]
+
+
+@pytest.fixture
+def no_tty(monkeypatch):
+    """A machine with llama-server installed, no terminal, and a small stand-in for the pinned base model."""
+    monkeypatch.setattr(try_cmd, "_find_llama_server", lambda given=None: "/usr/bin/llama-server")
+    monkeypatch.setattr(try_cmd.sys, "stdin", io.StringIO())
+    monkeypatch.setattr(try_cmd, "BASE_MODEL_SHA256", hashlib.sha256(BASE).hexdigest())
+    monkeypatch.setattr(cli, "_serve", lambda s: pytest.fail("served"))
+    return FakeHub({try_cmd.BASE_MODEL_NAME: BASE}, sha=BASE_REV, repo=BASE_REPO)
+
+
+def test_pinned_base_url_is_an_immutable_commit_and_names_the_file():
+    assert re.fullmatch(r"[0-9a-f]{40}", BASE_REV) and re.fullmatch(r"[0-9a-f]{64}", try_cmd.BASE_MODEL_SHA256)
+    assert try_cmd.BASE_MODEL_URL.endswith("/" + try_cmd.BASE_MODEL_NAME)
+
+
+def test_missing_base_and_backend_is_a_clear_exit_2(env, no_tty, capsys):
+    models = env.tmp / "models"
+    assert cli.main(["try", "email-newsletter", "--no-open", "--models-dir", str(models)]) == 2
     err = capsys.readouterr().err
-    assert "--base-model" in err and "--backend-url" in err
+    assert all(s in err for s in ("--yes", "--base-model", "--backend-url", try_cmd.BASE_MODEL_NAME, str(models)))
+    assert not models.exists()
+
+
+def test_unknown_target_fails_before_llama_server_and_base_checks(monkeypatch, capsys):
+    monkeypatch.setattr(try_cmd, "_find_llama_server", lambda given=None: pytest.fail("looked for llama-server"))
+    monkeypatch.setattr(try_cmd, "ensure_base", lambda *a: pytest.fail("looked for the base model"))
+    assert cli.main(["try", "nonsense-name"]) == 1
+    err = capsys.readouterr().err
+    assert "'nonsense-name' is not a known cartridge" in err and "code-debloat" in err
+
+
+@pytest.mark.parametrize("platform, wanted", [("darwin", "brew install llama.cpp"),
+                                              ("win32", "winget install ggml.llamacpp"),
+                                              ("linux", "github.com/ggml-org/llama.cpp/releases")])
+def test_missing_llama_server_prints_the_install_command_before_any_download(env, monkeypatch, capsys, platform,
+                                                                             wanted):
+    monkeypatch.setattr(try_cmd.shutil, "which", lambda name: None)
+    monkeypatch.setattr(try_cmd.sys, "platform", platform)
+    monkeypatch.setattr(try_cmd, "ensure_base", lambda *a: pytest.fail("downloaded before the llama-server check"))
+    assert cli.main(["try", "email-newsletter", "--yes", "--models-dir", str(env.tmp / "models")]) == 2
+    err = capsys.readouterr().err
+    assert wanted in err and "--backend-url http://127.0.0.1:8080" in err and "llama-server" in err
+    assert ("brew" in err) == (platform != "win32")
+
+
+def test_llama_server_flag_or_path_satisfies_the_check(monkeypatch):
+    monkeypatch.setattr(try_cmd.shutil, "which", lambda name: None)
+    assert try_cmd._find_llama_server() is None and try_cmd._find_llama_server("/opt/llama-server")
+    monkeypatch.setattr(try_cmd.shutil, "which", lambda name: f"/bin/{name}")
+    assert try_cmd._find_llama_server() == "/bin/llama-server"
+
+
+def test_yes_downloads_verifies_and_caches_the_base_model(env, no_tty, capsys):
+    models = env.tmp / "models"
+    dest = try_cmd.ensure_base(models, True, no_tty)
+    assert dest == models / try_cmd.BASE_MODEL_NAME and dest.read_bytes() == BASE
+    assert no_tty.urls == [try_cmd.BASE_MODEL_URL] and [p.name for p in models.iterdir()] == [dest.name]
+    assert f"downloading {try_cmd.BASE_MODEL_NAME}" in capsys.readouterr().err
+    assert try_cmd.ensure_base(models, False, Offline()) == dest
+
+
+def test_try_passes_the_downloaded_base_and_base_alias_to_serve(env, no_tty, hub, monkeypatch):
+    served = []
+    monkeypatch.setattr(cli, "_serve", lambda s: served.append(s.base) or 0)
+    both = SimpleNamespace(open=lambda request, timeout=None: (
+        no_tty if BASE_REPO in request.full_url else hub).open(request, timeout))
+    common = ["email-newsletter", "--no-open", "--cache-dir", str(env.tmp / "cache"), "--trust", str(env.trust_file)]
+    for flags in (["-y", "--models-dir", str(env.tmp / "models")], ["--base", str(env.base)]):
+        args = try_cmd.parser().parse_args([*common, *flags])
+        args.extra = []
+        assert try_cmd.run(args, opener=both) == 0
+    assert served == [env.tmp / "models" / try_cmd.BASE_MODEL_NAME, env.base]
+
+
+@pytest.mark.parametrize("failure", ["wrong bytes", "interrupt"])
+def test_a_bad_or_interrupted_base_download_leaves_nothing_behind(env, no_tty, monkeypatch, failure):
+    models = env.tmp / "models"
+    if failure == "wrong bytes":
+        no_tty.files[try_cmd.BASE_MODEL_NAME] = BASE[:-1] + b"!"
+        with pytest.raises(bundle.BundleError, match="does not match its pinned SHA-256"):
+            try_cmd.ensure_base(models, True, no_tty)
+    else:
+        class Cut(io.BytesIO):
+            def read(self, size=-1):
+                if self.tell():
+                    assert (models / (try_cmd.BASE_MODEL_NAME + ".part")).is_file()
+                    raise KeyboardInterrupt
+                return super().read(size)
+
+        no_tty.open = lambda request, timeout=None: Cut(BASE)
+        with pytest.raises(KeyboardInterrupt):
+            try_cmd.ensure_base(models, True, no_tty)
+    assert list(models.iterdir()) == []
+
+
+@pytest.mark.parametrize("answer, downloads", [("", True), ("y", True), ("Yes", True), ("n", False), ("no", False),
+                                               (EOFError, False)])
+def test_interactive_prompt_downloads_on_yes_and_declines_cleanly(env, no_tty, monkeypatch, capsys, answer,
+                                                                  downloads):
+    models, asked = env.tmp / "models", []
+    monkeypatch.setattr(try_cmd.sys.stdin, "isatty", lambda: True)
+
+    def ask(prompt):
+        asked.append(prompt)
+        if answer is EOFError:
+            raise EOFError
+        return answer
+
+    monkeypatch.setattr("builtins.input", ask)
+    monkeypatch.setattr(cli, "_serve", lambda s: 0)
+    monkeypatch.setattr(try_cmd, "pull_hf", lambda *a: (env.tmp, None))
+    args = try_cmd.parser().parse_args(["email-newsletter", "--no-open", "--models-dir", str(models)])
+    args.extra = []
+    assert try_cmd.run(args, opener=no_tty) == (0 if downloads else 2)
+    assert try_cmd.BASE_MODEL_SIZE_HINT in asked[0] and asked[0].endswith("Download now from Hugging Face? [Y/n] ")
+    assert (models / try_cmd.BASE_MODEL_NAME).is_file() == downloads
+    err = capsys.readouterr().err
+    assert downloads or ("--base-model" in err and "--backend-url" in err)
 
 
 def drive(monkeypatch, checks):
