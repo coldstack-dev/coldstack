@@ -31,21 +31,20 @@ Audit any public Hugging Face GGUF / model repository (sidecars + bounded 16 MiB
 uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" \
   cold-cartridge scan --hf Qwen/Qwen3-0.6B-GGUF
 
-# 2. Discover and pull a verified cartridge in 1 command (auto SHA-256 + CLEAN scan + Ed25519 verify)
+# 2. Discover and pull a verified demo cartridge in 1 command (auto SHA-256 + CLEAN scan + Ed25519 verify)
 uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" \
   cold-cartridge list --remote
 uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" \
-  cold-cartridge pull doc-extract-v1-9b
+  cold-cartridge pull anti-slop-editor-v2-9b
 
-# 3. Verify a live coldstack-certified eval receipt from ColdStack-dev/cold-cartridges v1.3.0 (built-in trust keys)
-curl -fsSLO https://github.com/coldstack-dev/cold-cartridges/releases/download/v1.3.0/doc-extract-v1-9b.eval-receipt.v1.json \
-  -O https://github.com/coldstack-dev/cold-cartridges/releases/download/v1.3.0/doc-extract-v1-9b.eval-receipt.v1.sig
+# 3. Verify a signed coldvoice-receipt/v1 receipt offline (zero network access during verification)
+curl -fsSLO https://raw.githubusercontent.com/coldstack-dev/coldstack/main/loader/tests/fixtures/chesterton_receipt.v1.json
 uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" \
-  cold-cartridge verify-receipt doc-extract-v1-9b.eval-receipt.v1.json
+  cold-cartridge verify-receipt chesterton_receipt.v1.json
 ```
 
 - **Live Hugging Face audit proof:** **55 top Hugging Face repos (`77.4M` downloads, `75/75` GGUF headers + `203` sidecars) audited in `79.5s` with `0 GB` downloaded** via pure HTTP `Range` header inspection.
-- **Certified cartridge registry (`v1.3.0`):** Explore **[`ColdStack-dev/cold-cartridges` `v1.3.0`](https://github.com/ColdStack-dev/cold-cartridges/releases/tag/v1.3.0)** with **`12`** Ed25519-signed `coldstack-certified` cartridges across **5 Everyday Suites** and **`13`** verified `coldcartridge-eval/v1` receipts plus checkout-runnable benchmarks.
+- **Public demo catalog:** [`loader/catalog.json`](catalog.json) pins the 4 public signed `.cold` demo cartridges (`coldvoice-rewrite-v3-9b`, `anti-slop-editor-v2-9b`, `invoice-extract-v2-9b`, `json-repair-v1-9b`) and 2 public ColdVoice Check detectors (`coldvoice-check-large-v1.1`, `coldvoice-check-browser-v2`) hosted on [Hugging Face](https://huggingface.co/Coldstack).
 
 ### What `cold-cartridge` checks and runs
 
@@ -85,7 +84,7 @@ To execute cartridges (`cold-run` / `cold-serve`), you also need llama.cpp's `ll
 
 ## Run a cartridge
 
-The commands below use illustrative cartridge names. Obtain signed cartridges (for example from [`ColdStack-dev/cold-cartridges` `v1.2.0`](https://github.com/ColdStack-dev/cold-cartridges/releases/tag/v1.2.0)) and their matching base model and creator trust line separately.
+The commands below use illustrative cartridge names. Obtain signed public demo cartridges from [`catalog.json`](catalog.json) (or via `cold-cartridge pull <id>`) and their matching base model and creator trust line separately.
 
 1. Download the base model the cartridge pins. For the Qwen3.5-9B cartridges that is
    `Qwen3.5-9B-Q4_K_M.gguf` from [unsloth/Qwen3.5-9B-GGUF](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF).

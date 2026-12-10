@@ -20,7 +20,7 @@ from typing import NamedTuple
 
 from . import bundle, scan, serve
 
-DEFAULT_CATALOG_URL = "https://raw.githubusercontent.com/ColdStack-dev/cold-cartridges/main/catalog.json"
+DEFAULT_CATALOG_URL = "https://raw.githubusercontent.com/coldstack-dev/coldstack/main/loader/catalog.json"
 CATALOG_MAX_BYTES = 8 << 20
 ARCHIVE_MAX_BYTES = 4 << 30
 MAX_EXTRACTED_BYTES = bundle.ADAPTER_LIMIT + (4 * bundle.META_LIMIT)
