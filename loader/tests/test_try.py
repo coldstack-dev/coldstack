@@ -63,10 +63,10 @@ def hub(env):
     return FakeHub({"README.md": b"# hi", f"{CID}.cold.tar.gz": tar_bytes(env.make(CID))})
 
 
-@pytest.mark.parametrize("slug, repo", [("email-newsletter", REPO), ("substack-editor", "Coldstack/substack-editor-v2-9b"),
+@pytest.mark.parametrize("slug, repo", [("email-newsletter", REPO), ("ui-editorial", "Coldstack/ui-editorial-v2-9b"),
                                         ("anti-slop", "Coldstack/anti-slop-editor-v2-9b"),
                                         ("anti-slop-editor", "Coldstack/anti-slop-editor-v2-9b"),
-                                        ("code-debloat", "Coldstack/code-debloat-v1-9b"),
+                                        ("json-repair", "Coldstack/json-repair-v1-9b"),
                                         ("coldvoice-rewrite", "Coldstack/coldvoice-rewrite-v3-9b"),
                                         ("org/some-repo", "org/some-repo"), ("hf://org/some-repo", "org/some-repo")])
 def test_resolve_maps_slugs_and_repo_ids(slug, repo):
@@ -226,8 +226,8 @@ def test_adapter_only_repo_refuses_weights_that_miss_sha256sums(env):
     assert not list((env.tmp / "cache").rglob("*.cold"))
 
 
-def test_slugs_cover_the_nine_text_cartridges():
-    assert len(set(try_cmd.SLUGS.values())) == 9
+def test_slugs_cover_the_seven_text_cartridges():
+    assert len(set(try_cmd.SLUGS.values())) == 7
     assert all(re.fullmatch(r"Coldstack/[a-z-]+-v\d-9b", repo) for repo in try_cmd.SLUGS.values())
 
 
@@ -264,7 +264,7 @@ def test_unknown_target_fails_before_llama_server_and_base_checks(monkeypatch, c
     monkeypatch.setattr(try_cmd, "ensure_base", lambda *a: pytest.fail("looked for the base model"))
     assert cli.main(["try", "nonsense-name"]) == 1
     err = capsys.readouterr().err
-    assert "'nonsense-name' is not a known cartridge" in err and "code-debloat" in err
+    assert "'nonsense-name' is not a known cartridge" in err and "json-repair" in err
 
 
 @pytest.mark.parametrize("platform, wanted", [("darwin", "brew install llama.cpp"),

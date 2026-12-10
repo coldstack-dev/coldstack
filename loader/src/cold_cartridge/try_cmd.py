@@ -22,11 +22,9 @@ SLUGS = {
     "social-captions": "Coldstack/social-captions-v1-9b",
     "anti-slop": "Coldstack/anti-slop-editor-v2-9b",
     "anti-slop-editor": "Coldstack/anti-slop-editor-v2-9b",
-    "substack-editor": "Coldstack/substack-editor-v2-9b",
-    "context-compactor": "Coldstack/context-compactor-v1-9b",
     "ui-editorial": "Coldstack/ui-editorial-v2-9b",
     "invoice-extract": "Coldstack/invoice-extract-v2-9b",
-    "code-debloat": "Coldstack/code-debloat-v1-9b",
+    "json-repair": "Coldstack/json-repair-v1-9b",
 }
 TAR = ".cold.tar.gz"
 SUMS = "SHA256SUMS"
