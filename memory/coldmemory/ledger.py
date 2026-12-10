@@ -194,6 +194,13 @@ def decide(folder, key, quote, *, source="", author="owner", decided=None, why_n
     nothing. A locked decision wins over the same key in every other scope of a server's stack; with locked left as
     None, a new version keeps the lock of the decision it replaces. valid_from/valid_until (ISO-8601 with an offset)
     bound when it is in force; the replaced version's window closes when the new one starts."""
+    from .write_receipts import receipt
+
+    with receipt(folder, "decide", key, applied=False):
+        return _checked_decide(folder, key, quote, source, author, decided, why_not, locked, valid_from, valid_until)
+
+
+def _checked_decide(folder, key, quote, source, author, decided, why_not, locked, valid_from, valid_until):
     key = key.strip().lower()
     if not KEY.fullmatch(key):
         raise ValueError("a decision key is lowercase letters, digits and dashes, at most 64 characters")
@@ -278,6 +285,9 @@ def _decide(folder, key, quote, source, author, decided, why_not, locked=None, w
     meta += [f"valid_until: {window[1]}"] if window[1] else []
     _write(path, "---\n" + "\n".join(meta) + "\n---\n" + "".join(f"{line}\n" for line in
                                                                 (quote, *(WHY_NOT_LINE + w for w in why_not))))
+    from .write_receipts import record
+
+    record(folder, "decide", key, "applied")
     return _read(path)
 
 
@@ -285,6 +295,13 @@ def forget(folder, key, *, when=None):
     """`rm` for one key: it leaves force now and moves to history/ marked retracted with retracted_at, and any
     earlier version still waiting out a scheduled change closes then too; when (ISO-8601 with an offset, or an aware
     datetime) dates the retraction. Running sessions get a retraction line on their next turn."""
+    from .write_receipts import receipt
+
+    with receipt(folder, "forget", key):
+        _forget(folder, key, when)
+
+
+def _forget(folder, key, when):
     if not KEY.fullmatch(key):
         raise ValueError("no such decision key")
     folder = Path(folder)

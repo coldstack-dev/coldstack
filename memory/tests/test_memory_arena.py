@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+
+
 def _find_arena_dir(start: Path | None = None) -> Path:
     for parent in (start or Path(__file__).resolve()).parents:
         if (parent / "benchmarks" / "memory-arena").is_dir():

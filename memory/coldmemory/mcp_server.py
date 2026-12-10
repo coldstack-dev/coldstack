@@ -96,6 +96,9 @@ TOOLS = [
           source_paths={"type": "array", "minItems": 1, "maxItems": 10, "items": _text(1000)}),
 ]
 SCHEMAS = {tool["name"]: tool["inputSchema"] for tool in TOOLS}
+REMEMBER = _tool("memory_remember", "Save a fact to the owner's local notes now. The next memory_ask finds it with a "
+                 "file:line quote; deleting the file forgets it. Secrets are redacted.", ["text"], read_only=False,
+                 text=_text(4000), title={"type": "string", "minLength": 0, "maxLength": 200, "default": ""})
 RESOURCES = {"coldmemory://rules": "Standing rules in force now, read from disk with file:line",
              "coldmemory://decisions": "Ledger decisions in force now, read from disk with file:line"}
 PROJECTS = "coldmemory://projects/"
@@ -324,7 +327,8 @@ def ledger_answer(store, scopes, query, answer, read_only=()):
 
 def _valid(value, schema):
     if schema["type"] == "string":
-        return isinstance(value, str) and bool(value.strip()) and len(value) <= schema["maxLength"]
+        return (isinstance(value, str) and (bool(value.strip()) or schema.get("minLength") == 0)
+                and len(value) <= schema["maxLength"])
     if schema["type"] == "integer":
         return type(value) is int and schema["minimum"] <= value <= schema["maximum"]
     return (isinstance(value, list) and schema["minItems"] <= len(value) <= schema["maxItems"]
@@ -353,7 +357,7 @@ def _with_scope(tool, names):
 
 class Server:
     def __init__(self, store, scopes=None, backend="disk", url=None, *, trust_keys=(), local_unsigned=False,
-                 tools=None, role=None, rbac_policy=None, allowed_scopes=None):
+                 tools=None, role=None, rbac_policy=None, allowed_scopes=None, auto_save=False):
         """With role set, the stack is what that role may read in the access policy: every allowed scope when
         scopes is None, else exactly the scopes asked for, each of which must be allowed."""
         if role is not None:
@@ -364,14 +368,22 @@ class Server:
         self.allowed_scopes = None if allowed_scopes is None else frozenset(allowed_scopes)
         self.stack = parse_stack(scopes or ("private",))
         self.store, self.scopes = store, tuple(s.name for s in self.stack)
-        if unknown := set(tools or ()) - SCHEMAS.keys():
-            raise ValueError(f"unknown tools: {', '.join(sorted(unknown))}")
+        offered = TOOLS + [REMEMBER] if auto_save else TOOLS
+        if unknown := set(tools or ()) - {tool["name"] for tool in offered}:
+            raise ValueError(f"unknown tools: {', '.join(sorted(unknown))}"
+                             + (" (memory_remember needs --auto-save)" if "memory_remember" in unknown else ""))
         stacked = len(self.stack) > 1 or self.stack[0].mode != "auto"
         self.tools = [_with_scope(tool, self.scopes) if stacked and tool["name"] in ("memory_ask", "memory_locate")
-                      else tool for tool in TOOLS if tools is None or tool["name"] in tools]
+                      else tool for tool in offered if tools is None or tool["name"] in tools]
         self.schemas = {tool["name"]: tool["inputSchema"] for tool in self.tools}
         if local_unsigned and (trust_keys or self.scopes != ("private",)):
             raise ValueError("local unsigned mode requires only the private scope and no trust keys")
+        if auto_save:
+            from .auto_save import check
+            check(scopes, role=role, trust_keys=trust_keys)
+            if not local_unsigned:
+                raise ValueError("--auto-save needs the local unsigned private store (add --local-unsigned)")
+        self.auto_save = auto_save
         self.trust_keys = None if local_unsigned else list(trust_keys)
         self.anchor_bytes = self._anchor_bytes()
         self.trusted = None if local_unsigned else anchors(self.trust_keys, self.scopes, self.anchor_bytes)
@@ -499,7 +511,8 @@ class Server:
         """Return the L0 brief: a header, then one file:line quote per line. Every cited file is read again."""
         self._engines()
         auto = [s.name for s in self.stack if s.mode == "auto"]
-        groups = [group for name in auto if (group := self._in([name]))]
+        groups = [group for name in auto
+                  if (group := [e for e in self._in([name]) if e.bundle.id not in ("links", "agent-notes")])]
         engines = [engine for group in groups for engine in group]
         header = BRIEF_HEADER.format(scope=",".join(auto))
         if hidden := [f"{s.name} ({s.mode})" for s in self.stack if s.mode != "auto"]:
@@ -638,7 +651,27 @@ class Server:
                 raise ValueError("access denied")
             raise ValueError(f"scope {scope} is read-only" if scope in self.scopes else f"scope {scope} is not mounted")
 
+    def memory_remember(self, text, title=""):
+        from .auto_save import remember
+        return remember(self.store, text, title)
+
     def memory_record_note(self, title, decision, source_paths):
+        from .write_receipts import record
+
+        books = Path(self.store) / "_ledger"
+        try:
+            scope, reply = self._record_note(title, decision, source_paths)
+        except Exception as error:
+            if writable := next((s.name for s in self.stack if s.writable and s.name != "public"), None):
+                record(books / writable, "record_note", title, "failed", f"{type(error).__name__}: {error}")
+            raise
+        if scope != "public":
+            record(books / scope, "record_note", title, "applied")
+        return reply
+
+    def _record_note(self, title, decision, source_paths):
+        if self.auto_save:
+            return "private", self.memory_remember(decision, title)
         denied = None
         for engine in self._engines().values():
             notes = [engine.find(path) for path in source_paths]
@@ -650,7 +683,8 @@ class Server:
                     continue
                 sources = [{"key": n.key, "sha256": n.sha256} for n in notes]
                 entry = record_note(self.store, engine.bundle.id, title, decision, sources)
-                return f"Queued as {entry} in {engine.bundle.id}. It is not used until the owner approves it."
+                return (engine.bundle.manifest["scope"],
+                        f"Queued as {entry} in {engine.bundle.id}. It is not used until the owner approves it.")
         raise denied or ValueError("every source path must be an indexed file, all in one cartridge")
 
     def _resource_scopes(self):
@@ -924,12 +958,24 @@ def main(argv=None):
     parser.add_argument("--tools", type=lambda text: text.split(","), help="comma-separated tools to serve (default: all)")
     parser.add_argument("--role", help="serve only the scopes this role may read, writable only where it may write")
     parser.add_argument("--rbac", metavar="POLICY", help="access policy file (default: STORE/_ledger/rbac.json)")
+    parser.add_argument("--auto-save", action="store_true",
+                        help="memory_remember saves a note that the next memory_ask finds (local unsigned private only)")
+    parser.add_argument("--preset", choices=("openbot",),
+                        help="openbot: --local-unsigned --auto-save --tools memory_ask,memory_remember")
     args = parser.parse_args(raw_argv)
+    if args.preset:
+        from .auto_save import PRESETS
+        args.local_unsigned = args.auto_save = True
+        args.tools = args.tools or PRESETS[args.preset]
     if not any(arg == '--store' or arg.startswith('--store=') for arg in raw_argv):
         Path(args.store).mkdir(parents=True, exist_ok=True, mode=0o700)
         (Path(args.store) / '_ledger/private').mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
         scopes = args.scope or (None if args.role else ["private"])
+        if args.auto_save:
+            from .auto_save import check
+            check(scopes, require_signed=args.require_signed, role=args.role, trust_keys=args.trust_key)
+            scopes = ["private"]
         create_private_store(args.store, scopes, args.trust_key, args.local_unsigned, args.require_signed, args.role)
         if args.role is not None:
             from .rbac import keys_for, role_stack
@@ -937,7 +983,8 @@ def main(argv=None):
             args.trust_key = keys_for(scopes, args.trust_key)
         local_unsigned = resolve_unsigned(args.store, scopes, args.trust_key, args.local_unsigned, args.require_signed)
         server = Server(args.store, scopes, args.backend, args.url, trust_keys=args.trust_key,
-                        local_unsigned=local_unsigned, tools=args.tools, role=args.role, rbac_policy=args.rbac)
+                        local_unsigned=local_unsigned, tools=args.tools, role=args.role, rbac_policy=args.rbac,
+                        auto_save=args.auto_save)
     except (OSError, ValueError) as error:
         parser.exit(2, f"coldmemory: {scrub(str(error))}\n")
     serve(server, sys.stdin.buffer, sys.stdout.buffer)

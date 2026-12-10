@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import sqlite3
 import statistics
 import subprocess
@@ -278,6 +279,24 @@ def test_recall_zero_leak_matrix(company, role):
 def test_recall_with_an_unauthorized_scope_fails_closed(company, scope):
     with pytest.raises(AccessDeniedError):
         recall_cmd.recall("paycheck rule", store=company.store, scope=scope, trust_key=company.trust, role="sales")
+
+
+def test_raw_fallback_never_reads_raw_logs_for_a_role_or_a_signed_scope(company):
+    from coldmemory import raw_log_fallback
+
+    question, secret = "When does the walrus paycheck batch run?", canary("RAW", "payroll")
+    events = company.store / raw_log_fallback.FOLDER
+    events.mkdir()
+    try:
+        (events / "payroll.jsonl").write_text(f'{{"text": "The walrus paycheck batch runs Friday, code {secret}"}}\n')
+        assert secret in raw_log_fallback.search(company.store, question)[0]["quote"]
+        payroll_key = [k for k in company.trust if k.startswith("payroll=")]
+        for kwargs in (dict(role="sales", trust_key=company.trust), dict(role="owner", trust_key=company.trust),
+                       dict(scope="payroll", trust_key=payroll_key)):
+            result = recall_cmd.recall(question, store=company.store, raw_fallback=True, **kwargs)
+            assert "raw_log" not in result and secret not in json.dumps(result), kwargs
+    finally:
+        shutil.rmtree(events)
 
 
 def test_recall_role_errors_fail_closed(company, tmp_path):

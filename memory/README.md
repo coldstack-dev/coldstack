@@ -27,8 +27,12 @@ coldmemory sync                           # incrementally refreshes sessions + l
 coldmemory watch                          # lightweight stdlib watcher: auto-syncs notes/sessions + alerts on stale llm-wiki pages
 coldmemory watch --install-service        # optional background daemon (macOS launchd LaunchAgent / Linux systemd --user)
 coldmemory handoff --copy                 # paste-ready, file:line-cited brief for ChatGPT/claude.ai web or another agent
+coldmemory handoff --fresh-thread --copy  # under-600-token card for a brand-new AI thread: owner rules, decisions, open tasks
 coldmemory audit-mcp                      # audits local MCP configs and estimates tools/list schema tokens (~est, stdlib)
 coldmemory garden /path/to/notes          # nightly memory gardening audit: contradictions, stale cites, injections, secrets, --quarantine
+coldmemory slim                           # dry run: moves rarely used CLAUDE.md/AGENTS.md sections into ColdMemory notes (--apply, --restore)
+coldmemory promote note.md --to-scope team-sales --owner @dana --review-by 2027-01-31   # share a note with a team scope; coldmemory quarantine note --scope team-sales --reason '...' pulls it at once (--restore)
+coldmemory sync-links                     # opt-in: saved links -> local cited notes via Context.dev, then reindex; coldmemory receipts lists applied/failed writes
 coldmemory doctor                         # verifies Python, git, 0700 store, bundles, llm-wiki freshness, and live memory_ask
 ```
 
@@ -270,6 +274,8 @@ python3 -m coldmemory.hooks_snippet claude-code --push --local-unsigned --store 
 | `memory_list_cartridges()` | Lists the bundles this server can read |
 | `memory_status()` | Shows files added, changed or deleted since compile |
 | `memory_record_note(title, decision, source_paths)` | Saves a note to a private queue for your approval |
+
+`coldmemory mcp --preset openbot --store "$STORE"` serves only `memory_ask` and `memory_remember`: a remembered fact is saved, secrets redacted, as a `0600` Markdown note under `$STORE/agent-notes/notes/` that the next `memory_ask` quotes by file:line, and deleting that file forgets it (`--auto-save` adds `memory_remember` to a local unsigned lone `private` server and refuses signed, role, trust-key, read-only and multi-scope modes).
 
 Pass `--tools memory_ask` (a comma-separated list) to serve only some tools. The compact `tools` JSON array (`json.dumps(tools, separators=(",", ":"))`) is `536` `o200k_base` tokens for all five tools and `196` tokens for `memory_ask` alone (`669` / `234` for default-spaced `{"tools": ...}` JSON, `json.dumps({"tools": tools})`; the default-spaced bare array is `667` / `232`); clients that load tools eagerly send it with their requests. [skills/coldmemory/SKILL.md](https://github.com/coldstack-dev/coldstack/blob/main/memory/skills/coldmemory/SKILL.md) lets a coding agent install ColdMemory for its user.
 

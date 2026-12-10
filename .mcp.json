@@ -3,7 +3,7 @@
     "coldmemory": {
       "command": "uvx",
       "args": [
-        "coldmemory==0.7.1",
+        "coldmemory==0.7.2",
         "mcp",
         "--local-unsigned",
         "--tools",

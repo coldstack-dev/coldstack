@@ -44,10 +44,14 @@ def slow_rules(tmp_path, monkeypatch):
         finally:
             store.close()
         real = live_cards._span_bytes
+        clock = SimpleNamespace(now=1000.0, step=0.003)
+        clock.monotonic = lambda: clock.now
 
         def slow_disk(*a, **k):
-            time.sleep(0.003)
+            clock.now += clock.step
             return real(*a, **k)
+        monkeypatch.setattr(card_router, 'time', clock)
+        monkeypatch.setattr(live_cards, 'time', clock)
         monkeypatch.setattr(live_cards, '_span_bytes', slow_disk)
         yield root
 
@@ -421,13 +425,8 @@ def test_garden_strict_passes_compatible_prohibitions_and_bounds_and_flags_impos
         ledger.forget(book, key)
 
 
-def test_link_query_shares_one_verify_window_across_index_and_cards(slow_rules, monkeypatch):
-    real = live_cards._span_bytes
-
-    def slower_disk(*a, **k):
-        time.sleep(0.010)
-        return real(*a, **k)
-    monkeypatch.setattr(live_cards, '_span_bytes', slower_disk)
+def test_link_query_shares_one_verify_window_across_index_and_cards(slow_rules):
+    live_cards.time.step = 0.013
     snapshot = card_router.load_views(slow_rules / '_ledger/private/views')
     deploy = snapshot['streams']['deploy']
     snapshot['streams']['reading-index'] = dict(deploy, sid='reading-index', name='reading index',

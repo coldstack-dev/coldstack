@@ -508,7 +508,31 @@ def _with_prior(current, prior, key):
     return sorted(merged, key=lambda item: (-item['runs'], -item['prior_runs'], item[key]))
 
 
-def build_weekly_scorecard(log_path, *, week_end=None, days=7, config=None):
+def shared_notes(store, end, days):
+    """Promoted team notes with no recall in the window, and ones past their review_by date; None when there are none."""
+    from . import usage
+    from .ingest import frontmatter
+
+    root = Path(store).expanduser().absolute() / 'team-notes'
+    paths = [p for p in sorted(root.glob('*/*.md')) if not p.is_symlink()] if root.is_dir() else []
+    if not paths:
+        return None
+    stop = int(end.timestamp())
+    used = {usage.ref_to_path(cite) for event in usage.read_events(since_ts=stop - days * 86400 + 1)
+            if event['ts'] <= stop for cite in event['cites']}
+    found = {'notes': len(paths), 'unused': [], 'overdue': []}
+    for path in paths:
+        meta, _ = frontmatter(path.read_text(encoding='utf-8', errors='replace').splitlines())
+        row = {key: str((meta.get(key) or [''])[0]) for key in ('owner', 'review_by')}
+        row['note'] = f'{path.parent.name}/{path.name}'
+        if str(path) not in used:
+            found['unused'].append(row)
+        if row['review_by'] and row['review_by'] < end.date().isoformat():
+            found['overdue'].append(row)
+    return found
+
+
+def build_weekly_scorecard(log_path, *, week_end=None, days=7, config=None, store=None):
     """Summarize the window (week_end - days, week_end] and compare it with the window before it."""
     if type(days) is not int or not 1 <= days <= 366:
         raise ValueError('days must be a whole number from 1 to 366')
@@ -530,7 +554,8 @@ def build_weekly_scorecard(log_path, *, week_end=None, days=7, config=None):
             prior.append(row)
     card = _summarize(current, cfg)
     before = _summarize(prior, cfg)
-    return {
+    shared = shared_notes(store, end, days) if store else None
+    return {**({'shared_notes': shared} if shared else {}),
         'title': cfg['title'],
         'window': {'start': _format_time(start), 'end': _format_time(end), 'days': days},
         'total_runs': card['total_runs'],
@@ -636,6 +661,16 @@ def _sections(scorecard):
     ]
 
 
+def _shared_lines(scorecard):
+    shared = scorecard.get('shared_notes')
+    if not shared:
+        return []
+    unused = ', '.join(f"{r['note']} ({r['owner']})" for r in shared['unused']) or 'none'
+    overdue = ', '.join(f"{r['note']} ({r['owner']}, due {r['review_by']})" for r in shared['overdue']) or 'none'
+    return [f"Shared team notes nobody recalled this week: {len(shared['unused'])} of {shared['notes']}: {unused}.",
+            f"Shared team notes past their review date: {len(shared['overdue'])}: {overdue}."]
+
+
 def _md_cell(text):
     return str(text).replace('|', '/')
 
@@ -651,6 +686,8 @@ def render_markdown(scorecard):
     for heading, headers, rows in _sections(scorecard):
         lines += ['', f'## {heading}', '', '| ' + ' | '.join(headers) + ' |', '|' + '---|' * len(headers)]
         lines += ['| ' + ' | '.join(_md_cell(cell) for cell in cells) + ' |' for cells in rows]
+    if _shared_lines(scorecard):
+        lines += ['', '## Shared team notes', ''] + [f'- {line}' for line in _shared_lines(scorecard)]
     lines += ['', 'How we estimate: each kind of work is credited a few minutes saved, from a cautious guess to a '
               'best case. You can change these numbers in scorecard_config.json.', '']
     return '\n'.join(lines)
@@ -696,6 +733,8 @@ def render_html(scorecard):
         parts.append(f'<p class="note">{_e(_history_note(scorecard))}</p>')
     for heading, headers, rows in _sections(scorecard):
         parts += [f'<h2>{_e(heading)}</h2>', _table(headers, rows)]
+    if _shared_lines(scorecard):
+        parts += ['<h2>Shared team notes</h2>'] + [f'<p>{_e(line)}</p>' for line in _shared_lines(scorecard)]
     parts += ['<p class="note">How we estimate: each kind of work is credited a few minutes saved, from a cautious guess '
               'to a best case. You can change these numbers in scorecard_config.json.</p></body></html>\n']
     return '\n'.join(parts)

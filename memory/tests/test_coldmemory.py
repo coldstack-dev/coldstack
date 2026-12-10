@@ -26,7 +26,7 @@ sys.path.insert(0, str(PROJECT))
 import coldmemory
 from coldmemory import __main__ as cli
 from coldmemory import cartridge_spec as spec
-from coldmemory import hooks_snippet, ingest, redact
+from coldmemory import hooks_snippet, ingest, redact, train_cartridge
 from coldmemory.benchmark import CANARIES, Client, leaks, materialize, run
 from coldmemory.ingest import (Corpus, Refused, Source, compile_dataset, decision_section, parse_answer, parse_source,
                                read_bytes, render_answer, render_prompt)
@@ -1491,6 +1491,57 @@ def test_command_line(small, capsys):
         cli.main(["compile", *common, "--source", "other:/tmp"])
 
 
+def test_training_dry_runs_start_nothing_remote(small, capsys, monkeypatch):
+    real = subprocess.run
+    calls = []
+    monkeypatch.setattr(cli.subprocess, "run", lambda command, **kw: calls.append(command) or real(command, **kw))
+    model = f"C:\\models\\{spec.BASE['revision']}"
+    cli.main(["train", "--store", str(small.store), "--id", "small", "--source", f"obsidian:{small.root}",
+              "--host", "gpu-host", "--python", "C:\\py\\python.exe", "--model-dir", model,
+              "--base-gguf", "C:\\base.gguf", "--llama-source", "C:\\llama", "--llama-server", "C:\\llama-server.exe",
+              "--key", "key.pem", "--creator", "owner", "--dry-run"])
+    out = capsys.readouterr().out
+    assert out.count("would run:") == 3 and "gpu-host" in out and model in out
+    assert calls == []
+
+    data = spec.load(small.store, "small").path
+    args = ["--data", str(data), "--model-dir", f"/models/{spec.BASE['revision']}", "--base-gguf", "/x",
+            "--llama-source", "/x", "--llama-server", "/x", "--out", str(small.store / "out")]
+    done = real([sys.executable, "-I", "-B", train_cartridge.__file__, *args, "--dry-run"], capture_output=True,
+                text=True)
+    assert done.returncode == 0 and "data OK" in done.stdout and not (small.store / "out").exists()
+    with pytest.raises(ValueError, match="pinned"):
+        train_cartridge.preflight(data, Path("/models/other"))
+    _tamper(data / "val.jsonl")
+    with pytest.raises(ValueError, match="val.jsonl does not match"):
+        train_cartridge.preflight(data, Path(f"/models/{spec.BASE['revision']}"))
+
+
+def test_training_command_uploads_only_needed_files_and_attaches(trained, monkeypatch, capsys):
+    uploaded, real = [], subprocess.run
+
+    def fake(command, **options):
+        if command[0] == "openssl":
+            return real(command, **options)
+        if command[0] == "scp" and ":" in command[-1]:
+            uploaded.extend(sorted(p.name for p in Path(command[-2]).iterdir()))
+            assert stat.S_IMODE(Path(command[-2]).stat().st_mode) == 0o700
+        elif command[0] == "scp":
+            receipt = trained.receipt | {
+                "train_sha256": spec.load(trained.store, "small").manifest["files"]["train.jsonl"]}
+            shutil.copytree(trained.out, command[-1])
+            (Path(command[-1]) / "receipt.json").write_text(json.dumps(receipt))
+
+    monkeypatch.setattr(cli.subprocess, "run", fake)
+    cli.main(["train", "--store", str(trained.store), "--id", "small", "--source", f"obsidian:{trained.root}",
+              "--host", "h", "--python", "p", "--model-dir", "m", "--base-gguf", "b", "--llama-source", "s",
+              "--llama-server", "l", "--key", str(trained.key), "--creator", "owner"])
+    assert uploaded == ["memory.json", "train.jsonl", "train_cartridge.py", "val.jsonl"]
+    assert "ready but not live" in capsys.readouterr().out
+    assert not spec.load(trained.store, "small").trained
+    assert not list((trained.store / "small").glob(".train-*"))
+
+
 # No network
 
 
@@ -1543,6 +1594,7 @@ def test_package_imports_only_the_standard_library():
                 if name.split(".")[0] not in sys.stdlib_module_names:
                     lazy[path.name].add(name.split(".")[0])
     assert lazy == {
+        "train_cartridge.py": {"torch", "peft", "transformers", "gguf"},
         "hybrid.py": {"numpy", "onnxruntime", "tokenizers"},
         "hermes_provider.py": {"agent"},
     }

@@ -1,5 +1,6 @@
 """Build and manage ColdMemory bundles."""
 
+import os
 import sys
 
 REMOTE = ("model-dir", "base-gguf", "llama-source", "llama-server")
@@ -79,8 +80,17 @@ def _unsigned(args, scopes):
 def ask(args):
     from .mcp_server import Server
 
-    print(Server(args.store, [args.scope], args.backend, args.url, trust_keys=args.trust_key,
-                 local_unsigned=_unsigned(args, [args.scope])).memory_ask(args.query, args.id or "auto"))
+    from .verifier import NO_MATCH
+
+    unsigned = _unsigned(args, [args.scope])
+    answer = Server(args.store, [args.scope], args.backend, args.url, trust_keys=args.trust_key,
+                    local_unsigned=unsigned).memory_ask(args.query, args.id or "auto")
+    if args.raw_fallback and answer.startswith(NO_MATCH) and unsigned and args.scope == "private":
+        from . import raw_log_fallback
+
+        if hits := raw_log_fallback.search(args.store, args.query):
+            answer += "\n" + raw_log_fallback.render(hits)
+    print(answer)
 
 
 def brief(args):
@@ -187,6 +197,8 @@ def sessions(args):
 
 
 def main(argv=None):
+    if os.name == "nt":
+        sys.exit("coldmemory runs on Linux, macOS and WSL. On Windows, install it inside WSL.")
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["mcp"]:
         from . import mcp_server
@@ -281,6 +293,8 @@ def main(argv=None):
     sub.add_argument("--scope", default="private")
     sub.add_argument("--backend", choices=("disk", "mock", "llama-server"), default="disk")
     sub.add_argument("--url")
+    sub.add_argument("--raw-fallback", action="store_true",
+                     help="on no verified match, grep raw logs under STORE/_events (50 ms budget)")
     sub.add_argument("query")
 
     sub = command("brief", brief, "print the L0 brief: newest rules and decisions with file:line, for a session hook",
@@ -327,11 +341,15 @@ def main(argv=None):
     usage.register(commands)
     review_cmd.register(commands)
     cartridge_bridge.register(commands)
-    from . import context_cmd, scorecard_cmd, seen_links, wip_state
+    from . import context_cmd, promote_cmd, scorecard_cmd, seen_links, slim_cmd, sync_links_cmd, wip_state, write_receipts
     context_cmd.register(commands)
+    promote_cmd.register(commands)
+    slim_cmd.register(commands)
     scorecard_cmd.register(commands)
     wip_state.register(commands)
     seen_links.register(commands)
+    sync_links_cmd.register(commands)
+    write_receipts.register(commands)
     for name in ("decide", "decisions", "forget"):
         commands.add_parser(name, add_help=False, help=f"decision ledger: python -m coldmemory.ledger {name} --help")
     commands.add_parser("recall", add_help=False,

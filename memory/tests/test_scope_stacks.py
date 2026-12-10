@@ -118,6 +118,20 @@ def test_single_scope_answers_and_schemas_are_unchanged(world):
         single.call_tool({"name": "memory_ask", "arguments": {"query": "kayak", "scope": "personal"}})
 
 
+def test_recorded_note_receipts_land_in_the_scope_that_was_written(world, monkeypatch):
+    from coldmemory import write_receipts
+
+    monkeypatch.delenv("COLDMEMORY_NO_USAGE_LOG", raising=False)
+    server = world.server(["orch:ro,auto", "coldvoice:rw,auto"])
+    server.memory_record_note("Tuner", "Keep amber.", [str(world.tmp / "coldvoice-vault/Voice Rules.md")])
+    with pytest.raises(ValueError, match="read-only"):
+        server.memory_record_note("Cap", "Keep two.", [str(world.tmp / "orch-vault/Review Rules.md")])
+    assert not (world.store / "_ledger/orch").exists()
+    rows = write_receipts.read(world.store, "coldvoice")
+    assert [(r["op"], r["target"], r["status"]) for r in rows] == [("record_note", "Tuner", "applied"),
+                                                                   ("record_note", "Cap", "failed")]
+
+
 def test_read_only_scopes_refuse_recorded_notes(world):
     server = world.server()
     with pytest.raises(ValueError, match="scope orch is read-only"):

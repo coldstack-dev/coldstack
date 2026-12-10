@@ -46,7 +46,7 @@ def write_private(path, text):
 
 def _weekly(args):
     card = scorecard.build_weekly_scorecard(scorecard.default_log_path(args.store), week_end=args.week_end,
-                                            days=args.days, config=args.config)
+                                            days=args.days, config=args.config, store=args.store)
     text = scorecard.RENDERERS[args.format](card)
     if args.out:
         write_private(args.out, text)

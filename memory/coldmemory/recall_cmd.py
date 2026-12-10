@@ -93,12 +93,14 @@ def _cartridge_evidence(decisions, quotes, max_words):
 
 def recall(query, *, store=None, scope=None, max_words=180, include_superseded=False, trust_key=(),
            local_unsigned=False, require_signed=False, cartridge=None, url=None, cartridge_dir=None, role=None,
-           rbac_policy=None):
+           rbac_policy=None, raw_fallback=False):
     """Decisions in force and file:line quotes for query, read from disk now.
 
     With cartridge set, the installed ColdCartridge served by a loopback cold-serve also answers from those quotes.
     With role set, only the scopes that role may read are searched (all of them when scope is None), and asking for
-    any other scope raises rbac.AccessDeniedError."""
+    any other scope raises rbac.AccessDeniedError. With raw_fallback set and no verified match, the raw logs under
+    STORE/_events are grepped within a 50 ms budget and listed apart from the verified quotes. Raw logs carry no scope,
+    so this runs only for the owner's own unsigned private store, never with a role or a signed or other scope."""
     from . import ledger, rbac
     from .citations import parse_citations
     from .mcp_server import Server, ledger_answer, resolve_unsigned
@@ -161,6 +163,12 @@ def recall(query, *, store=None, scope=None, max_words=180, include_superseded=F
         "raw_text": _bounded(raw_answer, max_words),
         "elapsed_ms": round((time.perf_counter() - started) * 1000, 3),
     }
+    if raw_fallback and not result["matched"] and role is None and unsigned and names == ["private"]:
+        from . import raw_log_fallback
+
+        result["raw_log"] = raw_log_fallback.search(store, query)
+        if result["raw_log"]:
+            result["raw_text"] += "\n" + raw_log_fallback.render(result["raw_log"])
     if cartridge is not None:
         import os
 
@@ -212,6 +220,8 @@ def main(argv=None):
     parser.add_argument("--url", help="cold-serve URL on loopback (default: $COLDMEMORY_CARTRIDGE_URL or "
                                       "http://127.0.0.1:8740)")
     parser.add_argument("--cartridge-dir", help="default: ${XDG_DATA_HOME:-~/.local/share}/coldstack/cartridges")
+    parser.add_argument("--raw-fallback", action="store_true",
+                        help="on no verified match, grep raw logs under STORE/_events (50 ms budget)")
     parser.add_argument("--json", action="store_true", help="print one JSON object")
     args = parser.parse_args(argv)
     try:
@@ -219,7 +229,7 @@ def main(argv=None):
                         include_superseded=args.include_superseded, trust_key=args.trust_key,
                         local_unsigned=args.local_unsigned, require_signed=args.require_signed,
                         cartridge=args.cartridge, url=args.url, cartridge_dir=args.cartridge_dir,
-                        role=args.role, rbac_policy=args.rbac)
+                        role=args.role, rbac_policy=args.rbac, raw_fallback=args.raw_fallback)
     except AccessDeniedError as error:
         sys.stderr.write(f"coldmemory: {scrub(str(error))}\n")
         sys.exit(2)
