@@ -1,0 +1,81 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "customer-support-escalation-desk-v1",
+  "status": "FAIL",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "9ffe5ad2035bfdc3cf9df5532aad817c2d37a3389deaf344c3aae425f304378d",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "customer-support-escalation-desk-v1-dev-v1",
+    "dataset_sha256": "923d68f25e9e32116e990cd0d99f09dc1df6e4a5fd712647aaab614043438421",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 85,
+    "clarify_rows": 15
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "0d13289192ea0eae27d46850e0afff95b182dc3bd5f0802406f79e57f2736d5f",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 85,
+      "total": 85,
+      "pct": 100.0
+    },
+    "human_fit": {
+      "passed": 85,
+      "total": 85,
+      "pct": 100.0,
+      "taste_mean": 91.838,
+      "voice_mean": 99.647,
+      "voice_copies": 1
+    },
+    "ship": {
+      "passed": 85,
+      "total": 85,
+      "pct": 100.0
+    },
+    "clarify": {
+      "asked": 0,
+      "total": 15,
+      "pct": 0.0,
+      "false_asks": 0,
+      "drafted_anyway": 15
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:27:55Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "0ee7ee9baf37bf30962a9f698f219c91255a63e1ecd31360ea8fde5de77ad10f",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [
+    "winners manifest gguf path missing on disk (stale path)"
+  ],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only customer-support-escalation-desk-v1"
+}

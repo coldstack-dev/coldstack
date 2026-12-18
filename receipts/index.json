@@ -1,0 +1,2070 @@
+{
+  "schema": "coldcartridge-eval-index/v1",
+  "generated_at": "2026-12-18T17:03:40Z",
+  "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+  "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+  "total": 51,
+  "pass_count": 44,
+  "fail_count": 7,
+  "entries": [
+    {
+      "slug": "aeo-citation-writer-v1",
+      "status": "PASS",
+      "checkpoint": "ep2_dpo",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "4f0e9acc7dfb290d0d325c2e1d539be000d5f50d200c290764a4cf98cfa85e27",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "aeo-citation-writer-v1-dev-v1",
+      "dataset_sha256": "33780a6f98406fc7c505c6bd289c340e2c8119e7f49e0e85f655d25a39bbcf5a",
+      "hard_gates": {
+        "passed": 59,
+        "total": 86,
+        "pct": 68.6
+      },
+      "human_fit": {
+        "passed": 72,
+        "total": 86,
+        "pct": 83.7,
+        "taste_mean": 88.105,
+        "voice_mean": 82.5,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 46,
+        "total": 86,
+        "pct": 53.5
+      },
+      "clarify": {
+        "asked": 14,
+        "total": 14,
+        "pct": 100.0,
+        "false_asks": 0,
+        "drafted_anyway": 0
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:10Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "aep-direct-mail-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "7b1ad9d85c1d3ae8739044156ed399e805634eee35361ae7c2d4db988cad6ee5",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "aep-direct-mail-v1-dev-v1",
+      "dataset_sha256": "9b35e120efc7d458b6d2c4ec07c768e992b9209c6ac95e778c491e9f7cbf8088",
+      "hard_gates": {
+        "passed": 68,
+        "total": 80,
+        "pct": 85.0
+      },
+      "human_fit": {
+        "passed": 80,
+        "total": 80,
+        "pct": 100.0,
+        "taste_mean": 83.755,
+        "voice_mean": 98.875,
+        "voice_copies": 3
+      },
+      "ship": {
+        "passed": 68,
+        "total": 80,
+        "pct": 85.0
+      },
+      "clarify": {
+        "asked": 20,
+        "total": 20,
+        "pct": 100.0,
+        "false_asks": 0,
+        "drafted_anyway": 0
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:38:17Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "brand-identity-guide-v1",
+      "status": "PASS",
+      "checkpoint": "ep2_dpo",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "bdfce3fc6f5fdaeff8f77dce451beb25bd72aab90b22d3ee5d7b976ec1f7cec5",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "brand-identity-guide-v1-dev-v1",
+      "dataset_sha256": "7e0a51d7cd74acd7e1931acd0d8d8f410278c779da255a2e080bbdcefdd68589",
+      "hard_gates": {
+        "passed": 85,
+        "total": 85,
+        "pct": 100.0
+      },
+      "human_fit": {
+        "passed": 80,
+        "total": 85,
+        "pct": 94.1,
+        "taste_mean": 95.289,
+        "voice_mean": 90.176,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 80,
+        "total": 85,
+        "pct": 94.1
+      },
+      "clarify": {
+        "asked": 4,
+        "total": 15,
+        "pct": 26.7,
+        "false_asks": 0,
+        "drafted_anyway": 11
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:07Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "campaign-orchestrator-v1",
+      "status": "FAIL",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "84ffb1e95f380b5e9c10470bebabdc03f4c31c28dd55edf78e13ceca12b1d590",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "campaign-orchestrator-v1-dev-v1",
+      "dataset_sha256": "3a8a28c3aacfca5c672378c814b6511c0f122470914273ab11c9511507145ae6",
+      "hard_gates": {
+        "passed": 85,
+        "total": 85,
+        "pct": 100.0
+      },
+      "human_fit": {
+        "passed": 85,
+        "total": 85,
+        "pct": 100.0,
+        "taste_mean": 97.216,
+        "voice_mean": 89.706,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 85,
+        "total": 85,
+        "pct": 100.0
+      },
+      "clarify": {
+        "asked": 1,
+        "total": 15,
+        "pct": 6.7,
+        "false_asks": 0,
+        "drafted_anyway": 14
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:27:55Z",
+      "samples_count": 3,
+      "gaps": [
+        "winners manifest gguf path missing on disk (stale path)"
+      ]
+    },
+    {
+      "slug": "case-study-writer-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "dde50d9c69cf5f5cd65d69e14b07a06e8b9a4c87dfb0150c54474e90e01d702c",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "case-study-writer-v1-dev-v1",
+      "dataset_sha256": "dec531331845529741315f71908960c8182eb4fbeac918525fdb3c0b4f3b89dd",
+      "hard_gates": {
+        "passed": 70,
+        "total": 70,
+        "pct": 100.0
+      },
+      "human_fit": {
+        "passed": 70,
+        "total": 70,
+        "pct": 100.0,
+        "taste_mean": 97.937,
+        "voice_mean": 96.5,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 70,
+        "total": 70,
+        "pct": 100.0
+      },
+      "clarify": {
+        "asked": 28,
+        "total": 30,
+        "pct": 93.3,
+        "false_asks": 0,
+        "drafted_anyway": 2
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:27:56Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "client-report-narrator-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "6fc0c7dd829e67a09e430a82c33e46828d47353a411c370d12ba4397681b4dc4",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "client-report-narrator-v1-dev-v1",
+      "dataset_sha256": "389f762c5bf2dbe9e12d38613caec9c07fc5e9415b8bc6ab04802c56430ab584",
+      "hard_gates": {
+        "passed": 72,
+        "total": 84,
+        "pct": 85.7
+      },
+      "human_fit": {
+        "passed": 74,
+        "total": 84,
+        "pct": 88.1,
+        "taste_mean": 78.812,
+        "voice_mean": 81.964,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 63,
+        "total": 84,
+        "pct": 75.0
+      },
+      "clarify": {
+        "asked": 16,
+        "total": 16,
+        "pct": 100.0,
+        "false_asks": 0,
+        "drafted_anyway": 0
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:38:16Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "cold-outreach-email-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "cc150a58ab142a2bdd51c61a311dc531f6794751a3ee4dda21a15a0c456fdbc0",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "cold-outreach-email-v1-dev-v1",
+      "dataset_sha256": "9cddac53dbaa3882b0d0a911023f70c39f66331e970426b502648f5f56b27bc8",
+      "hard_gates": {
+        "passed": 70,
+        "total": 79,
+        "pct": 88.6
+      },
+      "human_fit": {
+        "passed": 79,
+        "total": 79,
+        "pct": 100.0,
+        "taste_mean": 93.605,
+        "voice_mean": 84.367,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 70,
+        "total": 79,
+        "pct": 88.6
+      },
+      "clarify": {
+        "asked": 19,
+        "total": 21,
+        "pct": 90.5,
+        "false_asks": 0,
+        "drafted_anyway": 2
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:27:56Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "community-social-engagement-v1",
+      "status": "FAIL",
+      "checkpoint": "ep2_dpo",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "668c592ab3ec306222f5c801b7d9e1303944f02471656e6371cb2ded5f47653b",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "community-social-engagement-v1-dev-v1",
+      "dataset_sha256": "8626966ddd421d83b2130006af7b616149834ea03369614b2a1c5d06ac51ecfe",
+      "hard_gates": {
+        "passed": 85,
+        "total": 85,
+        "pct": 100.0
+      },
+      "human_fit": {
+        "passed": 85,
+        "total": 85,
+        "pct": 100.0,
+        "taste_mean": 99.598,
+        "voice_mean": 98.412,
+        "voice_copies": 4
+      },
+      "ship": {
+        "passed": 85,
+        "total": 85,
+        "pct": 100.0
+      },
+      "clarify": {
+        "asked": 0,
+        "total": 15,
+        "pct": 0.0,
+        "false_asks": 0,
+        "drafted_anyway": 15
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:08Z",
+      "samples_count": 3,
+      "gaps": [
+        "winners manifest gguf path missing on disk (stale path)",
+        "winners manifest sha256 (c360197c90bc) != fleet adapter sha256 (668c592ab3ec)"
+      ]
+    },
+    {
+      "slug": "competitive-research-battlecard-v1",
+      "status": "FAIL",
+      "checkpoint": "ep2_dpo",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "efab1690961f654b49b3f627a7e6a4c391f6161bd004dcb9a9299431d32a4379",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "competitive-research-battlecard-v1-dev-v1",
+      "dataset_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hard_gates": {
+        "passed": 0,
+        "total": 0,
+        "pct": null
+      },
+      "human_fit": {
+        "passed": 0,
+        "total": 0,
+        "pct": null,
+        "taste_mean": null,
+        "voice_mean": null,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 0,
+        "total": 0,
+        "pct": null
+      },
+      "clarify": {
+        "asked": 0,
+        "total": 0,
+        "pct": null,
+        "false_asks": 0,
+        "drafted_anyway": 0
+      },
+      "machine": "unverified",
+      "evaluated_at": "2026-12-17T21:47:14Z",
+      "samples_count": 0,
+      "gaps": [
+        "winners manifest sha256 (c2e854da9d6d) != fleet adapter sha256 (efab1690961f)",
+        "no scores.json matching live fleet adapter sha256 (efab1690961f); competitive-research-battlecard-v1-ep2_dpo.scores.json belongs to a different sha256"
+      ]
+    },
+    {
+      "slug": "content-calendar-editorial-planner-v1",
+      "status": "PASS",
+      "checkpoint": "ep2_dpo",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "520dae74a2e025253faf1f9046346634b6241e5a9ac7b8aa031e199f05e1224a",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "content-calendar-editorial-planner-v1-dev-v1",
+      "dataset_sha256": "bb0d307976ecb75e809aff105015227295a416a9284c9eafd459e7cfc14bc971",
+      "hard_gates": {
+        "passed": 85,
+        "total": 85,
+        "pct": 100.0
+      },
+      "human_fit": {
+        "passed": 84,
+        "total": 85,
+        "pct": 98.8,
+        "taste_mean": 96.268,
+        "voice_mean": 90.059,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 84,
+        "total": 85,
+        "pct": 98.8
+      },
+      "clarify": {
+        "asked": 10,
+        "total": 15,
+        "pct": 66.7,
+        "false_asks": 0,
+        "drafted_anyway": 5
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:07Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "creative-direction-design-brief-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "ca0fa628407a6dcab5411fc2d91e40fa9b13433c5edde495a35d02d442746eac",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "creative-direction-design-brief-v1-dev-v1",
+      "dataset_sha256": "a4b471a6229734b46d45fd8b597dd1faa5298fb183f246d9fbf7745f9433caa3",
+      "hard_gates": {
+        "passed": 83,
+        "total": 83,
+        "pct": 100.0
+      },
+      "human_fit": {
+        "passed": 82,
+        "total": 83,
+        "pct": 98.8,
+        "taste_mean": 96.041,
+        "voice_mean": 88.916,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 82,
+        "total": 83,
+        "pct": 98.8
+      },
+      "clarify": {
+        "asked": 14,
+        "total": 17,
+        "pct": 82.4,
+        "false_asks": 0,
+        "drafted_anyway": 3
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:27:55Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "crm-automation-architect-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "dd795ac5c9aa1c7151b4053eb230761db57d30701066426fc2bef57e4cc92309",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "crm-automation-architect-v1-dev-v1",
+      "dataset_sha256": "71034ceeb50edbdb3e4ade506c9a74abb8eaeb603ae6ddc4dee89341defe1716",
+      "hard_gates": {
+        "passed": 84,
+        "total": 85,
+        "pct": 98.8
+      },
+      "human_fit": {
+        "passed": 85,
+        "total": 85,
+        "pct": 100.0,
+        "taste_mean": 99.991,
+        "voice_mean": 100,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 84,
+        "total": 85,
+        "pct": 98.8
+      },
+      "clarify": {
+        "asked": 15,
+        "total": 15,
+        "pct": 100.0,
+        "false_asks": 0,
+        "drafted_anyway": 0
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:27:54Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "crm-nurture-sequence-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "b1ed525b7350375dfc68042957d171a2d26d7ada444835bf86efe065d0fa7d8c",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "crm-nurture-sequence-v1-dev-v1",
+      "dataset_sha256": "94fe6ef80dea9063333d21329d56423bfff92f3f09e9000033486d16ce0a5e50",
+      "hard_gates": {
+        "passed": 69,
+        "total": 84,
+        "pct": 82.1
+      },
+      "human_fit": {
+        "passed": 72,
+        "total": 84,
+        "pct": 85.7,
+        "taste_mean": 93.655,
+        "voice_mean": 94.881,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 64,
+        "total": 84,
+        "pct": 76.2
+      },
+      "clarify": {
+        "asked": 16,
+        "total": 16,
+        "pct": 100.0,
+        "false_asks": 0,
+        "drafted_anyway": 0
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:27:56Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "customer-support-escalation-desk-v1",
+      "status": "FAIL",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "9ffe5ad2035bfdc3cf9df5532aad817c2d37a3389deaf344c3aae425f304378d",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "customer-support-escalation-desk-v1-dev-v1",
+      "dataset_sha256": "923d68f25e9e32116e990cd0d99f09dc1df6e4a5fd712647aaab614043438421",
+      "hard_gates": {
+        "passed": 85,
+        "total": 85,
+        "pct": 100.0
+      },
+      "human_fit": {
+        "passed": 85,
+        "total": 85,
+        "pct": 100.0,
+        "taste_mean": 91.838,
+        "voice_mean": 99.647,
+        "voice_copies": 1
+      },
+      "ship": {
+        "passed": 85,
+        "total": 85,
+        "pct": 100.0
+      },
+      "clarify": {
+        "asked": 0,
+        "total": 15,
+        "pct": 0.0,
+        "false_asks": 0,
+        "drafted_anyway": 15
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:27:55Z",
+      "samples_count": 3,
+      "gaps": [
+        "winners manifest gguf path missing on disk (stale path)"
+      ]
+    },
+    {
+      "slug": "data-analysis-dashboard-narrator-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "1ccd1423acdae0cbdcd1ad0983348a93a1a60f9870eadd9146073b2dedbed391",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "data-analysis-dashboard-narrator-v1-dev-v1",
+      "dataset_sha256": "c2a9c3800f7292cafe6287a371e6d1c985bcb944b06e8653a3eeba822b83b015",
+      "hard_gates": {
+        "passed": 84,
+        "total": 85,
+        "pct": 98.8
+      },
+      "human_fit": {
+        "passed": 85,
+        "total": 85,
+        "pct": 100.0,
+        "taste_mean": 90.713,
+        "voice_mean": 90.529,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 84,
+        "total": 85,
+        "pct": 98.8
+      },
+      "clarify": {
+        "asked": 14,
+        "total": 15,
+        "pct": 93.3,
+        "false_asks": 0,
+        "drafted_anyway": 1
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:27:55Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "direct-mail-general-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "b02d56ff3c3932b393170b5ebaf18f646a6041a9246eb2d542d2d687ae4a959c",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "direct-mail-general-v1-dev-v1",
+      "dataset_sha256": "210e4b8b5e44c50916545d5e42a466bcefc6e8426c73d5911fac71d2422dfd0d",
+      "hard_gates": {
+        "passed": 86,
+        "total": 88,
+        "pct": 97.7
+      },
+      "human_fit": {
+        "passed": 84,
+        "total": 88,
+        "pct": 95.5,
+        "taste_mean": 95.016,
+        "voice_mean": 86.477,
+        "voice_copies": 1
+      },
+      "ship": {
+        "passed": 82,
+        "total": 88,
+        "pct": 93.2
+      },
+      "clarify": {
+        "asked": 12,
+        "total": 12,
+        "pct": 100.0,
+        "false_asks": 0,
+        "drafted_anyway": 0
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:27:56Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "event-campaign-producer-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "cff382852c980a2387d828f584b697589951f2db1120e8d8a1cd1d326f70783b",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "event-campaign-producer-v1-dev-v1",
+      "dataset_sha256": "da0303f0aeb4787891210b1a85efd14e321b18d562fd2de8fbf4123a29441378",
+      "hard_gates": {
+        "passed": 83,
+        "total": 84,
+        "pct": 98.8
+      },
+      "human_fit": {
+        "passed": 82,
+        "total": 84,
+        "pct": 97.6,
+        "taste_mean": 97.602,
+        "voice_mean": 92.952,
+        "voice_copies": 13
+      },
+      "ship": {
+        "passed": 82,
+        "total": 84,
+        "pct": 97.6
+      },
+      "clarify": {
+        "asked": 16,
+        "total": 16,
+        "pct": 100.0,
+        "false_asks": 0,
+        "drafted_anyway": 0
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:23Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "financial-variance-analyst-v1",
+      "status": "PASS",
+      "checkpoint": "ep2_dpo",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "3ee6cc385e4c6189df0aa94485b26eb9960effa4e1eac8d98acc9dac54f5db58",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "financial-variance-analyst-v1-dev-v1",
+      "dataset_sha256": "d485399e7c232dc7484baad9f2a3ef717e5f3bcaff5e7a55f90bb5b0ea3be1fd",
+      "hard_gates": {
+        "passed": 85,
+        "total": 85,
+        "pct": 100.0
+      },
+      "human_fit": {
+        "passed": 85,
+        "total": 85,
+        "pct": 100.0,
+        "taste_mean": 96.861,
+        "voice_mean": 94.647,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 85,
+        "total": 85,
+        "pct": 100.0
+      },
+      "clarify": {
+        "asked": 15,
+        "total": 15,
+        "pct": 100.0,
+        "false_asks": 0,
+        "drafted_anyway": 0
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:35Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "finra-sec-advisor-v1",
+      "status": "FAIL",
+      "checkpoint": "ep2_dpo",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "ae2e749d9296461e56fc9b8bebbf26e8142c444fcf8c2c0ef9f48c7d4edd89a3",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "finra-sec-advisor-v1-dev-v1",
+      "dataset_sha256": "dd8da2c6e7fcb038c9b75933a5d0d3e0c9fd2a206fb0317abaae41d6970beddf",
+      "hard_gates": {
+        "passed": 26,
+        "total": 90,
+        "pct": 28.9
+      },
+      "human_fit": {
+        "passed": 90,
+        "total": 90,
+        "pct": 100.0,
+        "taste_mean": 90.693,
+        "voice_mean": 99.167,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 26,
+        "total": 90,
+        "pct": 28.9
+      },
+      "clarify": {
+        "asked": 7,
+        "total": 10,
+        "pct": 70.0,
+        "false_asks": 0,
+        "drafted_anyway": 3
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:38:27Z",
+      "samples_count": 3,
+      "gaps": [
+        "winners manifest gguf path missing on disk (stale path)",
+        "winners manifest sha256 (3f12a73c8eff) != fleet adapter sha256 (ae2e749d9296)"
+      ]
+    },
+    {
+      "slug": "google-ads-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "47e4aff657b0eb703594b140cefde962e90778ac2e2519c2bd1dfad62c99245d",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "google-ads-v1-dev-v1",
+      "dataset_sha256": "5de612e998dbf8a7a6cf4260f00d4e33fa0999a82413cb6ff12abe245773ab68",
+      "hard_gates": {
+        "passed": 26,
+        "total": 82,
+        "pct": 31.7
+      },
+      "human_fit": {
+        "passed": 77,
+        "total": 82,
+        "pct": 93.9,
+        "taste_mean": 96.393,
+        "voice_mean": 94.756,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 25,
+        "total": 82,
+        "pct": 30.5
+      },
+      "clarify": {
+        "asked": 18,
+        "total": 18,
+        "pct": 100.0,
+        "false_asks": 0,
+        "drafted_anyway": 0
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:20Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "google-business-post-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "b92cd01cea105a6a4c39ab6f7de7cc3239c112f60d29015d962d9a7d801fdfb9",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "google-business-post-v1-dev-v1",
+      "dataset_sha256": "95cd286cdcb53ecf5010c4403d78906aa2b75873fca5d40aeed64d370691fe5e",
+      "hard_gates": {
+        "passed": 74,
+        "total": 78,
+        "pct": 94.9
+      },
+      "human_fit": {
+        "passed": 76,
+        "total": 78,
+        "pct": 97.4,
+        "taste_mean": 88.943,
+        "voice_mean": 92.208,
+        "voice_copies": 1
+      },
+      "ship": {
+        "passed": 73,
+        "total": 78,
+        "pct": 93.6
+      },
+      "clarify": {
+        "asked": 22,
+        "total": 22,
+        "pct": 100.0,
+        "false_asks": 0,
+        "drafted_anyway": 0
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:38:17Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "governance-privacy-compliance-v1",
+      "status": "PASS",
+      "checkpoint": "ep2_dpo",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "a178b7bfdb3ebbd90640ad833fbc03635596db64fae2f1e22875e60631c8f218",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "governance-privacy-compliance-v1-dev-v1",
+      "dataset_sha256": "2cdf247d6c36dbe9b19e68dfb7dc7490057b97ac4ec2e63fcdee523b3333bc12",
+      "hard_gates": {
+        "passed": 85,
+        "total": 85,
+        "pct": 100.0
+      },
+      "human_fit": {
+        "passed": 81,
+        "total": 85,
+        "pct": 95.3,
+        "taste_mean": 92.986,
+        "voice_mean": 93,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 81,
+        "total": 85,
+        "pct": 95.3
+      },
+      "clarify": {
+        "asked": 14,
+        "total": 15,
+        "pct": 93.3,
+        "false_asks": 0,
+        "drafted_anyway": 1
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:35Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "healthcare-compliance-guard-v1",
+      "status": "PASS",
+      "checkpoint": "ep2_dpo",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "d2c2b402d59cfe9ab16f22ae30912617bf5762741399d3d8d993b7a93d22d1d3",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "healthcare-compliance-guard-v1-dev-v1",
+      "dataset_sha256": "4862c0db5c0412a327c13ce81b03089c975c55c311b5a1bdaacab811b45c6720",
+      "hard_gates": {
+        "passed": 78,
+        "total": 84,
+        "pct": 92.9
+      },
+      "human_fit": {
+        "passed": 82,
+        "total": 84,
+        "pct": 97.6,
+        "taste_mean": 85.321,
+        "voice_mean": 95.06,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 77,
+        "total": 84,
+        "pct": 91.7
+      },
+      "clarify": {
+        "asked": 15,
+        "total": 16,
+        "pct": 93.8,
+        "false_asks": 0,
+        "drafted_anyway": 1
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:38:26Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "hiring-interview-rubric-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "0c224141468fcc22645b212fe74c133f39229a6d597f7a07cabe8274d04205cc",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "hiring-interview-rubric-v1-dev-v1",
+      "dataset_sha256": "50e7df18ad5eb241c7719ae684579c8e403aafe801b050a1f354941124966a6c",
+      "hard_gates": {
+        "passed": 81,
+        "total": 82,
+        "pct": 98.8
+      },
+      "human_fit": {
+        "passed": 81,
+        "total": 82,
+        "pct": 98.8,
+        "taste_mean": 89.844,
+        "voice_mean": 100,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 81,
+        "total": 82,
+        "pct": 98.8
+      },
+      "clarify": {
+        "asked": 17,
+        "total": 18,
+        "pct": 94.4,
+        "false_asks": 0,
+        "drafted_anyway": 1
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:23Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "home-services-local-growth-v1",
+      "status": "PASS",
+      "checkpoint": "ep2_dpo",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "794fab90effedfae2cdfa71f91123ce076fc97ffd45fc96f321a3fd6450c81fe",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "home-services-local-growth-v1-dev-v1",
+      "dataset_sha256": "37e250eb8cb8e652a9d1fc91d7ecf7ec221930d5cf9ae7d24e4dd806d39ee493",
+      "hard_gates": {
+        "passed": 85,
+        "total": 86,
+        "pct": 98.8
+      },
+      "human_fit": {
+        "passed": 84,
+        "total": 86,
+        "pct": 97.7,
+        "taste_mean": 87.881,
+        "voice_mean": 95.581,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 83,
+        "total": 86,
+        "pct": 96.5
+      },
+      "clarify": {
+        "asked": 13,
+        "total": 14,
+        "pct": 92.9,
+        "false_asks": 0,
+        "drafted_anyway": 1
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:38:25Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "knowledge-management-sop-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "29502bd1372f8e51f552f5838fca59f5c63b55f72ac33a357cef1369b59ddec2",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "knowledge-management-sop-v1-dev-v1",
+      "dataset_sha256": "3953a50e7fe6803149986f5afa45333d1205463e96ab2e517db16904648a96a8",
+      "hard_gates": {
+        "passed": 83,
+        "total": 83,
+        "pct": 100.0
+      },
+      "human_fit": {
+        "passed": 83,
+        "total": 83,
+        "pct": 100.0,
+        "taste_mean": 94.304,
+        "voice_mean": 94.518,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 83,
+        "total": 83,
+        "pct": 100.0
+      },
+      "clarify": {
+        "asked": 16,
+        "total": 17,
+        "pct": 94.1,
+        "false_asks": 0,
+        "drafted_anyway": 1
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:23Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "landing-page-cro-v1",
+      "status": "PASS",
+      "checkpoint": "ep2_dpo",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "757e698933050944923c29622c00c34b7939654581fc7234542658ff6c24b6a8",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "landing-page-cro-v1-dev-v1",
+      "dataset_sha256": "7dc08320a26083023f1e3c7bde97b3cd0947467564be5e0c75a7780a7baafd27",
+      "hard_gates": {
+        "passed": 67,
+        "total": 80,
+        "pct": 83.8
+      },
+      "human_fit": {
+        "passed": 69,
+        "total": 80,
+        "pct": 86.2,
+        "taste_mean": 90.153,
+        "voice_mean": 94.312,
+        "voice_copies": 1
+      },
+      "ship": {
+        "passed": 63,
+        "total": 80,
+        "pct": 78.8
+      },
+      "clarify": {
+        "asked": 19,
+        "total": 20,
+        "pct": 95.0,
+        "false_asks": 0,
+        "drafted_anyway": 1
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:40Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "legal-bar-ad-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "e5c47e29738874e3813bfd80c4adda8f7058ca36c0f0c8d748346bbef5fdd1b9",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "legal-bar-ad-v1-dev-v1",
+      "dataset_sha256": "70bd127b520819b503dde442c32bf79e0fdfecea19be97010bf7fb100e398d29",
+      "hard_gates": {
+        "passed": 84,
+        "total": 92,
+        "pct": 91.3
+      },
+      "human_fit": {
+        "passed": 87,
+        "total": 92,
+        "pct": 94.6,
+        "taste_mean": 90.223,
+        "voice_mean": 94.31,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 84,
+        "total": 92,
+        "pct": 91.3
+      },
+      "clarify": {
+        "asked": 7,
+        "total": 8,
+        "pct": 87.5,
+        "false_asks": 5,
+        "drafted_anyway": 1
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:38:18Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "legal-contract-clause-review-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "0ce1d077e8ab3fc7b4aa7daf244bc330a728663c687eb37af3be233a0768b6ae",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "legal-contract-clause-review-v1-dev-v1",
+      "dataset_sha256": "773b2869cc0d36a93057eb4ebf8321ecdfe2165159318106ebc1738cf2c9c6ee",
+      "hard_gates": {
+        "passed": 81,
+        "total": 85,
+        "pct": 95.3
+      },
+      "human_fit": {
+        "passed": 76,
+        "total": 85,
+        "pct": 89.4,
+        "taste_mean": 88.095,
+        "voice_mean": 97.143,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 73,
+        "total": 85,
+        "pct": 85.9
+      },
+      "clarify": {
+        "asked": 0,
+        "total": 15,
+        "pct": 0.0,
+        "false_asks": 0,
+        "drafted_anyway": 15
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:24Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "linkedin-post-v1",
+      "status": "PASS",
+      "checkpoint": "ep2_dpo",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "89152355b35923100c21f1b1fc0d98f03e7f1d4ffe95c2b9c7477c28f057bd5f",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "linkedin-post-v1-dev-v1",
+      "dataset_sha256": "fd796972f9e1e3629e6667148340b18145ba2414e1c3d22009be89a2de9f7924",
+      "hard_gates": {
+        "passed": 44,
+        "total": 79,
+        "pct": 55.7
+      },
+      "human_fit": {
+        "passed": 77,
+        "total": 79,
+        "pct": 97.5,
+        "taste_mean": 86.838,
+        "voice_mean": 97.722,
+        "voice_copies": 1
+      },
+      "ship": {
+        "passed": 43,
+        "total": 79,
+        "pct": 54.4
+      },
+      "clarify": {
+        "asked": 21,
+        "total": 21,
+        "pct": 100.0,
+        "false_asks": 0,
+        "drafted_anyway": 0
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:41Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "meeting-executive-brief-v1",
+      "status": "FAIL",
+      "checkpoint": "ep2_dpo",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "e4ab799ec9e0b4d93ae836c16d13b01ff9ea95345f87c2c109361de7d9b14332",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "meeting-executive-brief-v1-dev-v1",
+      "dataset_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hard_gates": {
+        "passed": 0,
+        "total": 0,
+        "pct": null
+      },
+      "human_fit": {
+        "passed": 0,
+        "total": 0,
+        "pct": null,
+        "taste_mean": null,
+        "voice_mean": null,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 0,
+        "total": 0,
+        "pct": null
+      },
+      "clarify": {
+        "asked": 0,
+        "total": 0,
+        "pct": null,
+        "false_asks": 0,
+        "drafted_anyway": 0
+      },
+      "machine": "unverified",
+      "evaluated_at": "2026-12-17T21:47:14Z",
+      "samples_count": 0,
+      "gaps": [
+        "winners manifest sha256 (a1a0bbcc2a81) != fleet adapter sha256 (e4ab799ec9e0)",
+        "no scores.json matching live fleet adapter sha256 (e4ab799ec9e0); meeting-executive-brief-v1-ep2_dpo.scores.json belongs to a different sha256"
+      ]
+    },
+    {
+      "slug": "meta-ads-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "245dd9cd5205d00ec2d6444f08ed20650e2bea07dce991f303f71ce309e7cc0c",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "meta-ads-v1-dev-v1",
+      "dataset_sha256": "f57135dfa0f8d5a1ac5124c921fd2feb984d8d59c160667ac157ac7917500215",
+      "hard_gates": {
+        "passed": 65,
+        "total": 79,
+        "pct": 82.3
+      },
+      "human_fit": {
+        "passed": 79,
+        "total": 79,
+        "pct": 100.0,
+        "taste_mean": 97.025,
+        "voice_mean": 98.291,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 65,
+        "total": 79,
+        "pct": 82.3
+      },
+      "clarify": {
+        "asked": 21,
+        "total": 21,
+        "pct": 100.0,
+        "false_asks": 0,
+        "drafted_anyway": 0
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:25Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "newsletter-repurposer-v1",
+      "status": "PASS",
+      "checkpoint": "ep2_dpo",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "9f8c2057b6f61a6e4b4c9a80672ee6ea7182b00e515679383223542c337b6fde",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "newsletter-repurposer-v1-dev-v1",
+      "dataset_sha256": "d3c50e6ad48536793b1e0d7916f7827821b477c794a35cddfe884dbdfa16e3d3",
+      "hard_gates": {
+        "passed": 83,
+        "total": 94,
+        "pct": 88.3
+      },
+      "human_fit": {
+        "passed": 71,
+        "total": 94,
+        "pct": 75.5,
+        "taste_mean": 79.359,
+        "voice_mean": 89.301,
+        "voice_copies": 6
+      },
+      "ship": {
+        "passed": 62,
+        "total": 94,
+        "pct": 66.0
+      },
+      "clarify": {
+        "asked": 4,
+        "total": 6,
+        "pct": 66.7,
+        "false_asks": 0,
+        "drafted_anyway": 2
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:29:10Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "paid-ad-copy-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "026b6fc14e9bff4ba5d38e540ec8f43607296718e72e09a506ea56dcbb49f185",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "paid-ad-copy-v1-dev-v1",
+      "dataset_sha256": "b4c057c8a3ce322cf8e09fb5f292172cd1a8b806a2cdf0e6fc2108b85294b3a0",
+      "hard_gates": {
+        "passed": 80,
+        "total": 82,
+        "pct": 97.6
+      },
+      "human_fit": {
+        "passed": 82,
+        "total": 82,
+        "pct": 100.0,
+        "taste_mean": 91.002,
+        "voice_mean": 93.171,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 80,
+        "total": 82,
+        "pct": 97.6
+      },
+      "clarify": {
+        "asked": 18,
+        "total": 18,
+        "pct": 100.0,
+        "false_asks": 0,
+        "drafted_anyway": 0
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:49Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "podcast-show-notes-producer-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "891f8896448c254d3168125bef6d076d44bec135f671b1b6c1a2d4502e3f638d",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "podcast-show-notes-producer-v1-dev-v1",
+      "dataset_sha256": "538dc47ff9ede6f575b66980f4986b00fc02342114de12dce0407bf6a96bc579",
+      "hard_gates": {
+        "passed": 85,
+        "total": 86,
+        "pct": 98.8
+      },
+      "human_fit": {
+        "passed": 81,
+        "total": 86,
+        "pct": 94.2,
+        "taste_mean": 97.285,
+        "voice_mean": 99.647,
+        "voice_copies": 1
+      },
+      "ship": {
+        "passed": 81,
+        "total": 86,
+        "pct": 94.2
+      },
+      "clarify": {
+        "asked": 14,
+        "total": 14,
+        "pct": 100.0,
+        "false_asks": 0,
+        "drafted_anyway": 0
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:51Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "product-discovery-prd-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "2a47280421aa15ad6d2e70279c0b9d80c816ed8f2ea4082228c88214fc6877a5",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "product-discovery-prd-v1-dev-v1",
+      "dataset_sha256": "f040a8b5813b1b80352c5e0b743f81feef225c9192ab6c49d12b80e3ea408670",
+      "hard_gates": {
+        "passed": 78,
+        "total": 83,
+        "pct": 94.0
+      },
+      "human_fit": {
+        "passed": 81,
+        "total": 83,
+        "pct": 97.6,
+        "taste_mean": 86.812,
+        "voice_mean": 100,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 77,
+        "total": 83,
+        "pct": 92.8
+      },
+      "clarify": {
+        "asked": 10,
+        "total": 17,
+        "pct": 58.8,
+        "false_asks": 1,
+        "drafted_anyway": 7
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:50Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "quarterly-business-review-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "988dc3070f5306f6fba605a9c9e39f8f6113671f14c538b7482f00a403a605b3",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "quarterly-business-review-v1-dev-v1",
+      "dataset_sha256": "265ec748a6bdd11c12e5b604ed295ea85f5b5502251097bf363c0bff135b74fd",
+      "hard_gates": {
+        "passed": 68,
+        "total": 84,
+        "pct": 81.0
+      },
+      "human_fit": {
+        "passed": 80,
+        "total": 84,
+        "pct": 95.2,
+        "taste_mean": 85.357,
+        "voice_mean": 89.107,
+        "voice_copies": 8
+      },
+      "ship": {
+        "passed": 66,
+        "total": 84,
+        "pct": 78.6
+      },
+      "clarify": {
+        "asked": 15,
+        "total": 16,
+        "pct": 93.8,
+        "false_asks": 0,
+        "drafted_anyway": 1
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:38:20Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "review-reputation-manager-v1",
+      "status": "PASS",
+      "checkpoint": "ep2_dpo",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "21f35b30260366a527379cde3d926a8255599468150e947fce2815cca705aa95",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "review-reputation-manager-v1-dev-v1",
+      "dataset_sha256": "ad442205bc53020a82f1c698c3933ea012a60c01f2bd56fa19931b68b0544cfb",
+      "hard_gates": {
+        "passed": 78,
+        "total": 81,
+        "pct": 96.3
+      },
+      "human_fit": {
+        "passed": 78,
+        "total": 81,
+        "pct": 96.3,
+        "taste_mean": 87.123,
+        "voice_mean": 92.531,
+        "voice_copies": 12
+      },
+      "ship": {
+        "passed": 75,
+        "total": 81,
+        "pct": 92.6
+      },
+      "clarify": {
+        "asked": 17,
+        "total": 19,
+        "pct": 89.5,
+        "false_asks": 0,
+        "drafted_anyway": 2
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:38:27Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "sales-call-proposal-followup-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "1e66f1599a1ffc6323ddcb8dad92387cea3dd6754318c9c7765a6f3cddcd6dc5",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "sales-call-proposal-followup-v1-dev-v1",
+      "dataset_sha256": "f9067a97c7513e4ffbd0df9ba0ff4a356d6a7062198a49cecd7d18358d91ca5f",
+      "hard_gates": {
+        "passed": 66,
+        "total": 78,
+        "pct": 84.6
+      },
+      "human_fit": {
+        "passed": 77,
+        "total": 78,
+        "pct": 98.7,
+        "taste_mean": 89.897,
+        "voice_mean": 89.744,
+        "voice_copies": 1
+      },
+      "ship": {
+        "passed": 66,
+        "total": 78,
+        "pct": 84.6
+      },
+      "clarify": {
+        "asked": 22,
+        "total": 22,
+        "pct": 100.0,
+        "false_asks": 0,
+        "drafted_anyway": 0
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:51Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "sales-collateral-deck-writer-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "3492a8b9afcb631c10d5c15dae76f51a866cbd1c4b35faec85992d8270111970",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "sales-collateral-deck-writer-v1-dev-v1",
+      "dataset_sha256": "e61511d78255c57cc05e9ab38e3a3557ed8c9052c70241b64736bb04339adbb7",
+      "hard_gates": {
+        "passed": 81,
+        "total": 84,
+        "pct": 96.4
+      },
+      "human_fit": {
+        "passed": 78,
+        "total": 84,
+        "pct": 92.9,
+        "taste_mean": 92.528,
+        "voice_mean": 78.457,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 78,
+        "total": 84,
+        "pct": 92.9
+      },
+      "clarify": {
+        "asked": 16,
+        "total": 16,
+        "pct": 100.0,
+        "false_asks": 1,
+        "drafted_anyway": 0
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:53Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "sales-ops-account-brief-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "43be863ddb2f3b0ec18933f8f7a93aa55786a747f2088bf36878818cc702b75c",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "sales-ops-account-brief-v1-dev-v1",
+      "dataset_sha256": "90f349358704afdef52f0b9ca909cb7f8a637d9f8d6f679b7586a0ecab2b7b66",
+      "hard_gates": {
+        "passed": 84,
+        "total": 84,
+        "pct": 100.0
+      },
+      "human_fit": {
+        "passed": 84,
+        "total": 84,
+        "pct": 100.0,
+        "taste_mean": 93.481,
+        "voice_mean": 88.333,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 84,
+        "total": 84,
+        "pct": 100.0
+      },
+      "clarify": {
+        "asked": 16,
+        "total": 16,
+        "pct": 100.0,
+        "false_asks": 0,
+        "drafted_anyway": 0
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:51Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "seo-local-page-v1",
+      "status": "PASS",
+      "checkpoint": "ep2_dpo",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "a8a4f6787e9311d2fdf7ec5ed17ab702fdb6848791bd623a51c1b55ded28b108",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "seo-local-page-v1-dev-v1",
+      "dataset_sha256": "d6634666f606eae0ab980e0da6f294032e8561c5cb02f2ad609d6815cf798a0b",
+      "hard_gates": {
+        "passed": 36,
+        "total": 82,
+        "pct": 43.9
+      },
+      "human_fit": {
+        "passed": 64,
+        "total": 82,
+        "pct": 78.0,
+        "taste_mean": 86.64,
+        "voice_mean": 97.037,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 35,
+        "total": 82,
+        "pct": 42.7
+      },
+      "clarify": {
+        "asked": 18,
+        "total": 18,
+        "pct": 100.0,
+        "false_asks": 0,
+        "drafted_anyway": 0
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:29:12Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "social-graphic-ad-design-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "1f4bad49020cedb25c40b59d4f66f03f933c5469be262262c5001c1095298652",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "social-graphic-ad-design-v1-dev-v1",
+      "dataset_sha256": "a0c9b2e06d6931b540662275464517c6704621a583eaf723d2715914078e1836",
+      "hard_gates": {
+        "passed": 82,
+        "total": 85,
+        "pct": 96.5
+      },
+      "human_fit": {
+        "passed": 85,
+        "total": 85,
+        "pct": 100.0,
+        "taste_mean": 82.009,
+        "voice_mean": 86.765,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 82,
+        "total": 85,
+        "pct": 96.5
+      },
+      "clarify": {
+        "asked": 13,
+        "total": 15,
+        "pct": 86.7,
+        "false_asks": 0,
+        "drafted_anyway": 2
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:54Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "storybrand-v2",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "4a4b674da734eccfda39658db6e1fd55e55ee046786609f9176e251784d180e6",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "storybrand-v2-dev-v1",
+      "dataset_sha256": "179c9936fd81a0fc5f6e7f205b4297d4343dff1fdec09ffc7808c442061b2b31",
+      "hard_gates": {
+        "passed": 84,
+        "total": 85,
+        "pct": 98.8
+      },
+      "human_fit": {
+        "passed": 84,
+        "total": 85,
+        "pct": 98.8,
+        "taste_mean": 99.355,
+        "voice_mean": 100,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 83,
+        "total": 85,
+        "pct": 97.6
+      },
+      "clarify": {
+        "asked": 0,
+        "total": 15,
+        "pct": 0.0,
+        "false_asks": 0,
+        "drafted_anyway": 15
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:54Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "thumbnail-director-v1",
+      "status": "PASS",
+      "checkpoint": "ep2_dpo",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "e57ee5caad0e6a0850dd3fb3f5a475d630a0bf36d3808cbf05cf89033cdd268e",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "thumbnail-director-v1-dev-v1",
+      "dataset_sha256": "bf2474404da61093e699cd8daa74369614a0375d0583d63f68a2d8e799c959de",
+      "hard_gates": {
+        "passed": 83,
+        "total": 85,
+        "pct": 97.6
+      },
+      "human_fit": {
+        "passed": 77,
+        "total": 85,
+        "pct": 90.6,
+        "taste_mean": 83.6,
+        "voice_mean": 100,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 77,
+        "total": 85,
+        "pct": 90.6
+      },
+      "clarify": {
+        "asked": 11,
+        "total": 15,
+        "pct": 73.3,
+        "false_asks": 0,
+        "drafted_anyway": 4
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:29:07Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "tv-radio-script-v1",
+      "status": "PASS",
+      "checkpoint": "ep2_dpo",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "1bf05ec1b4b6fecdd3100669b091b64ff94d3b3c823bcfd1fa881f74e9d72e5f",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "tv-radio-script-v1-dev-v1",
+      "dataset_sha256": "fb18319940b910b8414baf03d144f1e366073f58d847fe2c62fcdb0866886303",
+      "hard_gates": {
+        "passed": 76,
+        "total": 84,
+        "pct": 90.5
+      },
+      "human_fit": {
+        "passed": 82,
+        "total": 84,
+        "pct": 97.6,
+        "taste_mean": 96.556,
+        "voice_mean": 95.366,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 76,
+        "total": 84,
+        "pct": 90.5
+      },
+      "clarify": {
+        "asked": 10,
+        "total": 16,
+        "pct": 62.5,
+        "false_asks": 0,
+        "drafted_anyway": 5
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:29:08Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "ux-research-synthesis-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "f33e289a8da136879a1b46da8914a43f1ea5102c4b126dec69d0da2b56a7b42d",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "ux-research-synthesis-v1-dev-v1",
+      "dataset_sha256": "1bf1b7fababf7a39de3368e9df9a9fd7e7707d07bf968a491ae597a1fd354fbc",
+      "hard_gates": {
+        "passed": 86,
+        "total": 86,
+        "pct": 100.0
+      },
+      "human_fit": {
+        "passed": 86,
+        "total": 86,
+        "pct": 100.0,
+        "taste_mean": 99.23,
+        "voice_mean": 100,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 86,
+        "total": 86,
+        "pct": 100.0
+      },
+      "clarify": {
+        "asked": 14,
+        "total": 14,
+        "pct": 100.0,
+        "false_asks": 0,
+        "drafted_anyway": 0
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:28:55Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "video-script-hook-v1",
+      "status": "PASS",
+      "checkpoint": "ep2_dpo",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "78de7038441b83384642cff19cfdc8dd135c5d8d3041c15c06f5dc6435034959",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "video-script-hook-v1-dev-v1",
+      "dataset_sha256": "ba32ca7db62195730e5b8e77b11ccdfbc0e136ee9140b9826556512f8f0dec6d",
+      "hard_gates": {
+        "passed": 85,
+        "total": 86,
+        "pct": 98.8
+      },
+      "human_fit": {
+        "passed": 86,
+        "total": 86,
+        "pct": 100.0,
+        "taste_mean": 82.942,
+        "voice_mean": 91.744,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 85,
+        "total": 86,
+        "pct": 98.8
+      },
+      "clarify": {
+        "asked": 14,
+        "total": 14,
+        "pct": 100.0,
+        "false_asks": 0,
+        "drafted_anyway": 0
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:29:10Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "website-ui-design-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "a12ea00551e0d26cd89493f707e1c1eb4dd66bf78c56d69392c55ec4e7b11f24",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "website-ui-design-v1-dev-v1",
+      "dataset_sha256": "d7ad98026583e9e977671d5a0e125542e44d0aa3061e167c99501551a866f3f8",
+      "hard_gates": {
+        "passed": 81,
+        "total": 86,
+        "pct": 94.2
+      },
+      "human_fit": {
+        "passed": 82,
+        "total": 86,
+        "pct": 95.3,
+        "taste_mean": 88.148,
+        "voice_mean": 100,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 79,
+        "total": 86,
+        "pct": 91.9
+      },
+      "clarify": {
+        "asked": 13,
+        "total": 14,
+        "pct": 92.9,
+        "false_asks": 0,
+        "drafted_anyway": 1
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:29:20Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "x-post-thread-v1",
+      "status": "PASS",
+      "checkpoint": "ep2",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "b1c16935fe34a382556e6ec8308f8a4f5bc3f06953ccbf6b54b18d75c808b293",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "x-post-thread-v1-dev-v1",
+      "dataset_sha256": "a5ea909a8e79827eebd2712e9336ea45e1ea74db5021497e6f662beec48a29b9",
+      "hard_gates": {
+        "passed": 90,
+        "total": 91,
+        "pct": 98.9
+      },
+      "human_fit": {
+        "passed": 91,
+        "total": 91,
+        "pct": 100.0,
+        "taste_mean": 90.211,
+        "voice_mean": 99.67,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 90,
+        "total": 91,
+        "pct": 98.9
+      },
+      "clarify": {
+        "asked": 8,
+        "total": 9,
+        "pct": 88.9,
+        "false_asks": 0,
+        "drafted_anyway": 1
+      },
+      "machine": "ecohash-rtx-pro-6000",
+      "evaluated_at": "2026-12-16T14:29:22Z",
+      "samples_count": 3,
+      "gaps": []
+    },
+    {
+      "slug": "youtube-metadata-pack-v1",
+      "status": "FAIL",
+      "checkpoint": "ep2_dpo",
+      "adapter_bytes": 19582432,
+      "adapter_sha256": "1b14812ac77c9578436653e8c0d840fa97c00f4883f9162641143d5ea76a5297",
+      "base_model": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+      "base_sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+      "eval_set_id": "youtube-metadata-pack-v1-dev-v1",
+      "dataset_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hard_gates": {
+        "passed": 0,
+        "total": 0,
+        "pct": null
+      },
+      "human_fit": {
+        "passed": 0,
+        "total": 0,
+        "pct": null,
+        "taste_mean": null,
+        "voice_mean": null,
+        "voice_copies": 0
+      },
+      "ship": {
+        "passed": 0,
+        "total": 0,
+        "pct": null
+      },
+      "clarify": {
+        "asked": 0,
+        "total": 0,
+        "pct": null,
+        "false_asks": 0,
+        "drafted_anyway": 0
+      },
+      "machine": "unverified",
+      "evaluated_at": "2026-12-17T21:49:22Z",
+      "samples_count": 0,
+      "gaps": [
+        "winners manifest sha256 (b8fba26a1ba0) != fleet adapter sha256 (1b14812ac77c)",
+        "no scores.json matching live fleet adapter sha256 (1b14812ac77c); youtube-metadata-pack-v1-ep2_dpo.scores.json belongs to a different sha256"
+      ]
+    }
+  ]
+}

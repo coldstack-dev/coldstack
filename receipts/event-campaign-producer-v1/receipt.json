@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "event-campaign-producer-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "cff382852c980a2387d828f584b697589951f2db1120e8d8a1cd1d326f70783b",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "event-campaign-producer-v1-dev-v1",
+    "dataset_sha256": "da0303f0aeb4787891210b1a85efd14e321b18d562fd2de8fbf4123a29441378",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 84,
+    "clarify_rows": 16
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "8012b7a58eb2f77cba32465bf4768338ef377baabd7d36f2615bcd82eb1ba1e7",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 83,
+      "total": 84,
+      "pct": 98.8
+    },
+    "human_fit": {
+      "passed": 82,
+      "total": 84,
+      "pct": 97.6,
+      "taste_mean": 97.602,
+      "voice_mean": 92.952,
+      "voice_copies": 13
+    },
+    "ship": {
+      "passed": 82,
+      "total": 84,
+      "pct": 97.6
+    },
+    "clarify": {
+      "asked": 16,
+      "total": 16,
+      "pct": 100.0,
+      "false_asks": 0,
+      "drafted_anyway": 0
+    },
+    "eos": {
+      "passed": 99,
+      "total": 100,
+      "pct": 99.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:28:23Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "d989dcc258a4eca07a0912298708b2131d2b4b6027f137a8cc917fa4866c6685",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only event-campaign-producer-v1"
+}

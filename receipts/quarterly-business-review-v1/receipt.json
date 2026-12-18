@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "quarterly-business-review-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "988dc3070f5306f6fba605a9c9e39f8f6113671f14c538b7482f00a403a605b3",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "quarterly-business-review-v1-dev-v1",
+    "dataset_sha256": "265ec748a6bdd11c12e5b604ed295ea85f5b5502251097bf363c0bff135b74fd",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 84,
+    "clarify_rows": 16
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "8fb25782a4bbebb6ffc1d547cf76c452de36d5441a442c88ffa47c978e10b963",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 68,
+      "total": 84,
+      "pct": 81.0
+    },
+    "human_fit": {
+      "passed": 80,
+      "total": 84,
+      "pct": 95.2,
+      "taste_mean": 85.357,
+      "voice_mean": 89.107,
+      "voice_copies": 8
+    },
+    "ship": {
+      "passed": 66,
+      "total": 84,
+      "pct": 78.6
+    },
+    "clarify": {
+      "asked": 15,
+      "total": 16,
+      "pct": 93.8,
+      "false_asks": 0,
+      "drafted_anyway": 1
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:38:20Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "6f8425bc1f85f5ba34cbdd8c9fc65f4b43205be3cb992a457215973a26112e2c",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only quarterly-business-review-v1"
+}

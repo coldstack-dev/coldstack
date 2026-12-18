@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "video-script-hook-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2_dpo",
+    "bytes": 19582432,
+    "sha256": "78de7038441b83384642cff19cfdc8dd135c5d8d3041c15c06f5dc6435034959",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "video-script-hook-v1-dev-v1",
+    "dataset_sha256": "ba32ca7db62195730e5b8e77b11ccdfbc0e136ee9140b9826556512f8f0dec6d",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 86,
+    "clarify_rows": 14
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "d48fbe3433d7a36d2aceccb838a0204a03a02d8fc9d74ce55d808ca4a26bf7a3",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 85,
+      "total": 86,
+      "pct": 98.8
+    },
+    "human_fit": {
+      "passed": 86,
+      "total": 86,
+      "pct": 100.0,
+      "taste_mean": 82.942,
+      "voice_mean": 91.744,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 85,
+      "total": 86,
+      "pct": 98.8
+    },
+    "clarify": {
+      "asked": 14,
+      "total": 14,
+      "pct": 100.0,
+      "false_asks": 0,
+      "drafted_anyway": 0
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:29:10Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "d1c14edf503a29795d0047ee301d2f2269c801c2331f604268d793a70efd3af9",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only video-script-hook-v1"
+}

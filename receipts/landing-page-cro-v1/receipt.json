@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "landing-page-cro-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2_dpo",
+    "bytes": 19582432,
+    "sha256": "757e698933050944923c29622c00c34b7939654581fc7234542658ff6c24b6a8",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "landing-page-cro-v1-dev-v1",
+    "dataset_sha256": "7dc08320a26083023f1e3c7bde97b3cd0947467564be5e0c75a7780a7baafd27",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 80,
+    "clarify_rows": 20
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "387c52e9dc3fbf30aa2577efd9c1420e620ac6adc2e4f93953b152a034ecc8d7",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 67,
+      "total": 80,
+      "pct": 83.8
+    },
+    "human_fit": {
+      "passed": 69,
+      "total": 80,
+      "pct": 86.2,
+      "taste_mean": 90.153,
+      "voice_mean": 94.312,
+      "voice_copies": 1
+    },
+    "ship": {
+      "passed": 63,
+      "total": 80,
+      "pct": 78.8
+    },
+    "clarify": {
+      "asked": 19,
+      "total": 20,
+      "pct": 95.0,
+      "false_asks": 0,
+      "drafted_anyway": 1
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:28:40Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "08a942b844f58d46ea8481cf0e65ad60845bbd11950d2b0d8216199c2b40c61d",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only landing-page-cro-v1"
+}

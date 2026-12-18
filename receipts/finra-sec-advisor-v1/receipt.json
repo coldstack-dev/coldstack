@@ -1,0 +1,82 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "finra-sec-advisor-v1",
+  "status": "FAIL",
+  "adapter": {
+    "checkpoint": "ep2_dpo",
+    "bytes": 19582432,
+    "sha256": "ae2e749d9296461e56fc9b8bebbf26e8142c444fcf8c2c0ef9f48c7d4edd89a3",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "finra-sec-advisor-v1-dev-v1",
+    "dataset_sha256": "dd8da2c6e7fcb038c9b75933a5d0d3e0c9fd2a206fb0317abaae41d6970beddf",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 90,
+    "clarify_rows": 10
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "49d6e150318e9e0fed1dd95924e10a32404296fe0b773996cdf94fa7d002fc1a",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 26,
+      "total": 90,
+      "pct": 28.9
+    },
+    "human_fit": {
+      "passed": 90,
+      "total": 90,
+      "pct": 100.0,
+      "taste_mean": 90.693,
+      "voice_mean": 99.167,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 26,
+      "total": 90,
+      "pct": 28.9
+    },
+    "clarify": {
+      "asked": 7,
+      "total": 10,
+      "pct": 70.0,
+      "false_asks": 0,
+      "drafted_anyway": 3
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:38:27Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "672d49cefef7be70807a83ad62e8dc3ebdf36d15f5fddf493b4b8f23005787ae",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [
+    "winners manifest gguf path missing on disk (stale path)",
+    "winners manifest sha256 (3f12a73c8eff) != fleet adapter sha256 (ae2e749d9296)"
+  ],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only finra-sec-advisor-v1"
+}

@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "x-post-thread-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "b1c16935fe34a382556e6ec8308f8a4f5bc3f06953ccbf6b54b18d75c808b293",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "x-post-thread-v1-dev-v1",
+    "dataset_sha256": "a5ea909a8e79827eebd2712e9336ea45e1ea74db5021497e6f662beec48a29b9",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 91,
+    "clarify_rows": 9
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "5a03152805a906ca0a8ba6a33fc0038a09b433edd00e4d28715e1988210d25e7",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 90,
+      "total": 91,
+      "pct": 98.9
+    },
+    "human_fit": {
+      "passed": 91,
+      "total": 91,
+      "pct": 100.0,
+      "taste_mean": 90.211,
+      "voice_mean": 99.67,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 90,
+      "total": 91,
+      "pct": 98.9
+    },
+    "clarify": {
+      "asked": 8,
+      "total": 9,
+      "pct": 88.9,
+      "false_asks": 0,
+      "drafted_anyway": 1
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:29:22Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "b931437cdff523aeb40ba56dd3f0db1e63f016d5b6bc450e9777a080eef3e9df",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only x-post-thread-v1"
+}

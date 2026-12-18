@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "home-services-local-growth-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2_dpo",
+    "bytes": 19582432,
+    "sha256": "794fab90effedfae2cdfa71f91123ce076fc97ffd45fc96f321a3fd6450c81fe",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "home-services-local-growth-v1-dev-v1",
+    "dataset_sha256": "37e250eb8cb8e652a9d1fc91d7ecf7ec221930d5cf9ae7d24e4dd806d39ee493",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 86,
+    "clarify_rows": 14
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "73514d5f997317f2f1fac025c509b1a7fe1d748bd0f6083ba6fd07502e6c1a36",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 85,
+      "total": 86,
+      "pct": 98.8
+    },
+    "human_fit": {
+      "passed": 84,
+      "total": 86,
+      "pct": 97.7,
+      "taste_mean": 87.881,
+      "voice_mean": 95.581,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 83,
+      "total": 86,
+      "pct": 96.5
+    },
+    "clarify": {
+      "asked": 13,
+      "total": 14,
+      "pct": 92.9,
+      "false_asks": 0,
+      "drafted_anyway": 1
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:38:25Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "1f45e2de375c77c5151b9f03740ee0f46c038e48cc38f0897641d4f319fcf3bd",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only home-services-local-growth-v1"
+}

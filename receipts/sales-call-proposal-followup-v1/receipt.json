@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "sales-call-proposal-followup-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "1e66f1599a1ffc6323ddcb8dad92387cea3dd6754318c9c7765a6f3cddcd6dc5",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "sales-call-proposal-followup-v1-dev-v1",
+    "dataset_sha256": "f9067a97c7513e4ffbd0df9ba0ff4a356d6a7062198a49cecd7d18358d91ca5f",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 78,
+    "clarify_rows": 22
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "aea639d36dfd16b92785f2fb8bf241215ebf4db13b3931d58bd83e5e2ac16312",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 66,
+      "total": 78,
+      "pct": 84.6
+    },
+    "human_fit": {
+      "passed": 77,
+      "total": 78,
+      "pct": 98.7,
+      "taste_mean": 89.897,
+      "voice_mean": 89.744,
+      "voice_copies": 1
+    },
+    "ship": {
+      "passed": 66,
+      "total": 78,
+      "pct": 84.6
+    },
+    "clarify": {
+      "asked": 22,
+      "total": 22,
+      "pct": 100.0,
+      "false_asks": 0,
+      "drafted_anyway": 0
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:28:51Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "411ad8c7941b3a76636ccfaabaf3f5daa8c62a2ec472e9da43416c3ff89dfb0f",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only sales-call-proposal-followup-v1"
+}

@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "review-reputation-manager-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2_dpo",
+    "bytes": 19582432,
+    "sha256": "21f35b30260366a527379cde3d926a8255599468150e947fce2815cca705aa95",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "review-reputation-manager-v1-dev-v1",
+    "dataset_sha256": "ad442205bc53020a82f1c698c3933ea012a60c01f2bd56fa19931b68b0544cfb",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 81,
+    "clarify_rows": 19
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "98bdc3c28d05fde51d6f5e6a2ca78bddaed3038525a2f41d8332ed30528e10a1",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 78,
+      "total": 81,
+      "pct": 96.3
+    },
+    "human_fit": {
+      "passed": 78,
+      "total": 81,
+      "pct": 96.3,
+      "taste_mean": 87.123,
+      "voice_mean": 92.531,
+      "voice_copies": 12
+    },
+    "ship": {
+      "passed": 75,
+      "total": 81,
+      "pct": 92.6
+    },
+    "clarify": {
+      "asked": 17,
+      "total": 19,
+      "pct": 89.5,
+      "false_asks": 0,
+      "drafted_anyway": 2
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:38:27Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "7122911b1562b0a93c07d7fb6c659168a404bde569c561b4a71ffe34e7500139",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only review-reputation-manager-v1"
+}

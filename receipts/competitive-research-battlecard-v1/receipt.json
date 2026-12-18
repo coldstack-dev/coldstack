@@ -1,0 +1,82 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "competitive-research-battlecard-v1",
+  "status": "FAIL",
+  "adapter": {
+    "checkpoint": "ep2_dpo",
+    "bytes": 19582432,
+    "sha256": "efab1690961f654b49b3f627a7e6a4c391f6161bd004dcb9a9299431d32a4379",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "unverified"
+  },
+  "eval": {
+    "eval_set_id": "competitive-research-battlecard-v1-dev-v1",
+    "dataset_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "seed": 42,
+    "rows": 0,
+    "draft_rows": 0,
+    "clarify_rows": 0
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "0000000000000000000000000000000000000000000000000000000000000000",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 0,
+      "total": 0,
+      "pct": null
+    },
+    "human_fit": {
+      "passed": 0,
+      "total": 0,
+      "pct": null,
+      "taste_mean": null,
+      "voice_mean": null,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 0,
+      "total": 0,
+      "pct": null
+    },
+    "clarify": {
+      "asked": 0,
+      "total": 0,
+      "pct": null,
+      "false_asks": 0,
+      "drafted_anyway": 0
+    },
+    "eos": {
+      "passed": 0,
+      "total": 0,
+      "pct": null
+    }
+  },
+  "evaluated_at": "2026-12-17T21:47:14Z",
+  "machine": "unverified",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "samples_count": 0,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [
+    "winners manifest sha256 (c2e854da9d6d) != fleet adapter sha256 (efab1690961f)",
+    "no scores.json matching live fleet adapter sha256 (efab1690961f); competitive-research-battlecard-v1-ep2_dpo.scores.json belongs to a different sha256"
+  ],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only competitive-research-battlecard-v1"
+}

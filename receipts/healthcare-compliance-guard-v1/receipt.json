@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "healthcare-compliance-guard-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2_dpo",
+    "bytes": 19582432,
+    "sha256": "d2c2b402d59cfe9ab16f22ae30912617bf5762741399d3d8d993b7a93d22d1d3",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "healthcare-compliance-guard-v1-dev-v1",
+    "dataset_sha256": "4862c0db5c0412a327c13ce81b03089c975c55c311b5a1bdaacab811b45c6720",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 84,
+    "clarify_rows": 16
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "4d4210eccbd5461376239e4e673856e2d0da723e5b64ec7278a02b1da61c4543",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 78,
+      "total": 84,
+      "pct": 92.9
+    },
+    "human_fit": {
+      "passed": 82,
+      "total": 84,
+      "pct": 97.6,
+      "taste_mean": 85.321,
+      "voice_mean": 95.06,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 77,
+      "total": 84,
+      "pct": 91.7
+    },
+    "clarify": {
+      "asked": 15,
+      "total": 16,
+      "pct": 93.8,
+      "false_asks": 0,
+      "drafted_anyway": 1
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:38:26Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "8460ad1b8791def09f3cc8bc8bcffc0372ad698c88d97e3fa55e2f6af0c2ae26",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only healthcare-compliance-guard-v1"
+}

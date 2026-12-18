@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "storybrand-v2",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "4a4b674da734eccfda39658db6e1fd55e55ee046786609f9176e251784d180e6",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "storybrand-v2-dev-v1",
+    "dataset_sha256": "179c9936fd81a0fc5f6e7f205b4297d4343dff1fdec09ffc7808c442061b2b31",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 85,
+    "clarify_rows": 15
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "a68b0d6db47ec948f86c84db604eaec671388b55a1605a22fdb0519171c3d921",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 84,
+      "total": 85,
+      "pct": 98.8
+    },
+    "human_fit": {
+      "passed": 84,
+      "total": 85,
+      "pct": 98.8,
+      "taste_mean": 99.355,
+      "voice_mean": 100,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 83,
+      "total": 85,
+      "pct": 97.6
+    },
+    "clarify": {
+      "asked": 0,
+      "total": 15,
+      "pct": 0.0,
+      "false_asks": 0,
+      "drafted_anyway": 15
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:28:54Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "a8457fbc3e32fd5265cde2be41d68d3db0968e91024bd652d7ac51c7a66c3937",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only storybrand-v2"
+}

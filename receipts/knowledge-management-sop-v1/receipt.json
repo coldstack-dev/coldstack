@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "knowledge-management-sop-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "29502bd1372f8e51f552f5838fca59f5c63b55f72ac33a357cef1369b59ddec2",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "knowledge-management-sop-v1-dev-v1",
+    "dataset_sha256": "3953a50e7fe6803149986f5afa45333d1205463e96ab2e517db16904648a96a8",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 83,
+    "clarify_rows": 17
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "47291d618686ddccb66730400f81923d1f0a7c6842abda1d71a389a77ae0df0d",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 83,
+      "total": 83,
+      "pct": 100.0
+    },
+    "human_fit": {
+      "passed": 83,
+      "total": 83,
+      "pct": 100.0,
+      "taste_mean": 94.304,
+      "voice_mean": 94.518,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 83,
+      "total": 83,
+      "pct": 100.0
+    },
+    "clarify": {
+      "asked": 16,
+      "total": 17,
+      "pct": 94.1,
+      "false_asks": 0,
+      "drafted_anyway": 1
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:28:23Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "6b1816e31eda2585945f8bcbb30ecf32d506af35b39fd6a190c78f69d0ff2de9",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only knowledge-management-sop-v1"
+}

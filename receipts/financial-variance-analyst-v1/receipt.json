@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "financial-variance-analyst-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2_dpo",
+    "bytes": 19582432,
+    "sha256": "3ee6cc385e4c6189df0aa94485b26eb9960effa4e1eac8d98acc9dac54f5db58",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "financial-variance-analyst-v1-dev-v1",
+    "dataset_sha256": "d485399e7c232dc7484baad9f2a3ef717e5f3bcaff5e7a55f90bb5b0ea3be1fd",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 85,
+    "clarify_rows": 15
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "4bc8bcfda5d3f1ca4f880faf3e42c371ad08c8b304a793b07702a203a4f2283c",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 85,
+      "total": 85,
+      "pct": 100.0
+    },
+    "human_fit": {
+      "passed": 85,
+      "total": 85,
+      "pct": 100.0,
+      "taste_mean": 96.861,
+      "voice_mean": 94.647,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 85,
+      "total": 85,
+      "pct": 100.0
+    },
+    "clarify": {
+      "asked": 15,
+      "total": 15,
+      "pct": 100.0,
+      "false_asks": 0,
+      "drafted_anyway": 0
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:28:35Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "65855ccef9cca9d3ec20c15d4d9cf7258419220053bdac84d7d93adea4d9e9df",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only financial-variance-analyst-v1"
+}

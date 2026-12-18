@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "sales-ops-account-brief-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "43be863ddb2f3b0ec18933f8f7a93aa55786a747f2088bf36878818cc702b75c",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "sales-ops-account-brief-v1-dev-v1",
+    "dataset_sha256": "90f349358704afdef52f0b9ca909cb7f8a637d9f8d6f679b7586a0ecab2b7b66",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 84,
+    "clarify_rows": 16
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "3245b387a131800df8c89db7de13d4d19e7b51a92d5c05ad8cce1f06bd660031",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 84,
+      "total": 84,
+      "pct": 100.0
+    },
+    "human_fit": {
+      "passed": 84,
+      "total": 84,
+      "pct": 100.0,
+      "taste_mean": 93.481,
+      "voice_mean": 88.333,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 84,
+      "total": 84,
+      "pct": 100.0
+    },
+    "clarify": {
+      "asked": 16,
+      "total": 16,
+      "pct": 100.0,
+      "false_asks": 0,
+      "drafted_anyway": 0
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:28:51Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "c2b20425a33d52c53ecbdb4020f7227192b15df678d604e01e6fe3fee9c3bed9",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only sales-ops-account-brief-v1"
+}

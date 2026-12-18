@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "hiring-interview-rubric-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "0c224141468fcc22645b212fe74c133f39229a6d597f7a07cabe8274d04205cc",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "hiring-interview-rubric-v1-dev-v1",
+    "dataset_sha256": "50e7df18ad5eb241c7719ae684579c8e403aafe801b050a1f354941124966a6c",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 82,
+    "clarify_rows": 18
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "67bcb287ff6954cdeb68ba17f8921adffb6aabcf08979746da414a285d405322",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 81,
+      "total": 82,
+      "pct": 98.8
+    },
+    "human_fit": {
+      "passed": 81,
+      "total": 82,
+      "pct": 98.8,
+      "taste_mean": 89.844,
+      "voice_mean": 100,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 81,
+      "total": 82,
+      "pct": 98.8
+    },
+    "clarify": {
+      "asked": 17,
+      "total": 18,
+      "pct": 94.4,
+      "false_asks": 0,
+      "drafted_anyway": 1
+    },
+    "eos": {
+      "passed": 99,
+      "total": 100,
+      "pct": 99.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:28:23Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "b7279525ede389a3518e4264d5840fba420f086d5e4250c9b5a1c6639e949ea4",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only hiring-interview-rubric-v1"
+}

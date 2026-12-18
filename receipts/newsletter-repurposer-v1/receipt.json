@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "newsletter-repurposer-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2_dpo",
+    "bytes": 19582432,
+    "sha256": "9f8c2057b6f61a6e4b4c9a80672ee6ea7182b00e515679383223542c337b6fde",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "newsletter-repurposer-v1-dev-v1",
+    "dataset_sha256": "d3c50e6ad48536793b1e0d7916f7827821b477c794a35cddfe884dbdfa16e3d3",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 94,
+    "clarify_rows": 6
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "5e0b303d393589ac5e0717af2166c9e0e672d812c15bba5fa502f58afbc3e076",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 83,
+      "total": 94,
+      "pct": 88.3
+    },
+    "human_fit": {
+      "passed": 71,
+      "total": 94,
+      "pct": 75.5,
+      "taste_mean": 79.359,
+      "voice_mean": 89.301,
+      "voice_copies": 6
+    },
+    "ship": {
+      "passed": 62,
+      "total": 94,
+      "pct": 66.0
+    },
+    "clarify": {
+      "asked": 4,
+      "total": 6,
+      "pct": 66.7,
+      "false_asks": 0,
+      "drafted_anyway": 2
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:29:10Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "86c1416034095f20545803ba1d712762076ad240a19868e4aff7c3249189dbfa",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only newsletter-repurposer-v1"
+}

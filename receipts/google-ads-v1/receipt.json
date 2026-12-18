@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "google-ads-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "47e4aff657b0eb703594b140cefde962e90778ac2e2519c2bd1dfad62c99245d",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "google-ads-v1-dev-v1",
+    "dataset_sha256": "5de612e998dbf8a7a6cf4260f00d4e33fa0999a82413cb6ff12abe245773ab68",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 82,
+    "clarify_rows": 18
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "c1c9044fa7dea83579c20910130e3bd6a025b393f5e346943cb74551c758a17e",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 26,
+      "total": 82,
+      "pct": 31.7
+    },
+    "human_fit": {
+      "passed": 77,
+      "total": 82,
+      "pct": 93.9,
+      "taste_mean": 96.393,
+      "voice_mean": 94.756,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 25,
+      "total": 82,
+      "pct": 30.5
+    },
+    "clarify": {
+      "asked": 18,
+      "total": 18,
+      "pct": 100.0,
+      "false_asks": 0,
+      "drafted_anyway": 0
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:28:20Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "bc7b557e30aa66bc9d274db3150f79f0a00668c294f34e2b2ec70d74d2f06873",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only google-ads-v1"
+}

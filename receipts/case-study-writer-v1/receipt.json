@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "case-study-writer-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "dde50d9c69cf5f5cd65d69e14b07a06e8b9a4c87dfb0150c54474e90e01d702c",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "case-study-writer-v1-dev-v1",
+    "dataset_sha256": "dec531331845529741315f71908960c8182eb4fbeac918525fdb3c0b4f3b89dd",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 70,
+    "clarify_rows": 30
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "d6d6c95c50d0995ebe713ecbdcb5c7b64ad59b656ef3f70756d05f0c03d52443",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 70,
+      "total": 70,
+      "pct": 100.0
+    },
+    "human_fit": {
+      "passed": 70,
+      "total": 70,
+      "pct": 100.0,
+      "taste_mean": 97.937,
+      "voice_mean": 96.5,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 70,
+      "total": 70,
+      "pct": 100.0
+    },
+    "clarify": {
+      "asked": 28,
+      "total": 30,
+      "pct": 93.3,
+      "false_asks": 0,
+      "drafted_anyway": 2
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:27:56Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "d514deba0a5a1e06c5cad624d0307770d9f4bae28ea0bd49cfc4ee1105378814",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only case-study-writer-v1"
+}

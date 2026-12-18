@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "podcast-show-notes-producer-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "891f8896448c254d3168125bef6d076d44bec135f671b1b6c1a2d4502e3f638d",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "podcast-show-notes-producer-v1-dev-v1",
+    "dataset_sha256": "538dc47ff9ede6f575b66980f4986b00fc02342114de12dce0407bf6a96bc579",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 86,
+    "clarify_rows": 14
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "906c5ca529a64b5ae6e929a5018da42f0074c259677d7b1363d970de122ee60c",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 85,
+      "total": 86,
+      "pct": 98.8
+    },
+    "human_fit": {
+      "passed": 81,
+      "total": 86,
+      "pct": 94.2,
+      "taste_mean": 97.285,
+      "voice_mean": 99.647,
+      "voice_copies": 1
+    },
+    "ship": {
+      "passed": 81,
+      "total": 86,
+      "pct": 94.2
+    },
+    "clarify": {
+      "asked": 14,
+      "total": 14,
+      "pct": 100.0,
+      "false_asks": 0,
+      "drafted_anyway": 0
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:28:51Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "ab010c72ecf819416f7302babbeab6fb72a3bf3fda022d02a75cc1774e5a73f3",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only podcast-show-notes-producer-v1"
+}

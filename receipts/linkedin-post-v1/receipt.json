@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "linkedin-post-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2_dpo",
+    "bytes": 19582432,
+    "sha256": "89152355b35923100c21f1b1fc0d98f03e7f1d4ffe95c2b9c7477c28f057bd5f",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "linkedin-post-v1-dev-v1",
+    "dataset_sha256": "fd796972f9e1e3629e6667148340b18145ba2414e1c3d22009be89a2de9f7924",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 79,
+    "clarify_rows": 21
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "269d32837a3f7d4a3aa0e6563da000d10c64106adf046dabc867ce0604731296",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 44,
+      "total": 79,
+      "pct": 55.7
+    },
+    "human_fit": {
+      "passed": 77,
+      "total": 79,
+      "pct": 97.5,
+      "taste_mean": 86.838,
+      "voice_mean": 97.722,
+      "voice_copies": 1
+    },
+    "ship": {
+      "passed": 43,
+      "total": 79,
+      "pct": 54.4
+    },
+    "clarify": {
+      "asked": 21,
+      "total": 21,
+      "pct": 100.0,
+      "false_asks": 0,
+      "drafted_anyway": 0
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:28:41Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "1e479465ffcbb1115a69b8613830d51ea461c26cd5a6c4e7ed5ed5c42a06b577",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only linkedin-post-v1"
+}

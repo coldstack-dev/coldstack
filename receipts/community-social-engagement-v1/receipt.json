@@ -1,0 +1,82 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "community-social-engagement-v1",
+  "status": "FAIL",
+  "adapter": {
+    "checkpoint": "ep2_dpo",
+    "bytes": 19582432,
+    "sha256": "668c592ab3ec306222f5c801b7d9e1303944f02471656e6371cb2ded5f47653b",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "community-social-engagement-v1-dev-v1",
+    "dataset_sha256": "8626966ddd421d83b2130006af7b616149834ea03369614b2a1c5d06ac51ecfe",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 85,
+    "clarify_rows": 15
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "3f6cf3732345cf58f784f2099cd3f8d1ebf341c4f58321da77669a567ea47325",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 85,
+      "total": 85,
+      "pct": 100.0
+    },
+    "human_fit": {
+      "passed": 85,
+      "total": 85,
+      "pct": 100.0,
+      "taste_mean": 99.598,
+      "voice_mean": 98.412,
+      "voice_copies": 4
+    },
+    "ship": {
+      "passed": 85,
+      "total": 85,
+      "pct": 100.0
+    },
+    "clarify": {
+      "asked": 0,
+      "total": 15,
+      "pct": 0.0,
+      "false_asks": 0,
+      "drafted_anyway": 15
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:28:08Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "3d100cb29955549740edd68e5ab0ea9bc8fc9110d651ad3506d03afcc47995f6",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [
+    "winners manifest gguf path missing on disk (stale path)",
+    "winners manifest sha256 (c360197c90bc) != fleet adapter sha256 (668c592ab3ec)"
+  ],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only community-social-engagement-v1"
+}

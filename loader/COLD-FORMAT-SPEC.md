@@ -212,3 +212,60 @@ failures (`INVALID_JSON`, `MALFORMED_ENVELOPE`, `MISSING_ATTESTATION`), it retur
 - File reads never follow symlinks, never block on FIFOs, and never leave the given root.
 - No network access happens unless explicitly requested, and never before the signature authenticates.
 - A valid signature proves who signed and that bytes are unchanged. It does not prove an adapter is safe or useful.
+
+## 8. Public per-cartridge eval receipt directory (`receipts/`)
+
+Public evaluation receipts follow a one-folder-per-cartridge layout (`sandflow-evals` style) so any reviewer can audit claims offline without access to commercial adapter weights or private training data:
+
+```text
+receipts/
+  index.json              # Machine-readable catalog of all evaluated cartridges
+  INDEX.md                # Top-level Markdown table sortable by column (never cards)
+  <slug>/
+    receipt.json          # Per-cartridge receipt (reuses coldcartridge-eval/v1 concepts)
+    samples.jsonl         # Public-safe, fictional-only graded output samples
+    README.md             # Single-row summary table for this cartridge
+```
+
+### 8.1 `receipts/<slug>/receipt.json`
+
+Each `receipt.json` MUST be strict JSON (no duplicate keys, no `NaN`/`Infinity`) and MUST contain:
+
+| Field | Description |
+| --- | --- |
+| `schema` | `"coldcartridge-eval/v1"` |
+| `slug` | Cartridge slug (`^(?:[a-z0-9][a-z0-9-]{0,63})$`) |
+| `status` | `"PASS"` or `"FAIL"` |
+| `adapter` | `checkpoint`, `bytes` (integer >= 1), `sha256` (64 lowercase hex), `format` (`"gguf"`), and optional `rank`, `alpha`, `tensors` |
+| `base_model` | `name`, `architecture`, `sha256` (64 lowercase hex), `runtime` |
+| `eval` | `eval_set_id`, `dataset_sha256` (64 lowercase hex), `seed` (int), `rows`, `draft_rows`, `clarify_rows` |
+| `grader` | `id`, `version` (SHA-256 of grader/judge code), `hard_gate_rule`, `human_fit_rule` |
+| `metrics` | `hard_gates` (`passed`, `total`, `pct`), `human_fit` (`passed`, `total`, `pct`, `taste_mean`, `voice_mean`, `voice_copies`), `ship` (`passed`, `total`, `pct`), `clarify` (`asked`, `total`, `pct`, `false_asks`, `drafted_anyway`), `eos` (`passed`, `total`, `pct`) |
+| `evaluated_at` | ISO-8601 UTC (`YYYY-MM-DDTHH:MM:SSZ`) |
+| `machine` | Evaluation runner identifier (e.g. `ecohash-rtx-pro-6000`) |
+| `samples_file` | Relative filename (`"samples.jsonl"`) |
+| `samples_sha256` | SHA-256 of `samples.jsonl` bytes (64 lowercase hex) |
+| `samples_count` | Number of JSONL rows in `samples.jsonl` |
+| `attestation` | Same issuer/level/revocation rules as section 5.2; `key_id` is `null` when unsigned |
+| `gaps` | List of explicit audit gaps (empty when clean) |
+| `repro_cmd` | Offline verification command (no local absolute paths) |
+
+When a cartridge is packed into a signed `.cold` v2 bundle (section 2) or receives a standalone Ed25519 signature (section 5), these metrics map directly into the signed `eval_receipt` / `coldvoice-receipt/v1` envelope.
+
+### 8.2 Privacy & safety rules
+
+- Public receipts and `samples.jsonl` MUST NOT contain absolute local paths (`/home/`, `/mnt/`, `/root/`, `/tmp/`, Windows paths, `file://`), private IPs, internal hostnames, client names, or real personal contacts.
+- Every sample in `samples.jsonl` MUST be fictional/synthetic. When in doubt, omit the sample and record it in `gaps` if needed.
+- Commercial cartridge weights stay closed; only specs, schemas, audit tools, and scrubbed public receipts are published.
+
+### 8.3 Offline audit tool
+
+Run the stdlib auditor (no third-party dependencies):
+
+```sh
+python3 -m cold_cartridge.audit_receipts --receipts receipts \
+  [--fleet-run-dir <dir>] [--eval-dir <dir>] [--fallback-eval-dir <dir>] \
+  [--winners <file.json>] [--json]
+```
+
+It checks required files, strict JSON, required fields, privacy patterns, `samples.jsonl` integrity, and (when local fleet paths are supplied) adapter existence, size, SHA-256, winners manifest consistency, and exact metric recomputation from stored graded rows. It exits `0` only if every cartridge passes with no gaps, and `1` otherwise.

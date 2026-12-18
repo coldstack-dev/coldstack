@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "google-business-post-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "b92cd01cea105a6a4c39ab6f7de7cc3239c112f60d29015d962d9a7d801fdfb9",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "google-business-post-v1-dev-v1",
+    "dataset_sha256": "95cd286cdcb53ecf5010c4403d78906aa2b75873fca5d40aeed64d370691fe5e",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 78,
+    "clarify_rows": 22
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "385a716a80c2795b58d14bc69561e000d89d0e08c81a4459693b9b8559699e8e",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 74,
+      "total": 78,
+      "pct": 94.9
+    },
+    "human_fit": {
+      "passed": 76,
+      "total": 78,
+      "pct": 97.4,
+      "taste_mean": 88.943,
+      "voice_mean": 92.208,
+      "voice_copies": 1
+    },
+    "ship": {
+      "passed": 73,
+      "total": 78,
+      "pct": 93.6
+    },
+    "clarify": {
+      "asked": 22,
+      "total": 22,
+      "pct": 100.0,
+      "false_asks": 0,
+      "drafted_anyway": 0
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:38:17Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "41ce5c8a08d49e1c069400596184e41e02c49cd4211896c6d44389a2f5fd691c",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only google-business-post-v1"
+}

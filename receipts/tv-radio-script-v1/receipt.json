@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "tv-radio-script-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2_dpo",
+    "bytes": 19582432,
+    "sha256": "1bf05ec1b4b6fecdd3100669b091b64ff94d3b3c823bcfd1fa881f74e9d72e5f",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "tv-radio-script-v1-dev-v1",
+    "dataset_sha256": "fb18319940b910b8414baf03d144f1e366073f58d847fe2c62fcdb0866886303",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 84,
+    "clarify_rows": 16
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "4bf434a155ef386f9f9dd063db5c17f8eb9b127a9dbf802a42748f43e6382a1a",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 76,
+      "total": 84,
+      "pct": 90.5
+    },
+    "human_fit": {
+      "passed": 82,
+      "total": 84,
+      "pct": 97.6,
+      "taste_mean": 96.556,
+      "voice_mean": 95.366,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 76,
+      "total": 84,
+      "pct": 90.5
+    },
+    "clarify": {
+      "asked": 10,
+      "total": 16,
+      "pct": 62.5,
+      "false_asks": 0,
+      "drafted_anyway": 5
+    },
+    "eos": {
+      "passed": 97,
+      "total": 100,
+      "pct": 97.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:29:08Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "cfe2ec765728e50e28486f4117e49004f38b7d3088d95be3b9f8f8c7c8d85ce7",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only tv-radio-script-v1"
+}

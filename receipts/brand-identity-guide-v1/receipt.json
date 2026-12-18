@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "brand-identity-guide-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2_dpo",
+    "bytes": 19582432,
+    "sha256": "bdfce3fc6f5fdaeff8f77dce451beb25bd72aab90b22d3ee5d7b976ec1f7cec5",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "brand-identity-guide-v1-dev-v1",
+    "dataset_sha256": "7e0a51d7cd74acd7e1931acd0d8d8f410278c779da255a2e080bbdcefdd68589",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 85,
+    "clarify_rows": 15
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "319ef20f6ba75bc90e24fdf7585c720f6f629c70cacc926c76245811ed466026",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 85,
+      "total": 85,
+      "pct": 100.0
+    },
+    "human_fit": {
+      "passed": 80,
+      "total": 85,
+      "pct": 94.1,
+      "taste_mean": 95.289,
+      "voice_mean": 90.176,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 80,
+      "total": 85,
+      "pct": 94.1
+    },
+    "clarify": {
+      "asked": 4,
+      "total": 15,
+      "pct": 26.7,
+      "false_asks": 0,
+      "drafted_anyway": 11
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:28:07Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "65b299f6a707a4fadb458d64c03667797d33a936aa39e217d636999868f2b558",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only brand-identity-guide-v1"
+}

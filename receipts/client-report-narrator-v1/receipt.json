@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "client-report-narrator-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "6fc0c7dd829e67a09e430a82c33e46828d47353a411c370d12ba4397681b4dc4",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "client-report-narrator-v1-dev-v1",
+    "dataset_sha256": "389f762c5bf2dbe9e12d38613caec9c07fc5e9415b8bc6ab04802c56430ab584",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 84,
+    "clarify_rows": 16
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "52fc882ab1eec37581b231a3fe655643f842cbffea79e8ba62d662411fc667d3",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 72,
+      "total": 84,
+      "pct": 85.7
+    },
+    "human_fit": {
+      "passed": 74,
+      "total": 84,
+      "pct": 88.1,
+      "taste_mean": 78.812,
+      "voice_mean": 81.964,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 63,
+      "total": 84,
+      "pct": 75.0
+    },
+    "clarify": {
+      "asked": 16,
+      "total": 16,
+      "pct": 100.0,
+      "false_asks": 0,
+      "drafted_anyway": 0
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:38:16Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "60e0eb5f658f34173a774992fc92ecc1faa15f7db11af5f0970ede195fd4b114",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only client-report-narrator-v1"
+}

@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "governance-privacy-compliance-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2_dpo",
+    "bytes": 19582432,
+    "sha256": "a178b7bfdb3ebbd90640ad833fbc03635596db64fae2f1e22875e60631c8f218",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "governance-privacy-compliance-v1-dev-v1",
+    "dataset_sha256": "2cdf247d6c36dbe9b19e68dfb7dc7490057b97ac4ec2e63fcdee523b3333bc12",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 85,
+    "clarify_rows": 15
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "c420fd2c11013cf8154350694edaa337397cdfb5579981c2e1afe1cda03b3003",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 85,
+      "total": 85,
+      "pct": 100.0
+    },
+    "human_fit": {
+      "passed": 81,
+      "total": 85,
+      "pct": 95.3,
+      "taste_mean": 92.986,
+      "voice_mean": 93,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 81,
+      "total": 85,
+      "pct": 95.3
+    },
+    "clarify": {
+      "asked": 14,
+      "total": 15,
+      "pct": 93.3,
+      "false_asks": 0,
+      "drafted_anyway": 1
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:28:35Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "0fdcbabc8aece20d9b0bebfddc0da51ff166655bf93b52095c5812ed6a16fc2c",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only governance-privacy-compliance-v1"
+}

@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "direct-mail-general-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "b02d56ff3c3932b393170b5ebaf18f646a6041a9246eb2d542d2d687ae4a959c",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "direct-mail-general-v1-dev-v1",
+    "dataset_sha256": "210e4b8b5e44c50916545d5e42a466bcefc6e8426c73d5911fac71d2422dfd0d",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 88,
+    "clarify_rows": 12
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "6be3c16dc496697bef3516c36181dd6cf6fa18523adfe5e76dd6c06931124185",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 86,
+      "total": 88,
+      "pct": 97.7
+    },
+    "human_fit": {
+      "passed": 84,
+      "total": 88,
+      "pct": 95.5,
+      "taste_mean": 95.016,
+      "voice_mean": 86.477,
+      "voice_copies": 1
+    },
+    "ship": {
+      "passed": 82,
+      "total": 88,
+      "pct": 93.2
+    },
+    "clarify": {
+      "asked": 12,
+      "total": 12,
+      "pct": 100.0,
+      "false_asks": 0,
+      "drafted_anyway": 0
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:27:56Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "c957b60ccb437bbdfb1d932cf390479d02e047595182082d5a8aa545ae1f68b8",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only direct-mail-general-v1"
+}

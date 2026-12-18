@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "crm-nurture-sequence-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "b1ed525b7350375dfc68042957d171a2d26d7ada444835bf86efe065d0fa7d8c",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "crm-nurture-sequence-v1-dev-v1",
+    "dataset_sha256": "94fe6ef80dea9063333d21329d56423bfff92f3f09e9000033486d16ce0a5e50",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 84,
+    "clarify_rows": 16
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "dd2ac8cd0594a119e7dcac5c54175eff91ac2b065424a7b5bbbd37075e96165a",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 69,
+      "total": 84,
+      "pct": 82.1
+    },
+    "human_fit": {
+      "passed": 72,
+      "total": 84,
+      "pct": 85.7,
+      "taste_mean": 93.655,
+      "voice_mean": 94.881,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 64,
+      "total": 84,
+      "pct": 76.2
+    },
+    "clarify": {
+      "asked": 16,
+      "total": 16,
+      "pct": 100.0,
+      "false_asks": 0,
+      "drafted_anyway": 0
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:27:56Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "a9f765089505f86e1aec3e8f810b07f2e3b4ab1d62b60f118d1f509ef853374c",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only crm-nurture-sequence-v1"
+}

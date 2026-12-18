@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "crm-automation-architect-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "dd795ac5c9aa1c7151b4053eb230761db57d30701066426fc2bef57e4cc92309",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "crm-automation-architect-v1-dev-v1",
+    "dataset_sha256": "71034ceeb50edbdb3e4ade506c9a74abb8eaeb603ae6ddc4dee89341defe1716",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 85,
+    "clarify_rows": 15
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "0de184a74fa10484f395707d59c1f3f9173ee3ea3522c7bb21d02bc946a64512",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 84,
+      "total": 85,
+      "pct": 98.8
+    },
+    "human_fit": {
+      "passed": 85,
+      "total": 85,
+      "pct": 100.0,
+      "taste_mean": 99.991,
+      "voice_mean": 100,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 84,
+      "total": 85,
+      "pct": 98.8
+    },
+    "clarify": {
+      "asked": 15,
+      "total": 15,
+      "pct": 100.0,
+      "false_asks": 0,
+      "drafted_anyway": 0
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:27:54Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "bef79627b99c84eb910001d1a660bba8af2536b3817dcef33bf81189aa049d03",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only crm-automation-architect-v1"
+}

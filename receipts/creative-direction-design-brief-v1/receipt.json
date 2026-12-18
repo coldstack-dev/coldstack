@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "creative-direction-design-brief-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "ca0fa628407a6dcab5411fc2d91e40fa9b13433c5edde495a35d02d442746eac",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "creative-direction-design-brief-v1-dev-v1",
+    "dataset_sha256": "a4b471a6229734b46d45fd8b597dd1faa5298fb183f246d9fbf7745f9433caa3",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 83,
+    "clarify_rows": 17
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "c056c4318d29a9ee45dcc4ab64507f540a42422c3d4a66a6047f8f7555ebf0b4",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 83,
+      "total": 83,
+      "pct": 100.0
+    },
+    "human_fit": {
+      "passed": 82,
+      "total": 83,
+      "pct": 98.8,
+      "taste_mean": 96.041,
+      "voice_mean": 88.916,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 82,
+      "total": 83,
+      "pct": 98.8
+    },
+    "clarify": {
+      "asked": 14,
+      "total": 17,
+      "pct": 82.4,
+      "false_asks": 0,
+      "drafted_anyway": 3
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:27:55Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "3166751f82b5d486ad70cad6ddc9c5c11d286b8fdad71fa67f10d7fff4e16a37",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only creative-direction-design-brief-v1"
+}

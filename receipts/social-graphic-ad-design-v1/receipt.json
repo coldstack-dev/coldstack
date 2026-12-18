@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "social-graphic-ad-design-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "1f4bad49020cedb25c40b59d4f66f03f933c5469be262262c5001c1095298652",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "social-graphic-ad-design-v1-dev-v1",
+    "dataset_sha256": "a0c9b2e06d6931b540662275464517c6704621a583eaf723d2715914078e1836",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 85,
+    "clarify_rows": 15
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "8e6b7ed7c07f6f7db6d5ceadc91afe01322cdef791e823763b6f0a15985f55d3",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 82,
+      "total": 85,
+      "pct": 96.5
+    },
+    "human_fit": {
+      "passed": 85,
+      "total": 85,
+      "pct": 100.0,
+      "taste_mean": 82.009,
+      "voice_mean": 86.765,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 82,
+      "total": 85,
+      "pct": 96.5
+    },
+    "clarify": {
+      "asked": 13,
+      "total": 15,
+      "pct": 86.7,
+      "false_asks": 0,
+      "drafted_anyway": 2
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:28:54Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "bdc2dd1668bb89e8a827ce76af45717a3dc6f853d503d30a71549d31cde58552",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only social-graphic-ad-design-v1"
+}

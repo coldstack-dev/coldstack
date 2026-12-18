@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "product-discovery-prd-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "2a47280421aa15ad6d2e70279c0b9d80c816ed8f2ea4082228c88214fc6877a5",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "product-discovery-prd-v1-dev-v1",
+    "dataset_sha256": "f040a8b5813b1b80352c5e0b743f81feef225c9192ab6c49d12b80e3ea408670",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 83,
+    "clarify_rows": 17
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "fc3d4463571938856c206b2752eeef4e323831de7cc3376bfd7f79962f97bb3e",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 78,
+      "total": 83,
+      "pct": 94.0
+    },
+    "human_fit": {
+      "passed": 81,
+      "total": 83,
+      "pct": 97.6,
+      "taste_mean": 86.812,
+      "voice_mean": 100,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 77,
+      "total": 83,
+      "pct": 92.8
+    },
+    "clarify": {
+      "asked": 10,
+      "total": 17,
+      "pct": 58.8,
+      "false_asks": 1,
+      "drafted_anyway": 7
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:28:50Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "c4beee8fbfc1f9332bbbb6e844431cb5f7ec34ff25c4da9978c294a4f95caf5a",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only product-discovery-prd-v1"
+}

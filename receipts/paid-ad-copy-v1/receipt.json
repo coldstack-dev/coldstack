@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "paid-ad-copy-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "026b6fc14e9bff4ba5d38e540ec8f43607296718e72e09a506ea56dcbb49f185",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "paid-ad-copy-v1-dev-v1",
+    "dataset_sha256": "b4c057c8a3ce322cf8e09fb5f292172cd1a8b806a2cdf0e6fc2108b85294b3a0",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 82,
+    "clarify_rows": 18
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "e452d454f57a42b8f3cd6467a4d666fb798d315481848095395e9d6d7c7b0604",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 80,
+      "total": 82,
+      "pct": 97.6
+    },
+    "human_fit": {
+      "passed": 82,
+      "total": 82,
+      "pct": 100.0,
+      "taste_mean": 91.002,
+      "voice_mean": 93.171,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 80,
+      "total": 82,
+      "pct": 97.6
+    },
+    "clarify": {
+      "asked": 18,
+      "total": 18,
+      "pct": 100.0,
+      "false_asks": 0,
+      "drafted_anyway": 0
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:28:49Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "c9a088e55edf135473cb436f1c02fe40ddd63880972c19979b5895adcd1c145e",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only paid-ad-copy-v1"
+}

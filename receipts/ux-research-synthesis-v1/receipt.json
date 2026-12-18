@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "ux-research-synthesis-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "f33e289a8da136879a1b46da8914a43f1ea5102c4b126dec69d0da2b56a7b42d",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "ux-research-synthesis-v1-dev-v1",
+    "dataset_sha256": "1bf1b7fababf7a39de3368e9df9a9fd7e7707d07bf968a491ae597a1fd354fbc",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 86,
+    "clarify_rows": 14
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "498886a3d06a798d085c95df042d39df06b2b84c0844901aae50022acaff99c5",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 86,
+      "total": 86,
+      "pct": 100.0
+    },
+    "human_fit": {
+      "passed": 86,
+      "total": 86,
+      "pct": 100.0,
+      "taste_mean": 99.23,
+      "voice_mean": 100,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 86,
+      "total": 86,
+      "pct": 100.0
+    },
+    "clarify": {
+      "asked": 14,
+      "total": 14,
+      "pct": 100.0,
+      "false_asks": 0,
+      "drafted_anyway": 0
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:28:55Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "e75862fe9c4229570a908ac9b805be41257360d0cc7a9ea36051ba82f1c1f747",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only ux-research-synthesis-v1"
+}

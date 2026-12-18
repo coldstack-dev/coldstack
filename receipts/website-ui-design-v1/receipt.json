@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "website-ui-design-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "a12ea00551e0d26cd89493f707e1c1eb4dd66bf78c56d69392c55ec4e7b11f24",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "website-ui-design-v1-dev-v1",
+    "dataset_sha256": "d7ad98026583e9e977671d5a0e125542e44d0aa3061e167c99501551a866f3f8",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 86,
+    "clarify_rows": 14
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "c478b9306d6a809820596a5a858ba2eb67b057e39087932154d1f63e9f057f20",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 81,
+      "total": 86,
+      "pct": 94.2
+    },
+    "human_fit": {
+      "passed": 82,
+      "total": 86,
+      "pct": 95.3,
+      "taste_mean": 88.148,
+      "voice_mean": 100,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 79,
+      "total": 86,
+      "pct": 91.9
+    },
+    "clarify": {
+      "asked": 13,
+      "total": 14,
+      "pct": 92.9,
+      "false_asks": 0,
+      "drafted_anyway": 1
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:29:20Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "0b4a52ddc28e59c6c35d95a4b49e7936697248a05dcf70de1c10a64f28ac5730",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only website-ui-design-v1"
+}

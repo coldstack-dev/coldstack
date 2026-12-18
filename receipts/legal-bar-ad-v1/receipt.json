@@ -1,0 +1,79 @@
+{
+  "schema": "coldcartridge-eval/v1",
+  "slug": "legal-bar-ad-v1",
+  "status": "PASS",
+  "adapter": {
+    "checkpoint": "ep2",
+    "bytes": 19582432,
+    "sha256": "e5c47e29738874e3813bfd80c4adda8f7058ca36c0f0c8d748346bbef5fdd1b9",
+    "format": "gguf",
+    "rank": 16,
+    "alpha": 32,
+    "tensors": 288
+  },
+  "base_model": {
+    "name": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+    "architecture": "inkling2_loop",
+    "sha256": "78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae",
+    "runtime": "llama.cpp b13331-9a576d607"
+  },
+  "eval": {
+    "eval_set_id": "legal-bar-ad-v1-dev-v1",
+    "dataset_sha256": "70bd127b520819b503dde442c32bf79e0fdfecea19be97010bf7fb100e398d29",
+    "seed": 42,
+    "rows": 100,
+    "draft_rows": 92,
+    "clarify_rows": 8
+  },
+  "grader": {
+    "id": "score_and_pick_winners+dual_judge",
+    "version": "cd8358703ee8b2a6b3cd7628b79915993b5406213dce08eef4d10a900f2cdbda",
+    "hard_gate_rule": "live_grader AND universal_tech",
+    "human_fit_rule": "taste_composite >= 70.0"
+  },
+  "metrics": {
+    "hard_gates": {
+      "passed": 84,
+      "total": 92,
+      "pct": 91.3
+    },
+    "human_fit": {
+      "passed": 87,
+      "total": 92,
+      "pct": 94.6,
+      "taste_mean": 90.223,
+      "voice_mean": 94.31,
+      "voice_copies": 0
+    },
+    "ship": {
+      "passed": 84,
+      "total": 92,
+      "pct": 91.3
+    },
+    "clarify": {
+      "asked": 7,
+      "total": 8,
+      "pct": 87.5,
+      "false_asks": 5,
+      "drafted_anyway": 1
+    },
+    "eos": {
+      "passed": 100,
+      "total": 100,
+      "pct": 100.0
+    }
+  },
+  "evaluated_at": "2026-12-16T14:38:18Z",
+  "machine": "ecohash-rtx-pro-6000",
+  "samples_file": "samples.jsonl",
+  "samples_sha256": "6bc3c962e3e279387e918bc66d569403f269a8a157c6df79a6e39d1026355264",
+  "samples_count": 3,
+  "attestation": {
+    "issuer": "self",
+    "certification_level": "self-attested",
+    "key_id": null,
+    "revocation_url": null
+  },
+  "gaps": [],
+  "repro_cmd": "python3 -m cold_cartridge.audit_receipts --receipts receipts --only legal-bar-ad-v1"
+}
