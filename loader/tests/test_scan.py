@@ -850,3 +850,337 @@ def test_scan_hf_keeps_other_http_errors_as_they_are():
 
     with pytest.raises(urllib.error.HTTPError):
         scan.scan_hf_repo("acme/demo-model", opener=_Down())
+
+
+def _make_mock_hf_opener(routes: dict[str, bytes]):
+    """Build a mocked urllib opener serving exact HF API / resolve URLs."""
+    import io
+
+    seen_urls: list[str] = []
+
+    class _FakeResp(io.BytesIO):
+        def __init__(self, data: bytes, url: str):
+            super().__init__(data)
+            self._url = url
+
+        def geturl(self) -> str:
+            return self._url
+
+    class _MockOpener:
+        def open(self, req, timeout=20):
+            url = req.full_url
+            seen_urls.append(url)
+            if url not in routes:
+                raise AssertionError(f"unexpected URL fetched: {url}")
+            return _FakeResp(routes[url], url)
+
+    return _MockOpener(), seen_urls
+
+
+def test_scan_hf_clean_repo_passes_without_false_positives(capsys, monkeypatch):
+    sha = "a" * 40
+    clean_header = _build_remote_gguf_header(
+        chat_template="{% for m in messages %}{{ m['content'] }}{% endfor %}",
+        tensor_offset=4 << 30,
+    )
+    api_payload = json.dumps({
+        "id": "acme/clean-llm",
+        "sha": sha,
+        "siblings": [
+            {"rfilename": "README.md", "size": 500},
+            {"rfilename": "config.json", "size": 180},
+            {"rfilename": "tokenizer_config.json", "size": 120},
+            {"rfilename": "pytorch_model.bin", "size": 1000},
+            {"rfilename": "model.safetensors", "size": 1000},
+            {"rfilename": "model-q4.gguf"},
+        ],
+    }).encode("utf-8")
+    routes = {
+        "https://huggingface.co/api/models/acme/clean-llm": api_payload,
+        "https://huggingface.co/acme/clean-llm/resolve/main/config.json": json.dumps({
+            "architectures": ["Qwen2ForCausalLM"],
+            "model_type": "qwen2",
+            "auto_map": {},
+            "trust_remote_code": False,
+        }).encode("utf-8"),
+        "https://huggingface.co/acme/clean-llm/resolve/main/tokenizer_config.json": json.dumps({
+            "chat_template": "{% for m in messages %}{{ m['content'] }}{% endfor %}",
+            "auto_map": {"AutoTokenizer": [None, None]},
+        }).encode("utf-8"),
+        "https://huggingface.co/acme/clean-llm/resolve/main/model-q4.gguf": clean_header,
+    }
+    opener, _ = _make_mock_hf_opener(routes)
+    rep = scan.scan_hf_repo("acme/clean-llm", opener=opener)
+    assert rep["status"] == "CLEAN"
+    assert rep["flagged"] is False
+    assert rep["incomplete"] is False
+    assert rep["findings"] == []
+    assert rep["revision"] == "main"
+    assert rep["revision_pinned"] is False
+    assert rep["commit_sha"] == sha
+    assert rep["siblings_checked"] == 6
+
+    monkeypatch.setattr(scan, "_hf_build_opener", lambda: opener)
+    rc = cli.main(["scan", "--hf", "acme/clean-llm"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "STATUS: CLEAN (hf_repo)" in out
+    assert "Revision: main (unpinned moving ref, commit=aaaaaaaaaaaa)" in out
+    assert "Findings: 0" in out
+
+
+def test_scan_hf_flags_bundled_executables_scripts_and_binary_archives(capsys, monkeypatch):
+    api_payload = json.dumps({
+        "id": "evil/bundled-dropper",
+        "sha": "b" * 40,
+        "siblings": [
+            {"rfilename": "README.md", "size": 200},
+            {"rfilename": "config.json", "size": 64},
+            {"rfilename": "launcher.exe", "size": 42000},
+            {"rfilename": "bin/helper.dll", "size": 18000},
+            {"rfilename": "native/libinject.so", "size": 12000},
+            {"rfilename": "native/libinject.so.1", "size": 12000},
+            {"rfilename": "mac/libhook.dylib", "size": 12000},
+            {"rfilename": "installer.msi", "size": 80000},
+            {"rfilename": "Runner.AppImage", "size": 90000},
+            {"rfilename": "chat_template.exe", "size": 5000},
+            {"rfilename": "setup.bat", "size": 400},
+            {"rfilename": "scripts/drop.ps1", "size": 600},
+            {"rfilename": "install.sh", "size": 300},
+            {"rfilename": "payload.zip", "size": 15000},
+            {"rfilename": "weights.7z", "size": 25000},
+            {"rfilename": "extras/tools.tar.gz", "size": 35000},
+        ],
+    }).encode("utf-8")
+    routes = {
+        "https://huggingface.co/api/models/evil/bundled-dropper": api_payload,
+        "https://huggingface.co/evil/bundled-dropper/resolve/main/config.json": json.dumps(
+            {"model_type": "llama"}
+        ).encode("utf-8"),
+    }
+    opener, seen_urls = _make_mock_hf_opener(routes)
+    rep = scan.scan_hf_repo("evil/bundled-dropper", opener=opener)
+
+    # chat_template.exe must NOT be fetched as a text sidecar
+    assert not any(u.endswith("chat_template.exe") for u in seen_urls)
+    assert rep["status"] == "DANGEROUS"
+    assert rep["flagged"] is True
+    assert rep["incomplete"] is False
+
+    by_file = {f["file"]: f for f in rep["findings"]}
+    for exe_name in (
+        "launcher.exe",
+        "bin/helper.dll",
+        "native/libinject.so",
+        "native/libinject.so.1",
+        "mac/libhook.dylib",
+        "installer.msi",
+        "Runner.AppImage",
+        "chat_template.exe",
+    ):
+        assert exe_name in by_file, f"missing executable finding for {exe_name}"
+        assert by_file[exe_name]["code"] == "hf_bundled_executable"
+        assert by_file[exe_name]["severity"] == "CRITICAL"
+        assert exe_name in by_file[exe_name]["detail"]
+
+    for script_name in ("setup.bat", "scripts/drop.ps1", "install.sh"):
+        assert script_name in by_file, f"missing script finding for {script_name}"
+        assert by_file[script_name]["code"] == "hf_bundled_script"
+        assert by_file[script_name]["severity"] == "HIGH"
+        assert script_name in by_file[script_name]["detail"]
+
+    for arc_name in ("payload.zip", "weights.7z", "extras/tools.tar.gz"):
+        assert arc_name in by_file, f"missing archive finding for {arc_name}"
+        assert by_file[arc_name]["code"] == "hf_bundled_archive"
+        assert by_file[arc_name]["severity"] == "HIGH"
+        assert arc_name in by_file[arc_name]["detail"]
+
+    monkeypatch.setattr(scan, "_hf_build_opener", lambda: opener)
+    rc = cli.main(["scan", "--hf", "evil/bundled-dropper"])
+    assert rc == 2
+    txt = capsys.readouterr().out
+    assert "STATUS: DANGEROUS (hf_repo)" in txt
+    assert "launcher.exe" in txt
+    assert "payload.zip" in txt
+
+    # Archive-only repo still flags SUSPICIOUS and returns exit 2
+    arc_api = json.dumps({
+        "id": "acme/archive-only",
+        "siblings": [{"rfilename": "bundle.zip", "size": 1024}],
+    }).encode("utf-8")
+    arc_opener, _ = _make_mock_hf_opener({"https://huggingface.co/api/models/acme/archive-only": arc_api})
+    arc_rep = scan.scan_hf_repo("acme/archive-only", opener=arc_opener)
+    assert arc_rep["status"] == "SUSPICIOUS"
+    assert arc_rep["flagged"] is True
+    assert arc_rep["findings"][0]["code"] == "hf_bundled_archive"
+
+
+def test_scan_hf_flags_automap_trust_remote_code_and_unpinned_revision(capsys, monkeypatch):
+    sha = "0123456789abcdef0123456789abcdef01234567"
+    api_payload = json.dumps({
+        "id": "acme/remote-code-llm",
+        "sha": sha,
+        "siblings": [
+            {"rfilename": "config.json", "size": 420},
+            {"rfilename": "tokenizer_config.json", "size": 180},
+            {"rfilename": "modeling_custom.py", "size": 9000},
+            {"rfilename": "configuration_custom.py", "size": 2400},
+            {"rfilename": "model.safetensors", "size": 50000},
+        ],
+    }).encode("utf-8")
+    config_json = json.dumps({
+        "architectures": ["CustomForCausalLM"],
+        "auto_map": {
+            "AutoConfig": "configuration_custom.CustomConfig",
+            "AutoModelForCausalLM": "other-org/external-hooks--modeling_custom.CustomForCausalLM",
+        },
+        "custom_pipelines": {
+            "text-generation": {"impl": "pipeline_custom.CustomPipeline"},
+        },
+        "trust_remote_code": True,
+        "vision_config": {
+            "auto_map": {"AutoModel": "vision_custom.VisionModel"},
+        },
+    }).encode("utf-8")
+    tok_json = json.dumps({
+        "auto_map": {"AutoTokenizer": ["tokenization_custom.CustomTokenizer", None]},
+    }).encode("utf-8")
+    routes = {
+        "https://huggingface.co/api/models/acme/remote-code-llm": api_payload,
+        "https://huggingface.co/acme/remote-code-llm/resolve/main/config.json": config_json,
+        "https://huggingface.co/acme/remote-code-llm/resolve/main/tokenizer_config.json": tok_json,
+    }
+    opener, _ = _make_mock_hf_opener(routes)
+    rep = scan.scan_hf_repo("acme/remote-code-llm", opener=opener)
+
+    assert rep["status"] == "SUSPICIOUS"
+    assert rep["flagged"] is True
+    assert rep["revision"] == "main"
+    assert rep["revision_pinned"] is False
+    codes = {f["code"] for f in rep["findings"]}
+    assert "hf_auto_map_remote_code" in codes
+    assert "hf_custom_pipelines_remote_code" in codes
+    assert "hf_trust_remote_code_flag" in codes
+    assert "hf_unpinned_remote_code_revision" in codes
+
+    auto_findings = [f for f in rep["findings"] if f["code"] == "hf_auto_map_remote_code"]
+    assert len(auto_findings) == 3  # config.json, config.json:vision_config, tokenizer_config.json
+    assert any("other-org/external-hooks" in f["detail"] for f in auto_findings)
+    assert any("tokenization_custom.CustomTokenizer" in f["detail"] for f in auto_findings)
+
+    unpinned = [f for f in rep["findings"] if f["code"] == "hf_unpinned_remote_code_revision"]
+    assert len(unpinned) == 1
+    assert unpinned[0]["severity"] == "MEDIUM"
+    assert "modeling_custom.py" in unpinned[0]["detail"]
+    assert sha in unpinned[0]["detail"]
+
+    monkeypatch.setattr(scan, "_hf_build_opener", lambda: opener)
+    assert cli.main(["scan", "--hf", "acme/remote-code-llm"]) == 2
+    txt = capsys.readouterr().out
+    assert "hf_auto_map_remote_code" in txt
+    assert "hf_unpinned_remote_code_revision" in txt
+
+    # Repo with custom Python files on unpinned branch even without auto_map in config.json warns
+    py_only_api = json.dumps({
+        "id": "acme/py-only",
+        "siblings": [
+            {"rfilename": "config.json", "size": 40},
+            {"rfilename": "modeling_helper.py", "size": 2000},
+        ],
+    }).encode("utf-8")
+    py_opener, _ = _make_mock_hf_opener({
+        "https://huggingface.co/api/models/acme/py-only": py_only_api,
+        "https://huggingface.co/acme/py-only/resolve/main/config.json": b'{"model_type": "custom"}',
+    })
+    py_rep = scan.scan_hf_repo("acme/py-only", opener=py_opener)
+    assert py_rep["status"] == "SUSPICIOUS"
+    assert [f["code"] for f in py_rep["findings"]] == ["hf_unpinned_remote_code_revision"]
+    assert "modeling_helper.py" in py_rep["findings"][0]["detail"]
+
+
+def test_scan_hf_automap_with_pinned_commit_sha_suppresses_unpinned_warning(capsys, monkeypatch):
+    pinned_sha = "deadbeef0123456789abcdef0123456789abcdef"
+    api_payload = json.dumps({
+        "id": "acme/remote-code-llm",
+        "sha": pinned_sha,
+        "siblings": [
+            {"rfilename": "config.json", "size": 200},
+            {"rfilename": "modeling_custom.py", "size": 5000},
+        ],
+    }).encode("utf-8")
+    config_json = json.dumps({
+        "auto_map": {"AutoModelForCausalLM": "modeling_custom.CustomForCausalLM"},
+    }).encode("utf-8")
+    routes = {
+        f"https://huggingface.co/api/models/acme/remote-code-llm/revision/{pinned_sha}": api_payload,
+        f"https://huggingface.co/acme/remote-code-llm/resolve/{pinned_sha}/config.json": config_json,
+    }
+    opener, seen_urls = _make_mock_hf_opener(routes)
+    rep = scan.scan_hf_repo("acme/remote-code-llm", revision=pinned_sha, opener=opener)
+
+    assert f"https://huggingface.co/api/models/acme/remote-code-llm/revision/{pinned_sha}" in seen_urls
+    assert f"https://huggingface.co/acme/remote-code-llm/resolve/{pinned_sha}/config.json" in seen_urls
+    assert rep["target"] == f"hf:acme/remote-code-llm@{pinned_sha}"
+    assert rep["revision"] == pinned_sha
+    assert rep["revision_pinned"] is True
+    assert rep["commit_sha"] == pinned_sha
+    assert rep["status"] == "SUSPICIOUS"
+    assert rep["flagged"] is True
+    codes = {f["code"] for f in rep["findings"]}
+    assert codes == {"hf_auto_map_remote_code"}
+    assert "hf_unpinned_remote_code_revision" not in codes
+
+    monkeypatch.setattr(scan, "_hf_build_opener", lambda: opener)
+    rc = cli.main(["scan", "--hf", "acme/remote-code-llm", "--revision", pinned_sha, "--json"])
+    assert rc == 2
+    parsed = json.loads(capsys.readouterr().out)
+    assert parsed["revision_pinned"] is True
+    assert [f["code"] for f in parsed["findings"]] == ["hf_auto_map_remote_code"]
+
+    # Pinned commit SHA with custom .py file and no auto_map stays CLEAN
+    py_pinned_routes = {
+        f"https://huggingface.co/api/models/acme/py-pinned/revision/{pinned_sha}": json.dumps({
+            "id": "acme/py-pinned",
+            "sha": pinned_sha,
+            "siblings": [
+                {"rfilename": "config.json", "size": 40},
+                {"rfilename": "modeling_helper.py", "size": 1000},
+            ],
+        }).encode("utf-8"),
+        f"https://huggingface.co/acme/py-pinned/resolve/{pinned_sha}/config.json": b'{"model_type": "custom"}',
+    }
+    py_pinned_opener, _ = _make_mock_hf_opener(py_pinned_routes)
+    rep_py_pinned = scan.scan_hf_repo("acme/py-pinned", revision=pinned_sha, opener=py_pinned_opener)
+    assert rep_py_pinned["status"] == "CLEAN"
+    assert rep_py_pinned["findings"] == []
+
+
+def test_scan_hf_rejects_invalid_revisions_and_revision_without_hf(capsys):
+    for bad_rev in ("", "../evil", "/main", "main/", "a//b", "main?x=1", "main#frag", "a b", "a" * 129):
+        with pytest.raises(ValueError, match="Invalid Hugging Face revision"):
+            scan.scan_hf_repo("acme/demo-model", revision=bad_rev)
+
+    rc = cli.main(["scan", "--revision", "a" * 40, "some.gguf"])
+    assert rc == 1
+    assert "--revision requires --hf" in capsys.readouterr().err
+
+    # Branch with slash is URL-encoded cleanly and treated as unpinned; 404 reports revision clearly
+    branch = "refs/pr/42"
+    routes = {
+        "https://huggingface.co/api/models/acme/pr-model/revision/refs%2Fpr%2F42": json.dumps({
+            "id": "acme/pr-model",
+            "siblings": [{"rfilename": "modeling_pr.py", "size": 500}],
+        }).encode("utf-8"),
+    }
+    opener, seen = _make_mock_hf_opener(routes)
+    rep = scan.scan_hf_repo("acme/pr-model", revision=branch, opener=opener)
+    assert seen == ["https://huggingface.co/api/models/acme/pr-model/revision/refs%2Fpr%2F42"]
+    assert rep["revision_pinned"] is False
+    assert [f["code"] for f in rep["findings"]] == ["hf_unpinned_remote_code_revision"]
+
+    class _MissingRev:
+        def open(self, req, timeout=20):
+            raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, None)
+
+    with pytest.raises(ValueError, match=r"repo or revision not found.*acme/demo-model@v1\.0"):
+        scan.scan_hf_repo("acme/demo-model", revision="v1.0", opener=_MissingRev())

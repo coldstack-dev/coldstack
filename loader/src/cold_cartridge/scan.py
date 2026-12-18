@@ -10,8 +10,11 @@ Hugging Face repos with zero GPU and zero weight downloads:
      triggers, and hidden zero-width / bidirectional / tag / word-joiner / mid-string BOM Unicode.
   4. Metadata & LoRA hygiene checks (flags LoRAs carrying chat templates, non-canonical
      LoRA tensor names, unexpected adapter keys, or shell/SSTI payloads in metadata strings).
-  5. Zero-weight-download remote `--hf owner/repo` scanner using bounded sidecar fetches and
-     16 MiB HTTP Range header inspection for remote `.gguf` files.
+  5. Zero-weight-download remote `--hf owner/repo` scanner using bounded sidecar fetches,
+     16 MiB HTTP Range header inspection for remote `.gguf` files, repo file-listing checks
+     for bundled executables/scripts/binary archives, `config.json` `auto_map` /
+     `trust_remote_code` / `custom_pipelines` remote-code hook detection, and unpinned
+     moving-revision warnings when custom Python code is present.
   6. Exact streaming SHA-256 fingerprint for local GGUF files.
 """
 from __future__ import annotations
@@ -264,8 +267,79 @@ MAX_AGGREGATE_FINDINGS = 512
 SKIP_DIRS = frozenset({".git", "__pycache__"})
 WEIGHT_SUFFIXES = (".gguf", ".safetensors")
 HF_REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+HF_REVISION_RE = re.compile(r"^[A-Za-z0-9._/-]{1,128}$")
+HF_COMMIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 HF_ALLOWED_HOST_SUFFIXES = (".huggingface.co", ".hf.co")
 HF_ALLOWED_EXACT_HOSTS = frozenset({"huggingface.co"})
+
+HF_EXECUTABLE_SUFFIXES: tuple[str, ...] = (
+    ".exe",
+    ".dll",
+    ".so",
+    ".dylib",
+    ".msi",
+    ".appimage",
+    ".com",
+    ".scr",
+    ".pif",
+    ".ocx",
+    ".sys",
+    ".cpl",
+    ".apk",
+    ".dmg",
+    ".pkg",
+    ".deb",
+    ".rpm",
+    ".jar",
+)
+HF_VERSIONED_SO_RE = re.compile(r"\.so(?:\.\d+)+$", re.I)
+HF_SCRIPT_SUFFIXES: tuple[str, ...] = (
+    ".bat",
+    ".cmd",
+    ".ps1",
+    ".psm1",
+    ".psd1",
+    ".sh",
+    ".bash",
+    ".zsh",
+    ".vbs",
+    ".vbe",
+    ".wsf",
+    ".wsh",
+    ".hta",
+    ".command",
+)
+HF_ARCHIVE_SUFFIXES: tuple[str, ...] = (
+    ".tar.gz",
+    ".tar.bz2",
+    ".tar.xz",
+    ".tar.zst",
+    ".tar.lz4",
+    ".tgz",
+    ".tbz2",
+    ".txz",
+    ".tzst",
+    ".zip",
+    ".7z",
+    ".rar",
+    ".tar",
+    ".cab",
+    ".iso",
+)
+HF_REMOTE_CODE_CONFIG_NAMES: frozenset[str] = frozenset({
+    "config.json",
+    "tokenizer_config.json",
+    "processor_config.json",
+    "preprocessor_config.json",
+    "feature_extractor_config.json",
+    "image_processor_config.json",
+    "video_processor_config.json",
+})
+HF_REMOTE_CODE_FINDING_CODES: frozenset[str] = frozenset({
+    "hf_auto_map_remote_code",
+    "hf_custom_pipelines_remote_code",
+    "hf_trust_remote_code_flag",
+})
 
 SEVERITY_RANK: dict[str, int] = {"LOW": 0, "MEDIUM": 1, "HIGH": 2, "CRITICAL": 3}
 
@@ -296,7 +370,7 @@ def _sidecar_priority(rel_path: str) -> tuple[int, str]:
     low = Path(rel_path).name.lower()
     if low.startswith("chat_template") or low.endswith((".jinja", ".jinja2", ".j2")):
         return (0, rel_path)
-    if low in ("tokenizer_config.json", "config.json", "params.json") or low.startswith("eval"):
+    if low in HF_REMOTE_CODE_CONFIG_NAMES or low == "params.json" or low.startswith("eval"):
         return (1, rel_path)
     return (2, rel_path)
 
@@ -1235,6 +1309,108 @@ def _walk_json_sidecar(
         )
 
 
+def _scan_hf_remote_code_config(
+    obj: Any,
+    loc_prefix: str,
+    *,
+    findings: list[dict[str, Any]],
+    depth: int = 0,
+) -> None:
+    """Detect Hugging Face auto_map, custom_pipelines, and trust_remote_code hooks in config JSON."""
+    if not isinstance(obj, dict) or depth > 4:
+        return
+
+    auto_map = obj.get("auto_map")
+    if isinstance(auto_map, dict):
+        entries: list[str] = []
+        external_repos: list[str] = []
+        for k, v in sorted(auto_map.items(), key=lambda kv: str(kv[0])):
+            targets: list[str] = []
+            if isinstance(v, str) and v.strip():
+                targets.append(v.strip())
+            elif isinstance(v, list):
+                for item in v:
+                    if isinstance(item, str) and item.strip():
+                        targets.append(item.strip())
+            elif v is not None and v != [] and v != {} and v != "":
+                targets.append(str(v))
+            for t in targets:
+                entries.append(f"{_bound_text(str(k), 48)} -> {_bound_text(t, 80)}")
+                if "--" in t:
+                    ext_repo = t.split("--", 1)[0].strip()
+                    if ext_repo and ext_repo not in external_repos:
+                        external_repos.append(ext_repo)
+        if entries:
+            shown = ", ".join(entries[:8])
+            extra = f" (+{len(entries) - 8} more)" if len(entries) > 8 else ""
+            ext_note = (
+                f"; references external repo(s): {', '.join(_bound_text(r, 80) for r in external_repos[:4])}"
+                if external_repos
+                else ""
+            )
+            _append_finding(findings, {
+                "severity": "HIGH",
+                "code": "hf_auto_map_remote_code",
+                "location": _bound_text(f"{loc_prefix}:auto_map", MAX_LOCATION_LEN),
+                "detail": (
+                    f"{_bound_text(loc_prefix, 100)} defines auto_map custom Python hooks "
+                    f"({shown}{extra}){ext_note}; loading with trust_remote_code=True "
+                    f"executes arbitrary Python code from the repository"
+                ),
+            })
+    elif (isinstance(auto_map, str) and auto_map.strip()) or (
+        isinstance(auto_map, list)
+        and any(x is not None and (not isinstance(x, str) or x.strip()) for x in auto_map)
+    ):
+        _append_finding(findings, {
+            "severity": "HIGH",
+            "code": "hf_auto_map_remote_code",
+            "location": _bound_text(f"{loc_prefix}:auto_map", MAX_LOCATION_LEN),
+            "detail": (
+                f"{_bound_text(loc_prefix, 100)} defines non-empty auto_map custom Python hooks; "
+                f"loading with trust_remote_code=True executes arbitrary Python code"
+            ),
+        })
+
+    custom_pipelines = obj.get("custom_pipelines")
+    if isinstance(custom_pipelines, dict) and custom_pipelines:
+        pipes: list[str] = []
+        for task, spec in sorted(custom_pipelines.items(), key=lambda kv: str(kv[0])):
+            if isinstance(spec, dict) and isinstance(spec.get("impl"), str) and spec["impl"].strip():
+                pipes.append(f"{_bound_text(str(task), 48)} -> {_bound_text(spec['impl'].strip(), 80)}")
+            else:
+                pipes.append(_bound_text(str(task), 48))
+        shown = ", ".join(pipes[:8])
+        extra = f" (+{len(pipes) - 8} more)" if len(pipes) > 8 else ""
+        _append_finding(findings, {
+            "severity": "HIGH",
+            "code": "hf_custom_pipelines_remote_code",
+            "location": _bound_text(f"{loc_prefix}:custom_pipelines", MAX_LOCATION_LEN),
+            "detail": (
+                f"{_bound_text(loc_prefix, 100)} defines custom_pipelines hooks ({shown}{extra}); "
+                f"loading with trust_remote_code=True executes arbitrary Python code"
+            ),
+        })
+
+    if obj.get("trust_remote_code") is True:
+        _append_finding(findings, {
+            "severity": "HIGH",
+            "code": "hf_trust_remote_code_flag",
+            "location": _bound_text(f"{loc_prefix}:trust_remote_code", MAX_LOCATION_LEN),
+            "detail": (
+                f"{_bound_text(loc_prefix, 100)} sets trust_remote_code=true, "
+                f"requesting execution of custom Python code on model load"
+            ),
+        })
+
+    for k, v in obj.items():
+        if k in ("auto_map", "custom_pipelines") or not isinstance(v, dict):
+            continue
+        k_label = _bound_text(str(k), MAX_KEY_SEGMENT_LEN)
+        child_prefix = _bound_text(f"{loc_prefix}:{k_label}", MAX_LOCATION_LEN)
+        _scan_hf_remote_code_config(v, child_prefix, findings=findings, depth=depth + 1)
+
+
 def scan_sidecar_text(text: str, *, name: str, is_json: bool | None = None) -> dict[str, Any]:
     """Scan a sidecar config, Jinja template, or eval JSON text for trojan payloads and stealth Unicode."""
     low = Path(name).name.lower()
@@ -1262,6 +1438,8 @@ def scan_sidecar_text(text: str, *, name: str, is_json: bool | None = None) -> d
             )
             if walk_state["incomplete"]:
                 incomplete = True
+            if low in HF_REMOTE_CODE_CONFIG_NAMES and isinstance(parsed_payload, dict):
+                _scan_hf_remote_code_config(parsed_payload, bounded_name, findings=findings)
 
         raw_findings: list[dict[str, Any]] = []
         _scan_text(
@@ -1632,6 +1810,58 @@ def _validate_hf_rfilename(rfilename: str) -> list[str] | None:
     return parts
 
 
+def _validate_hf_revision(revision: str) -> str:
+    if not isinstance(revision, str) or not HF_REVISION_RE.fullmatch(revision):
+        raise ValueError(f"Invalid Hugging Face revision {revision!r}")
+    if revision.startswith("/") or revision.endswith("/") or "//" in revision:
+        raise ValueError(f"Invalid Hugging Face revision {revision!r}")
+    if any(seg in ("", ".", "..") for seg in revision.split("/")):
+        raise ValueError(f"Invalid Hugging Face revision {revision!r}")
+    return revision
+
+
+def _is_pinned_hf_commit(revision: str) -> bool:
+    return bool(HF_COMMIT_SHA_RE.fullmatch(revision))
+
+
+def _classify_hf_risky_file(rfilename: str) -> tuple[str, str, str] | None:
+    """Classify bundled executables, OS scripts, or binary archives in an HF repo listing."""
+    basename = Path(rfilename).name.lower()
+    if not basename:
+        return None
+    shown_name = _bound_text(rfilename, 120)
+    if basename.endswith(HF_EXECUTABLE_SUFFIXES) or HF_VERSIONED_SO_RE.search(basename):
+        return (
+            "CRITICAL",
+            "hf_bundled_executable",
+            (
+                f"Bundled executable/binary {shown_name!r} in model repository; "
+                f"model repos should contain weights and metadata only, not native executables "
+                f"or shared libraries (malware delivery / library sideloading risk)"
+            ),
+        )
+    if basename.endswith(HF_SCRIPT_SUFFIXES):
+        return (
+            "HIGH",
+            "hf_bundled_script",
+            (
+                f"Bundled executable script {shown_name!r} in model repository; "
+                f"model repos should not ship OS shell or launcher scripts that execute arbitrary commands"
+            ),
+        )
+    if basename.endswith(HF_ARCHIVE_SUFFIXES):
+        return (
+            "HIGH",
+            "hf_bundled_archive",
+            (
+                f"Bundled binary archive {shown_name!r} in model repository; "
+                f"archives conceal opaque, unscanned payloads (such as executables or scripts) "
+                f"that bypass static file-level inspection"
+            ),
+        )
+    return None
+
+
 class _RedirectSignal(Exception):
     def __init__(self, location: str):
         self.location = location
@@ -1714,6 +1944,7 @@ def _hf_fetch_bounded(
 def scan_hf_repo(
     repo_id: str,
     *,
+    revision: str = "main",
     max_gguf: int = 4,
     max_sidecars: int = 25,
     max_sidecar_bytes: int = SIDECAR_MAX_BYTES,
@@ -1721,20 +1952,28 @@ def scan_hf_repo(
     timeout: int = REMOTE_TIMEOUT_SECONDS,
     opener: Any = None,
 ) -> dict[str, Any]:
-    """Scan a Hugging Face model repo's sidecars and GGUF headers (first 16 MiB via Range) without downloading weights."""
+    """Scan a Hugging Face model repo's file list, sidecars, and GGUF headers without downloading weights."""
     _validate_hf_repo_id(repo_id)
+    rev = _validate_hf_revision(revision)
     if max_gguf < 0 or max_sidecars < 0:
         raise ValueError("max_gguf and max_sidecars must be >= 0")
 
     http_opener = opener if opener is not None else _hf_build_opener()
-    api_url = f"https://huggingface.co/api/models/{repo_id}"
+    quoted_rev = urllib.parse.quote(rev, safe="")
+    api_url = (
+        f"https://huggingface.co/api/models/{repo_id}"
+        if rev == "main"
+        else f"https://huggingface.co/api/models/{repo_id}/revision/{quoted_rev}"
+    )
     try:
         api_raw, api_oversized = _hf_fetch_bounded(
             http_opener, api_url, max_bytes=REMOTE_API_MAX_BYTES, timeout=timeout
         )
     except urllib.error.HTTPError as exc:
         if exc.code in (401, 404):
-            raise ValueError(f"Hugging Face repo not found (or private): {repo_id}") from None
+            if rev == "main":
+                raise ValueError(f"Hugging Face repo not found (or private): {repo_id}") from None
+            raise ValueError(f"Hugging Face repo or revision not found (or private): {repo_id}@{rev}") from None
         raise
     if api_oversized:
         raise ValueError(f"Hugging Face API response exceeded {REMOTE_API_MAX_BYTES} bytes")
@@ -1745,8 +1984,19 @@ def scan_hf_repo(
     if not isinstance(meta, dict) or not isinstance(meta.get("siblings"), list):
         raise ValueError("Unexpected Hugging Face API response shape (missing siblings list)")
 
+    revision_pinned = _is_pinned_hf_commit(rev)
+    raw_sha = meta.get("sha")
+    commit_sha = (
+        raw_sha
+        if isinstance(raw_sha, str) and _is_pinned_hf_commit(raw_sha)
+        else (rev if revision_pinned else None)
+    )
+
     sidecar_candidates: list[tuple[str, list[str], int | None]] = []
     gguf_candidates: list[tuple[str, list[str]]] = []
+    risky_files: list[tuple[str, str, str, str]] = []
+    python_files: list[str] = []
+    siblings_checked = 0
     for sib in meta["siblings"]:
         if not isinstance(sib, dict):
             continue
@@ -1754,14 +2004,23 @@ def scan_hf_repo(
         parts = _validate_hf_rfilename(rfilename) if isinstance(rfilename, str) else None
         if parts is None:
             continue
+        siblings_checked += 1
+        risky = _classify_hf_risky_file(rfilename)
+        if risky is not None:
+            severity, code, detail = risky
+            risky_files.append((rfilename, severity, code, detail))
+        if rfilename.lower().endswith(".py"):
+            python_files.append(rfilename)
         size = sib.get("size") if isinstance(sib.get("size"), int) else None
         if rfilename.lower().endswith(".gguf"):
             gguf_candidates.append((rfilename, parts))
-        elif is_sidecar_filename(rfilename):
+        elif is_sidecar_filename(rfilename) and risky is None:
             sidecar_candidates.append((rfilename, parts, size))
 
     sidecar_candidates.sort(key=lambda item: _sidecar_priority(item[0]))
     gguf_candidates.sort(key=lambda item: item[0])
+    risky_files.sort(key=lambda item: item[0])
+    python_files.sort()
 
     gguf_reports: list[dict[str, Any]] = []
     sidecar_reports: list[dict[str, Any]] = []
@@ -1769,6 +2028,20 @@ def scan_hf_repo(
     findings: list[dict[str, Any]] = []
     retention_budget = [MAX_AGGREGATE_FINDINGS]
 
+    for rfilename, severity, code, detail in risky_files:
+        _append_finding(
+            findings,
+            {
+                "severity": severity,
+                "code": code,
+                "file": rfilename,
+                "location": _bound_text(rfilename),
+                "detail": detail,
+            },
+            limit=MAX_AGGREGATE_FINDINGS,
+        )
+
+    resolve_base = f"https://huggingface.co/{repo_id}/resolve/{quoted_rev}"
     scanned_sidecars = 0
     for rfilename, parts, declared_size in sidecar_candidates:
         if scanned_sidecars >= max_sidecars:
@@ -1778,7 +2051,7 @@ def scan_hf_repo(
             skipped_files.append({"file": rfilename, "reason": f"exceeds {max_sidecar_bytes} byte limit"})
             continue
         quoted = "/".join(urllib.parse.quote(seg, safe="") for seg in parts)
-        url = f"https://huggingface.co/{repo_id}/resolve/main/{quoted}"
+        url = f"{resolve_base}/{quoted}"
         try:
             raw, oversized = _hf_fetch_bounded(
                 http_opener, url, max_bytes=max_sidecar_bytes, timeout=timeout
@@ -1801,7 +2074,7 @@ def scan_hf_repo(
             skipped_files.append({"file": rfilename, "reason": f"exceeds max_gguf ({max_gguf})"})
             continue
         quoted = "/".join(urllib.parse.quote(seg, safe="") for seg in parts)
-        url = f"https://huggingface.co/{repo_id}/resolve/main/{quoted}"
+        url = f"{resolve_base}/{quoted}"
         range_hdr = {"Range": f"bytes=0-{max_gguf_header_bytes - 1}"}
         try:
             buf, _ = _hf_fetch_bounded(
@@ -1820,6 +2093,35 @@ def scan_hf_repo(
         _apply_report_retention_budget(rep, retention_budget)
         gguf_reports.append(rep)
 
+    has_remote_code_hooks = any(f.get("code") in HF_REMOTE_CODE_FINDING_CODES for f in findings)
+    if not revision_pinned and (python_files or has_remote_code_hooks):
+        reasons: list[str] = []
+        if python_files:
+            shown_py = ", ".join(repr(_bound_text(p, 80)) for p in python_files[:5])
+            more_py = f" (+{len(python_files) - 5} more)" if len(python_files) > 5 else ""
+            reasons.append(f"custom Python file(s) present ({shown_py}{more_py})")
+        if has_remote_code_hooks:
+            reasons.append("config declares auto_map / trust_remote_code hooks")
+        pin_hint = (
+            f"pin to immutable commit SHA {commit_sha} via --revision {commit_sha}"
+            if commit_sha
+            else "pin to an immutable 40-character commit SHA via --revision <sha>"
+        )
+        _append_finding(
+            findings,
+            {
+                "severity": "MEDIUM",
+                "code": "hf_unpinned_remote_code_revision",
+                "file": "revision",
+                "location": f"revision:{_bound_text(rev, 64)}",
+                "detail": (
+                    f"Scanning unpinned moving revision {rev!r} while {' and '.join(reasons)}; "
+                    f"upstream commits can silently alter executable Python code after audit; {pin_hint}"
+                ),
+            },
+            limit=MAX_AGGREGATE_FINDINGS,
+        )
+
     incomplete = (
         bool(skipped_files)
         or any(g.get("incomplete") for g in gguf_reports)
@@ -1828,13 +2130,17 @@ def scan_hf_repo(
     )
     status = _aggregate_status(findings, incomplete=incomplete)
     return {
-        "target": f"hf:{repo_id}",
+        "target": f"hf:{repo_id}" if rev == "main" else f"hf:{repo_id}@{rev}",
         "repo_id": repo_id,
+        "revision": rev,
+        "revision_pinned": revision_pinned,
+        "commit_sha": commit_sha,
         "kind": "hf_repo",
         "status": status,
         "flagged": status in ("SUSPICIOUS", "DANGEROUS"),
         "incomplete": incomplete,
         "files_scanned": len(gguf_reports) + len(sidecar_reports),
+        "siblings_checked": siblings_checked,
         "gguf_reports": gguf_reports,
         "sidecar_reports": sidecar_reports,
         "skipped_files": skipped_files,
@@ -1859,15 +2165,28 @@ def format_report(report: dict[str, Any]) -> str:
     """Format a concise human-readable scan report with all untrusted fields terminal-escaped."""
     kind = report.get("kind")
     if kind in ("directory", "hf_repo"):
+        repo_files_note = (
+            f", repo_files={report['siblings_checked']}"
+            if kind == "hf_repo" and "siblings_checked" in report
+            else ""
+        )
         lines = [
             f"STATUS: {report['status']} ({kind})",
             f"Target: {_sanitize_terminal(report['target'])}",
-            (
-                f"Files scanned: {report['files_scanned']} "
-                f"(gguf={len(report['gguf_reports'])}, sidecars={len(report['sidecar_reports'])}, "
-                f"skipped={len(report.get('skipped_files', []))})"
-            ),
         ]
+        if kind == "hf_repo" and report.get("revision"):
+            pin_label = "pinned commit SHA" if report.get("revision_pinned") else "unpinned moving ref"
+            sha_note = (
+                f", commit={_sanitize_terminal(report['commit_sha'][:12])}"
+                if report.get("commit_sha") and not report.get("revision_pinned")
+                else ""
+            )
+            lines.append(f"Revision: {_sanitize_terminal(report['revision'])} ({pin_label}{sha_note})")
+        lines.append(
+            f"Files scanned: {report['files_scanned']} "
+            f"(gguf={len(report['gguf_reports'])}, sidecars={len(report['sidecar_reports'])}, "
+            f"skipped={len(report.get('skipped_files', []))}{repo_files_note})"
+        )
         if kind == "hf_repo" and report["gguf_reports"]:
             lines.append("EOF check: header_only_remote (trailing bytes not checked on partial remote GGUF headers)")
         if report.get("incomplete"):
@@ -1875,7 +2194,10 @@ def format_report(report: dict[str, Any]) -> str:
         lines.extend(
             _format_findings_lines(
                 report["findings"],
-                empty_msg="Findings: 0 (no trojan chat templates, sidecar payloads, or metadata anomalies detected)",
+                empty_msg=(
+                    "Findings: 0 (no trojan chat templates, sidecar payloads, "
+                    "bundled binaries, remote-code hooks, or metadata anomalies detected)"
+                ),
             )
         )
         return "\n".join(lines)
@@ -1926,7 +2248,12 @@ def main(argv: list[str] | None = None) -> int:
         description="Statically scan GGUF models/adapters, sidecar configs/templates, directories, or Hugging Face repos.",
     )
     p.add_argument("files", nargs="*", type=Path, help="GGUF file(s), sidecar file(s), or directory(ies) to scan")
-    p.add_argument("--hf", metavar="OWNER/REPO", help="scan a Hugging Face repo (sidecars + 16 MiB GGUF headers, zero full weights)")
+    p.add_argument("--hf", metavar="OWNER/REPO", help="scan a Hugging Face repo (file list + sidecars + 16 MiB GGUF headers, zero full weights)")
+    p.add_argument(
+        "--revision",
+        default="main",
+        help="Hugging Face branch, tag, or 40-char commit SHA to scan with --hf (default: main)",
+    )
     p.add_argument("--max-gguf", type=int, default=4, help="max remote GGUF headers to inspect with --hf (default: 4)")
     p.add_argument("--max-sidecars", type=int, default=25, help="max remote sidecar files to inspect with --hf (default: 25)")
     p.add_argument("--json", dest="as_json", action="store_true", help="emit machine-readable JSON report")
@@ -1936,12 +2263,16 @@ def main(argv: list[str] | None = None) -> int:
     if not args.files and not args.hf:
         print("FAIL: specify at least one file/directory path or --hf OWNER/REPO", file=sys.stderr)
         return 1
+    if args.revision != "main" and not args.hf:
+        print("FAIL: --revision requires --hf OWNER/REPO", file=sys.stderr)
+        return 1
     try:
         reports: list[dict[str, Any]] = []
         if args.hf:
             reports.append(
                 scan_hf_repo(
                     args.hf,
+                    revision=args.revision,
                     max_gguf=args.max_gguf,
                     max_sidecars=args.max_sidecars,
                 )
