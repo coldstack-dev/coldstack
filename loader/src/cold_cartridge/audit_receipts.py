@@ -288,6 +288,8 @@ def _validate_receipt_structure(slug: str, r: dict[str, Any], errors: list[str],
     else:
         if not isinstance(adapter.get("checkpoint"), str) or not adapter["checkpoint"]:
             errors.append("adapter.checkpoint missing")
+        if adapter.get("format") != "gguf":
+            errors.append(f"adapter.format must be 'gguf', got {adapter.get('format')!r}")
         if not _is_non_bool_int(adapter.get("bytes")) or adapter["bytes"] < 1:
             errors.append("adapter.bytes must be integer >= 1")
         if not _is_hex64(adapter.get("sha256")):
@@ -299,6 +301,10 @@ def _validate_receipt_structure(slug: str, r: dict[str, Any], errors: list[str],
     else:
         if not isinstance(base.get("name"), str) or not base["name"].strip():
             errors.append("base_model.name missing")
+        if not isinstance(base.get("architecture"), str) or not base["architecture"].strip():
+            errors.append("base_model.architecture missing")
+        if not isinstance(base.get("runtime"), str) or not base["runtime"].strip():
+            errors.append("base_model.runtime missing")
         if not _is_hex64(base.get("sha256")):
             errors.append("base_model.sha256 must be 64 lowercase hex")
 
@@ -336,6 +342,10 @@ def _validate_receipt_structure(slug: str, r: dict[str, Any], errors: list[str],
             errors.append("grader.id missing")
         if not _is_hex64(grader.get("version")):
             errors.append("grader.version must be 64 lowercase hex")
+        if not isinstance(grader.get("hard_gate_rule"), str) or not grader["hard_gate_rule"].strip():
+            errors.append("grader.hard_gate_rule missing")
+        if not isinstance(grader.get("human_fit_rule"), str) or not grader["human_fit_rule"].strip():
+            errors.append("grader.human_fit_rule missing")
 
     metrics = r.get("metrics")
     if not isinstance(metrics, dict):
@@ -348,8 +358,20 @@ def _validate_receipt_structure(slug: str, r: dict[str, Any], errors: list[str],
         _check_ratio_section(metrics, "eos", "passed", total_rows, errors, gaps)
         hf = metrics.get("human_fit")
         if isinstance(hf, dict):
-            if not _is_non_bool_int(hf.get("voice_copies")) or hf["voice_copies"] < 0:
+            hf_total = hf.get("total")
+            vc = hf.get("voice_copies")
+            if not _is_non_bool_int(vc) or vc < 0:
                 errors.append("metrics.human_fit.voice_copies must be non-negative int")
+            elif _is_non_bool_int(hf_total) and vc > hf_total:
+                errors.append(f"metrics.human_fit.voice_copies ({vc}) > total ({hf_total})")
+            for mk in ("taste_mean", "voice_mean"):
+                if mk not in hf:
+                    errors.append(f"metrics.human_fit.{mk} missing")
+                elif hf_total == 0:
+                    if hf[mk] is not None and not _is_finite_num(hf[mk]):
+                        errors.append(f"metrics.human_fit.{mk} must be finite number or null")
+                elif not _is_finite_num(hf[mk]):
+                    errors.append(f"metrics.human_fit.{mk} must be finite number")
         cl = metrics.get("clarify")
         if isinstance(cl, dict):
             for k in ("false_asks", "drafted_anyway"):
@@ -368,6 +390,9 @@ def _validate_receipt_structure(slug: str, r: dict[str, Any], errors: list[str],
         key_id = att.get("key_id")
         rev_url = att.get("revocation_url")
         if level == "coldstack-certified":
+            errors.append(
+                "unsigned coldstack-certified attestation is rejected; verify signed receipts with verify-receipt"
+            )
             if not _is_hex64(key_id):
                 errors.append("coldstack-certified attestation requires 64-hex key_id")
             if not _is_valid_revocation_url(rev_url):
@@ -652,19 +677,22 @@ def audit_receipt_dir(
 
     winners: dict[str, Any] | None = None
     if winners_path is not None:
+        loaded = False
         try:
             wdata = loads_strict_json(winners_path.read_text(encoding="utf-8"))
+            loaded = True
         except Exception as exc:
             errors.append(f"invalid winners manifest: {exc}")
             wdata = None
-        if isinstance(wdata, dict):
-            inner = wdata.get("winners", wdata)
-            if isinstance(inner, dict):
-                winners = inner
+        if loaded:
+            if not isinstance(wdata, dict):
+                errors.append("winners manifest must be a JSON object")
             else:
-                errors.append("winners manifest 'winners' field must be an object")
-        elif wdata is not None:
-            errors.append("winners manifest must be a JSON object")
+                inner = wdata.get("winners", wdata)
+                if isinstance(inner, dict):
+                    winners = inner
+                else:
+                    errors.append("winners manifest 'winners' field must be an object")
 
     results = [
         audit_cartridge(

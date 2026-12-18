@@ -86,7 +86,7 @@ def _make_fixture(tmp_path: Path):
         "slug": slug,
         "status": "PASS",
         "adapter": {"checkpoint": ckpt, "bytes": len(adapter_bytes), "sha256": adapter_sha, "format": "gguf"},
-        "base_model": {"name": "Inkling-2-Mini-UD-Q4_K_M.gguf", "architecture": "inkling2_loop", "sha256": base_sha},
+        "base_model": {"name": "Inkling-2-Mini-UD-Q4_K_M.gguf", "architecture": "inkling2_loop", "runtime": "llama.cpp b13331", "sha256": base_sha},
         "eval": {"eval_set_id": f"{slug}-dev-v1", "dataset_sha256": dev_sha, "seed": 42, "rows": 3, "draft_rows": 2, "clarify_rows": 1},
         "grader": {"id": "score_and_pick_winners+dual_judge", "version": judge_sha, "hard_gate_rule": "live+universal", "human_fit_rule": "composite>=70"},
         "metrics": {
@@ -157,11 +157,16 @@ def test_stale_winner_path_and_wrong_bytes_fail(tmp_path):
     assert report["status"] == "FAIL"
     assert any("winner gguf bytes" in e for e in report["results"][0]["errors"])
 
-    # Array winners manifest must FAIL
+    # Array and null winners manifests must FAIL
     winners.write_text("[]", encoding="utf-8")
     report2 = ar.audit_receipt_dir(receipts, fleet_run_dir=fleet, eval_dirs=[eval_dir], winners_path=winners)
     assert report2["status"] == "FAIL"
     assert any("winners manifest must be a JSON object" in e for e in report2["errors"])
+
+    winners.write_text("null", encoding="utf-8")
+    report3 = ar.audit_receipt_dir(receipts, fleet_run_dir=fleet, eval_dirs=[eval_dir], winners_path=winners)
+    assert report3["status"] == "FAIL"
+    assert any("winners manifest must be a JSON object" in e for e in report3["errors"])
 
 
 def test_unsigned_certified_attestation_rejected(tmp_path):
@@ -178,8 +183,43 @@ def test_unsigned_certified_attestation_rejected(tmp_path):
     report = ar.audit_receipt_dir(receipts, fleet_run_dir=fleet, eval_dirs=[eval_dir])
     assert report["status"] == "FAIL"
     errs = report["results"][0]["errors"]
+    assert any("unsigned coldstack-certified" in e for e in errs)
     assert any("requires 64-hex key_id" in e for e in errs)
     assert any("requires valid https:// revocation_url" in e for e in errs)
+
+    # Even syntactically valid key_id + https URL must FAIL when unsigned
+    data["attestation"] = {
+        "issuer": "coldstack.dev",
+        "certification_level": "coldstack-certified",
+        "key_id": "a" * 64,
+        "revocation_url": "https://example.org/revoked.json",
+    }
+    rp.write_text(json.dumps(data), encoding="utf-8")
+    report2 = ar.audit_receipt_dir(receipts, fleet_run_dir=fleet, eval_dirs=[eval_dir])
+    assert report2["status"] == "FAIL"
+    assert any("unsigned coldstack-certified" in e for e in report2["results"][0]["errors"])
+
+
+def test_missing_human_fit_means_and_excess_voice_copies_fail(tmp_path):
+    receipts, _fleet, _eval_dir, _winners, slug = _make_fixture(tmp_path)
+    rp = receipts / slug / "receipt.json"
+    data = json.loads(rp.read_text(encoding="utf-8"))
+    del data["metrics"]["human_fit"]["taste_mean"]
+    del data["metrics"]["human_fit"]["voice_mean"]
+    data["metrics"]["human_fit"]["voice_copies"] = 999
+    data["adapter"]["format"] = "bin"
+    del data["base_model"]["runtime"]
+    del data["grader"]["hard_gate_rule"]
+    rp.write_text(json.dumps(data), encoding="utf-8")
+    report = ar.audit_receipt_dir(receipts)
+    assert report["status"] == "FAIL"
+    errs = report["results"][0]["errors"]
+    assert any("taste_mean missing" in e for e in errs)
+    assert any("voice_mean missing" in e for e in errs)
+    assert any("voice_copies (999) > total" in e for e in errs)
+    assert any("adapter.format must be 'gguf'" in e for e in errs)
+    assert any("base_model.runtime missing" in e for e in errs)
+    assert any("grader.hard_gate_rule missing" in e for e in errs)
 
 
 def test_fail_status_bad_range_and_bad_date_rejected(tmp_path):
