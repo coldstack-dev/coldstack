@@ -48,7 +48,7 @@ uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" 
 
 ### What `cold-cartridge` checks and runs
 
-- **`cold-cartridge scan`** (also `cold-scan`): static security audit for local `.gguf` files, sidecar JSON/Jinja configs, directories, and remote `--hf owner/repo [--revision REF]` targets, catching trojan `tokenizer.chat_template` / Jinja SSTI, aliased covert triggers, shell execution payloads, stealth Unicode, overlapping tensors, trailing payloads after EOF, bundled executables/scripts/binary archives (`.exe`, `.dll`, `.so`, `.dylib`, `.bat`, `.ps1`, `.sh`, `.zip`, `.7z`, `.tar.gz`, `.msi`, `.appimage`), `config.json` `auto_map` / `trust_remote_code` custom Python hooks, and unpinned moving-branch warnings when custom Python code is present.
+- **`cold-cartridge scan`** (also `cold-scan`): static security audit for local `.gguf` files, Ollama Modelfiles, sidecar JSON/Jinja configs, directories, local model caches (`--local`), and remote `--hf owner/repo [--revision REF]` targets, catching trojan `tokenizer.chat_template` / Jinja SSTI, hidden instructions, tool-call hijacks, exfiltration URLs, aliased covert triggers, shell execution payloads, stealth Unicode, family template drift, sibling template mismatches, suspicious GGUF KV keys, overlapping/truncated tensors, trailing payloads after EOF, bundled executables/scripts/binary archives (`.exe`, `.dll`, `.so`, `.dylib`, `.bat`, `.ps1`, `.sh`, `.zip`, `.7z`, `.tar.gz`, `.msi`, `.appimage`), `config.json` `auto_map` / `trust_remote_code` custom Python hooks, and unpinned moving-branch warnings when custom Python code is present.
 - **`cold-cartridge pull` / `list`**: 1-command verified install from `catalog.json` into `${XDG_DATA_HOME:-$HOME/.local/share}/coldstack/cartridges/<id>/<id>.cold` (enforces exact SHA-256, safe tar extraction, `STATUS: CLEAN` static scan, and Ed25519 signature verification using bundled ColdStack trust keys).
 - **`cold-cartridge verify-receipt` / `sign-receipt`**: verify or issue standalone Ed25519-signed `coldcartridge-eval/v1` receipts bound to `revision`, `adapter_sha256`, `base_sha256`, and certified key pins.
 - **`cold-cartridge wrap`**: scan any LoRA adapter (local `.gguf`, PEFT safetensors folder, or Hugging Face repo), pin its base model, and package it as a signed `.cold` bundle with a JSON wrap receipt. See [Wrap an existing adapter](#wrap-an-existing-adapter).
@@ -59,6 +59,24 @@ uvx --from "git+https://github.com/coldstack-dev/coldstack#subdirectory=loader" 
   - **Python Helper:** `cold_cartridge.serve.stack_chat(...)` for direct integration with ColdVoice MCP, ColdMemory, and custom apps.
 
 It works on macOS, Linux and Windows with Python 3.10+ and one runtime dependency, `cryptography` (`cold-cartridge scan` uses pure Python stdlib). It contains no training code.
+
+### Audit your local model caches (`scan --local`)
+
+Scan models already installed on this machine with zero external dependencies (Python stdlib only) and zero network access:
+
+```sh
+cold-cartridge scan --local                    # human table, nonzero exit on findings
+cold-cartridge scan --local --json             # machine-readable JSON report
+cold-cartridge scan --local ./Modelfile        # also inspect loose Modelfiles by path
+```
+
+It checks:
+- **Ollama** (`$OLLAMA_MODELS` or `~/.ollama/models`): manifests + blobs (Modelfile `TEMPLATE`, `SYSTEM`, `params`, and GGUF `tokenizer.chat_template`).
+- **LM Studio** (`~/.lmstudio/models` and `~/.cache/lm-studio/models`): GGUFs and sibling sidecar configs/templates.
+- **Hugging Face Hub cache** (`$HF_HUB_CACHE`, `$HF_HOME/hub`, or `~/.cache/huggingface/hub`): `tokenizer_config.json`, `chat_template.jinja`, `config.json`, and GGUFs (following cache symlinks strictly inside the cache blob directories).
+- **Loose Modelfiles** passed by path (also works directly as `cold-cartridge scan ./Modelfile`).
+
+GGUF headers are read by streaming without loading multi-GB weights into RAM or hashing full files. Findings report the file path and reason for poisoned Jinja or Go chat templates (hidden instructions, tool-call hijacks, exfiltration URLs, invisible/bidi/tag Unicode, covert trigger conditionals, drift from known-good family templates) and GGUF anomalies (header/tensor-count mismatches, overlapping or past-EOF tensors, size/shape mismatches, suspicious extra KV keys, sibling `chat_template` mismatches).
 
 ## Install
 
