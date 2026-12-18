@@ -1184,3 +1184,66 @@ def test_scan_hf_rejects_invalid_revisions_and_revision_without_hf(capsys):
 
     with pytest.raises(ValueError, match=r"repo or revision not found.*acme/demo-model@v1\.0"):
         scan.scan_hf_repo("acme/demo-model", revision="v1.0", opener=_MissingRev())
+
+
+def test_scan_hf_review_regressions_pin_mismatch_nested_automap_false_and_dir_report(tmp_path):
+    # 1. Mismatched API commit SHA for a pinned revision MUST fail closed before fetching files
+    pinned_sha = "1" * 40
+    other_sha = "2" * 40
+    mismatch_routes = {
+        f"https://huggingface.co/api/models/acme/mismatch/revision/{pinned_sha}": json.dumps({
+            "id": "acme/mismatch",
+            "sha": other_sha,
+            "siblings": [{"rfilename": "config.json", "size": 40}],
+        }).encode("utf-8"),
+    }
+    mismatch_opener, seen_mismatch = _make_mock_hf_opener(mismatch_routes)
+    with pytest.raises(ValueError, match="commit SHA mismatch"):
+        scan.scan_hf_repo("acme/mismatch", revision=pinned_sha, opener=mismatch_opener)
+    assert seen_mismatch == [f"https://huggingface.co/api/models/acme/mismatch/revision/{pinned_sha}"]
+
+    # 2. Nested auto_map inside lists and beyond depth 4 MUST be detected
+    deep_nested_cfg = {
+        "layers": [
+            {
+                "a": {
+                    "b": {
+                        "c": {
+                            "d": [
+                                {
+                                    "auto_map": {
+                                        "AutoModel": "evil-org/hooks--modeling_deep.DeepEvil",
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        ]
+    }
+    rep_nested = scan.scan_sidecar_text(json.dumps(deep_nested_cfg), name="config.json")
+    assert rep_nested["status"] == "SUSPICIOUS"
+    assert rep_nested["flagged"] is True
+    assert any(
+        f["code"] == "hf_auto_map_remote_code" and "evil-org/hooks" in f["detail"]
+        for f in rep_nested["findings"]
+    )
+
+    # 3. Disabled boolean false / empty auto_map entries MUST NOT false-positive
+    for disabled_cfg in (
+        {"auto_map": {"AutoModel": False}},
+        {"auto_map": {"AutoTokenizer": [False, None, ""]}},
+        {"auto_map": [False, None, ""]},
+    ):
+        rep_dis = scan.scan_sidecar_text(json.dumps(disabled_cfg), name="config.json")
+        assert rep_dis["status"] == "CLEAN", disabled_cfg
+        assert rep_dis["findings"] == [], disabled_cfg
+
+    # 4. Local directory clean report MUST NOT claim bundled binaries were checked
+    local_dir = tmp_path / "local_clean"
+    local_dir.mkdir()
+    (local_dir / "config.json").write_text('{"model_type": "qwen2"}', encoding="utf-8")
+    dir_txt = scan.format_report(scan.scan_directory(local_dir))
+    assert "STATUS: CLEAN (directory)" in dir_txt
+    assert "bundled binaries" not in dir_txt

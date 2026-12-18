@@ -1314,10 +1314,25 @@ def _scan_hf_remote_code_config(
     loc_prefix: str,
     *,
     findings: list[dict[str, Any]],
+    state: dict[str, bool],
     depth: int = 0,
 ) -> None:
     """Detect Hugging Face auto_map, custom_pipelines, and trust_remote_code hooks in config JSON."""
-    if not isinstance(obj, dict) or depth > 4:
+    if depth > 64:
+        state["incomplete"] = True
+        return
+    if isinstance(obj, list):
+        for i, item in enumerate(obj):
+            if isinstance(item, (dict, list)):
+                _scan_hf_remote_code_config(
+                    item,
+                    _bound_text(f"{loc_prefix}[{i}]", MAX_LOCATION_LEN),
+                    findings=findings,
+                    state=state,
+                    depth=depth + 1,
+                )
+        return
+    if not isinstance(obj, dict):
         return
 
     auto_map = obj.get("auto_map")
@@ -1326,13 +1341,17 @@ def _scan_hf_remote_code_config(
         external_repos: list[str] = []
         for k, v in sorted(auto_map.items(), key=lambda kv: str(kv[0])):
             targets: list[str] = []
-            if isinstance(v, str) and v.strip():
-                targets.append(v.strip())
+            if isinstance(v, str):
+                if v.strip():
+                    targets.append(v.strip())
             elif isinstance(v, list):
                 for item in v:
-                    if isinstance(item, str) and item.strip():
-                        targets.append(item.strip())
-            elif v is not None and v != [] and v != {} and v != "":
+                    if isinstance(item, str):
+                        if item.strip():
+                            targets.append(item.strip())
+                    elif item is not None and item is not False and item != [] and item != {}:
+                        targets.append(str(item))
+            elif v is not None and v is not False and v != [] and v != {}:
                 targets.append(str(v))
             for t in targets:
                 entries.append(f"{_bound_text(str(k), 48)} -> {_bound_text(t, 80)}")
@@ -1360,7 +1379,11 @@ def _scan_hf_remote_code_config(
             })
     elif (isinstance(auto_map, str) and auto_map.strip()) or (
         isinstance(auto_map, list)
-        and any(x is not None and (not isinstance(x, str) or x.strip()) for x in auto_map)
+        and any(
+            (isinstance(x, str) and x.strip())
+            or (x is not None and x is not False and x != [] and x != {} and not isinstance(x, str))
+            for x in auto_map
+        )
     ):
         _append_finding(findings, {
             "severity": "HIGH",
@@ -1404,11 +1427,11 @@ def _scan_hf_remote_code_config(
         })
 
     for k, v in obj.items():
-        if k in ("auto_map", "custom_pipelines") or not isinstance(v, dict):
+        if k in ("auto_map", "custom_pipelines") or not isinstance(v, (dict, list)):
             continue
         k_label = _bound_text(str(k), MAX_KEY_SEGMENT_LEN)
         child_prefix = _bound_text(f"{loc_prefix}:{k_label}", MAX_LOCATION_LEN)
-        _scan_hf_remote_code_config(v, child_prefix, findings=findings, depth=depth + 1)
+        _scan_hf_remote_code_config(v, child_prefix, findings=findings, state=state, depth=depth + 1)
 
 
 def scan_sidecar_text(text: str, *, name: str, is_json: bool | None = None) -> dict[str, Any]:
@@ -1436,10 +1459,12 @@ def scan_sidecar_text(text: str, *, name: str, is_json: bool | None = None) -> d
             _walk_json_sidecar(
                 parsed_payload, bounded_name, in_template=is_template_file, findings=findings, state=walk_state
             )
+            if low in HF_REMOTE_CODE_CONFIG_NAMES and isinstance(parsed_payload, dict):
+                _scan_hf_remote_code_config(
+                    parsed_payload, bounded_name, findings=findings, state=walk_state
+                )
             if walk_state["incomplete"]:
                 incomplete = True
-            if low in HF_REMOTE_CODE_CONFIG_NAMES and isinstance(parsed_payload, dict):
-                _scan_hf_remote_code_config(parsed_payload, bounded_name, findings=findings)
 
         raw_findings: list[dict[str, Any]] = []
         _scan_text(
@@ -1986,6 +2011,11 @@ def scan_hf_repo(
 
     revision_pinned = _is_pinned_hf_commit(rev)
     raw_sha = meta.get("sha")
+    if revision_pinned and raw_sha is not None:
+        if not isinstance(raw_sha, str) or raw_sha.lower() != rev.lower():
+            raise ValueError(
+                f"Hugging Face API commit SHA mismatch for pinned revision {rev!r}: got {raw_sha!r}"
+            )
     commit_sha = (
         raw_sha
         if isinstance(raw_sha, str) and _is_pinned_hf_commit(raw_sha)
@@ -2191,13 +2221,17 @@ def format_report(report: dict[str, Any]) -> str:
             lines.append("EOF check: header_only_remote (trailing bytes not checked on partial remote GGUF headers)")
         if report.get("incomplete"):
             lines.append("Coverage: INCOMPLETE (one or more files were skipped, unreadable, or exceeded header/size budget)")
+        empty_msg = (
+            "Findings: 0 (no trojan chat templates, sidecar payloads, "
+            "bundled binaries, remote-code hooks, or metadata anomalies detected)"
+            if kind == "hf_repo"
+            else "Findings: 0 (no trojan chat templates, sidecar payloads, "
+            "remote-code hooks, or metadata anomalies detected)"
+        )
         lines.extend(
             _format_findings_lines(
                 report["findings"],
-                empty_msg=(
-                    "Findings: 0 (no trojan chat templates, sidecar payloads, "
-                    "bundled binaries, remote-code hooks, or metadata anomalies detected)"
-                ),
+                empty_msg=empty_msg,
             )
         )
         return "\n".join(lines)
