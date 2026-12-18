@@ -9,15 +9,17 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import ipaddress
 import json
 import math
 import re
 import statistics
-import sys
+import urllib.parse
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-SCHEMA_VERSION = "coldcartridge-eval/v1"
+SCHEMA_VERSION = "coldcartridge-eval-dir/v1"
 INDEX_SCHEMA_VERSION = "coldcartridge-eval-index/v1"
 HUMAN_FIT_THRESHOLD = 70.0
 
@@ -27,6 +29,7 @@ ISO8601_UTC_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
 PRIVATE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\b[A-Za-z]:\\"), "Windows absolute path"),
+    (re.compile(r"\b[A-Za-z]:/"), "Windows absolute path"),
     (re.compile(r"\\\\[\w.-]+\\"), "network share path"),
     (re.compile(r"(?<![\w.:/])/(?:home|Users|mnt|root|srv|var|tmp|opt|media|Volumes|private)/"), "local absolute path"),
     (re.compile(r"file://"), "file URL"),
@@ -124,10 +127,54 @@ def _is_finite_num(value: Any) -> bool:
     return type(value) in (int, float) and math.isfinite(value)
 
 
-def recompute_metrics_from_rows(rows: list[dict[str, Any]], *, human_fit_threshold: float = HUMAN_FIT_THRESHOLD) -> dict[str, Any]:
+def _is_valid_iso8601_utc(value: Any) -> bool:
+    if not isinstance(value, str) or not ISO8601_UTC_RE.match(value):
+        return False
+    try:
+        datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        return False
+    return True
+
+
+def _is_valid_revocation_url(url: Any) -> bool:
+    if not isinstance(url, str) or not url or len(url) > 1024:
+        return False
+    if any(ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7F for ch in url):
+        return False
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https" or parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
+        return False
+    if parsed.fragment:
+        return False
+    try:
+        port = parsed.port
+    except ValueError:
+        return False
+    if port not in (None, 443):
+        return False
+    host = (parsed.hostname or "").lower()
+    if not host or not host.isascii() or "[" in parsed.netloc or "]" in parsed.netloc:
+        return False
+    try:
+        ipaddress.ip_address(host)
+        return False
+    except ValueError:
+        pass
+    labels = host.split(".")
+    if len(labels) < 2 or not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", lb) for lb in labels):
+        return False
+    return not find_private_paths(url)
+
+
+def recompute_metrics_from_rows(
+    rows: list[dict[str, Any]],
+    *,
+    human_fit_threshold: float = HUMAN_FIT_THRESHOLD,
+) -> dict[str, Any]:
     """Recompute all hard-gate, human-fit, ship, clarify, and EOS counts from stored graded rows."""
-    drafts = [r for r in rows if not r.get("clarify")]
-    asks = [r for r in rows if r.get("clarify")]
+    drafts = [r for r in rows if r.get("clarify") is not True]
+    asks = [r for r in rows if r.get("clarify") is True]
     tastes = [r["taste"] for r in drafts if isinstance(r.get("taste"), dict)]
 
     def pct(n: int, d: int) -> float | None:
@@ -137,16 +184,16 @@ def recompute_metrics_from_rows(rows: list[dict[str, Any]], *, human_fit_thresho
         vals = [t[key] for t in tastes if _is_finite_num(t.get(key))]
         return round(statistics.mean(vals), 3) if vals else None
 
-    tech_passed = sum(bool(r.get("tech")) for r in drafts)
-    ship_passed = sum(bool(r.get("ship")) for r in drafts)
+    tech_passed = sum(r.get("tech") is True for r in drafts)
+    ship_passed = sum(r.get("ship") is True for r in drafts)
     human_fit_passed = sum(
         _is_finite_num(t.get("composite")) and t["composite"] >= human_fit_threshold
         for t in tastes
     )
-    voice_copies = sum(bool(r.get("copy")) for r in drafts)
-    clarify_asked = sum(bool(r.get("returned_clarify")) for r in asks)
-    false_asks = sum(bool(r.get("returned_clarify")) for r in drafts)
-    drafted_anyway = sum(bool(r.get("draft")) for r in asks)
+    voice_copies = sum(r.get("copy") is True for r in drafts)
+    clarify_asked = sum(r.get("returned_clarify") is True for r in asks)
+    false_asks = sum(r.get("returned_clarify") is True for r in drafts)
+    drafted_anyway = sum(r.get("draft") is True for r in asks)
     eos_passed = sum(r.get("stop") == "eos" for r in rows)
 
     return {
@@ -186,6 +233,35 @@ def recompute_metrics_from_rows(rows: list[dict[str, Any]], *, human_fit_thresho
     }
 
 
+def _check_ratio_section(
+    metrics: dict[str, Any],
+    section: str,
+    count_key: str,
+    expected_total: int | None,
+    errors: list[str],
+    gaps: list[str],
+    gap_label: str | None = None,
+) -> None:
+    obj = metrics.get(section)
+    if not isinstance(obj, dict):
+        errors.append(f"metrics.{section} must be an object")
+        return
+    num = obj.get(count_key)
+    total = obj.get("total")
+    if not _is_non_bool_int(num) or not _is_non_bool_int(total):
+        errors.append(f"metrics.{section} missing integer {count_key}/total")
+        return
+    if total < 0 or num < 0 or num > total:
+        errors.append(f"metrics.{section} invalid range: {num}/{total}")
+    if expected_total is not None and total != expected_total:
+        errors.append(f"metrics.{section}.total ({total}) != eval row count ({expected_total})")
+    exp_pct = round(100.0 * num / total, 1) if total > 0 else None
+    if obj.get("pct") != exp_pct:
+        errors.append(f"metrics.{section}.pct mismatch: receipt={obj.get('pct')!r} expected={exp_pct!r}")
+    if gap_label and total <= 0:
+        gaps.append(gap_label)
+
+
 def _validate_receipt_structure(slug: str, r: dict[str, Any], errors: list[str], gaps: list[str]) -> None:
     missing = [f for f in REQUIRED_RECEIPT_FIELDS if f not in r]
     if missing:
@@ -194,9 +270,12 @@ def _validate_receipt_structure(slug: str, r: dict[str, Any], errors: list[str],
         errors.append(f"bad schema: {r.get('schema')!r}")
     if r.get("slug") != slug or not isinstance(r.get("slug"), str) or not SLUG_RE.match(r["slug"]):
         errors.append(f"slug mismatch or invalid: {r.get('slug')!r}")
-    if r.get("status") not in ("PASS", "FAIL"):
-        errors.append(f"invalid status: {r.get('status')!r}")
-    if not isinstance(r.get("evaluated_at"), str) or not ISO8601_UTC_RE.match(r["evaluated_at"]):
+    status_val = r.get("status")
+    if status_val not in ("PASS", "FAIL"):
+        errors.append(f"invalid status: {status_val!r}")
+    elif status_val == "FAIL":
+        errors.append("receipt declares status FAIL")
+    if not _is_valid_iso8601_utc(r.get("evaluated_at")):
         errors.append(f"invalid evaluated_at: {r.get('evaluated_at')!r}")
     if not isinstance(r.get("machine"), str) or not r["machine"].strip():
         errors.append("missing machine")
@@ -224,6 +303,9 @@ def _validate_receipt_structure(slug: str, r: dict[str, Any], errors: list[str],
             errors.append("base_model.sha256 must be 64 lowercase hex")
 
     ev = r.get("eval")
+    draft_rows: int | None = None
+    clarify_rows: int | None = None
+    total_rows: int | None = None
     if not isinstance(ev, dict):
         errors.append("eval must be an object")
     else:
@@ -233,6 +315,18 @@ def _validate_receipt_structure(slug: str, r: dict[str, Any], errors: list[str],
             errors.append("eval.dataset_sha256 must be 64 lowercase hex")
         if not _is_non_bool_int(ev.get("seed")):
             errors.append("eval.seed must be int")
+        for field in ("rows", "draft_rows", "clarify_rows"):
+            val = ev.get(field)
+            if not _is_non_bool_int(val) or val < 0:
+                errors.append(f"eval.{field} must be non-negative int")
+        if (
+            _is_non_bool_int(ev.get("rows"))
+            and _is_non_bool_int(ev.get("draft_rows"))
+            and _is_non_bool_int(ev.get("clarify_rows"))
+        ):
+            total_rows, draft_rows, clarify_rows = ev["rows"], ev["draft_rows"], ev["clarify_rows"]
+            if total_rows != draft_rows + clarify_rows:
+                errors.append(f"eval.rows ({total_rows}) != draft_rows ({draft_rows}) + clarify_rows ({clarify_rows})")
 
     grader = r.get("grader")
     if not isinstance(grader, dict):
@@ -247,26 +341,42 @@ def _validate_receipt_structure(slug: str, r: dict[str, Any], errors: list[str],
     if not isinstance(metrics, dict):
         errors.append("metrics must be an object")
     else:
-        hg = metrics.get("hard_gates")
+        _check_ratio_section(metrics, "hard_gates", "passed", draft_rows, errors, gaps, "missing hard-gate proof (total=0)")
+        _check_ratio_section(metrics, "human_fit", "passed", draft_rows, errors, gaps, "missing human-writing fit proof (total=0)")
+        _check_ratio_section(metrics, "ship", "passed", draft_rows, errors, gaps)
+        _check_ratio_section(metrics, "clarify", "asked", clarify_rows, errors, gaps)
+        _check_ratio_section(metrics, "eos", "passed", total_rows, errors, gaps)
         hf = metrics.get("human_fit")
-        if not isinstance(hg, dict) or not _is_non_bool_int(hg.get("passed")) or not _is_non_bool_int(hg.get("total")):
-            errors.append("metrics.hard_gates missing passed/total ints")
-        elif hg["total"] <= 0:
-            gaps.append("missing hard-gate proof (total=0)")
-        if not isinstance(hf, dict) or not _is_non_bool_int(hf.get("passed")) or not _is_non_bool_int(hf.get("total")):
-            errors.append("metrics.human_fit missing passed/total ints")
-        elif hf["total"] <= 0:
-            gaps.append("missing human-writing fit proof (total=0)")
+        if isinstance(hf, dict):
+            if not _is_non_bool_int(hf.get("voice_copies")) or hf["voice_copies"] < 0:
+                errors.append("metrics.human_fit.voice_copies must be non-negative int")
+        cl = metrics.get("clarify")
+        if isinstance(cl, dict):
+            for k in ("false_asks", "drafted_anyway"):
+                if not _is_non_bool_int(cl.get(k)) or cl[k] < 0:
+                    errors.append(f"metrics.clarify.{k} must be non-negative int")
 
     att = r.get("attestation")
     if not isinstance(att, dict):
         errors.append("attestation must be an object")
     else:
-        pair = (att.get("issuer"), att.get("certification_level"))
+        issuer = att.get("issuer")
+        level = att.get("certification_level")
+        pair = (issuer, level)
         if pair not in ALLOWED_ATTESTATION_PAIRS:
             errors.append(f"invalid attestation pair: {pair!r}")
-        if att.get("key_id") is not None and not _is_hex64(att.get("key_id")):
-            errors.append("attestation.key_id must be null or 64 lowercase hex")
+        key_id = att.get("key_id")
+        rev_url = att.get("revocation_url")
+        if level == "coldstack-certified":
+            if not _is_hex64(key_id):
+                errors.append("coldstack-certified attestation requires 64-hex key_id")
+            if not _is_valid_revocation_url(rev_url):
+                errors.append("coldstack-certified attestation requires valid https:// revocation_url")
+        else:
+            if key_id is not None and not _is_hex64(key_id):
+                errors.append("attestation.key_id must be null or 64 lowercase hex")
+            if rev_url is not None:
+                errors.append("self-attested attestation must have revocation_url=null")
 
     if not isinstance(r.get("gaps"), list):
         errors.append("gaps must be a list")
@@ -336,6 +446,10 @@ def audit_cartridge(
         return {"slug": slug, "status": "FAIL", "errors": ["missing receipt.json"], "gaps": []}
     if not readme_path.is_file():
         errors.append("missing README.md")
+    else:
+        rm_priv = find_private_paths(readme_path.read_text(encoding="utf-8"))
+        if rm_priv:
+            errors.append(f"private path leaked in README.md: {', '.join(sorted(set(rm_priv)))}")
 
     raw_text = receipt_path.read_text(encoding="utf-8")
     try:
@@ -403,7 +517,7 @@ def audit_cartridge(
             if got_sha != exp_sha:
                 errors.append(f"adapter sha256 mismatch: receipt={exp_sha[:12]} actual={got_sha[:12]}")
 
-    # Winners manifest consistency check
+    # Winners manifest consistency check (verify actual file bytes too)
     if winners is not None:
         w = winners.get(slug)
         if not isinstance(w, dict):
@@ -411,8 +525,17 @@ def audit_cartridge(
         else:
             wg = w.get("gguf")
             wsha = w.get("sha256")
+            wckpt = w.get("checkpoint")
+            if wckpt != ckpt:
+                errors.append(f"winners checkpoint != receipt: winner={wckpt!r} receipt={ckpt!r}")
             if not isinstance(wg, str) or not Path(wg).is_file():
                 errors.append("stale/broken winner gguf path")
+            else:
+                _wg_bytes, wg_actual_sha = sha256_file(Path(wg))
+                if wg_actual_sha != wsha:
+                    errors.append(f"winner gguf bytes != winner sha256: actual={wg_actual_sha[:12]} declared={str(wsha)[:12]}")
+                if wg_actual_sha != exp_sha:
+                    errors.append(f"winner gguf bytes != receipt sha256: actual={wg_actual_sha[:12]} receipt={str(exp_sha)[:12]}")
             if actual_sha is not None and wsha != actual_sha:
                 errors.append(f"winners sha256 != fleet adapter: winner={str(wsha)[:12]} fleet={actual_sha[:12]}")
             elif wsha != exp_sha:
@@ -441,6 +564,9 @@ def audit_cartridge(
                     errors.append("scores.json missing graded rows")
                 else:
                     recomputed = recompute_metrics_from_rows(rows)
+                    for field in ("rows", "draft_rows", "clarify_rows"):
+                        if ev.get(field) != recomputed[field]:
+                            errors.append(f"recomputed mismatch eval.{field}: receipt={ev.get(field)!r} actual={recomputed[field]!r}")
                     if isinstance(r.get("metrics"), dict):
                         _compare_metrics(r["metrics"], recomputed, errors)
             except Exception as exc:
@@ -467,16 +593,28 @@ def audit_receipt_dir(
     verify_samples: bool = True,
 ) -> dict[str, Any]:
     index_path = receipt_dir / "index.json"
+    index_md_path = receipt_dir / "INDEX.md"
     errors: list[str] = []
     if not index_path.is_file():
         return {"status": "FAIL", "errors": ["missing index.json"], "total": 0, "pass_count": 0, "fail_count": 0, "results": []}
-    if not (receipt_dir / "INDEX.md").is_file():
+    if not index_md_path.is_file():
         errors.append("missing INDEX.md")
+    else:
+        imd_priv = find_private_paths(index_md_path.read_text(encoding="utf-8"))
+        if imd_priv:
+            errors.append(f"private path leaked in INDEX.md: {', '.join(sorted(set(imd_priv)))}")
 
     try:
         idx = loads_strict_json(index_path.read_text(encoding="utf-8"))
     except Exception as exc:
         return {"status": "FAIL", "errors": [f"invalid index.json: {exc}"], "total": 0, "pass_count": 0, "fail_count": 0, "results": []}
+
+    if not isinstance(idx, dict):
+        return {"status": "FAIL", "errors": errors + ["index.json must be an object"], "total": 0, "pass_count": 0, "fail_count": 0, "results": []}
+
+    idx_priv = find_private_paths_in_obj(idx)
+    if idx_priv:
+        errors.append(f"private path leaked in index.json: {', '.join(sorted(set(idx_priv)))}")
 
     if idx.get("schema") != INDEX_SCHEMA_VERSION:
         errors.append(f"bad index schema: {idx.get('schema')!r}")
@@ -485,7 +623,12 @@ def audit_receipt_dir(
     if not isinstance(entries, list):
         return {"status": "FAIL", "errors": errors + ["index.json entries must be a list"], "total": 0, "pass_count": 0, "fail_count": 0, "results": []}
 
-    slugs = [e.get("slug") for e in entries if isinstance(e, dict) and isinstance(e.get("slug"), str)]
+    slugs: list[str] = []
+    for i, e in enumerate(entries):
+        if not isinstance(e, dict) or not isinstance(e.get("slug"), str) or not SLUG_RE.match(e["slug"]):
+            errors.append(f"malformed index entry at position {i}")
+            continue
+        slugs.append(e["slug"])
     if len(slugs) != len(set(slugs)):
         errors.append("duplicate slugs in index.json")
 
@@ -497,13 +640,31 @@ def audit_receipt_dir(
         orphans = sorted(set(disk_dirs) - set(slugs))
         if orphans:
             errors.append(f"orphan receipt dirs not in index.json: {', '.join(orphans)}")
+        selected_slugs = slugs
     else:
-        slugs = [s for s in slugs if s in only]
+        unknown = sorted(only - set(slugs))
+        if unknown:
+            errors.append(f"unknown requested slug(s): {', '.join(unknown)}")
+        selected_slugs = [s for s in slugs if s in only]
+
+    if not selected_slugs:
+        errors.append("zero receipts audited")
 
     winners: dict[str, Any] | None = None
     if winners_path is not None:
-        wdata = loads_strict_json(winners_path.read_text(encoding="utf-8"))
-        winners = wdata.get("winners", wdata) if isinstance(wdata, dict) else None
+        try:
+            wdata = loads_strict_json(winners_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            errors.append(f"invalid winners manifest: {exc}")
+            wdata = None
+        if isinstance(wdata, dict):
+            inner = wdata.get("winners", wdata)
+            if isinstance(inner, dict):
+                winners = inner
+            else:
+                errors.append("winners manifest 'winners' field must be an object")
+        elif wdata is not None:
+            errors.append("winners manifest must be a JSON object")
 
     results = [
         audit_cartridge(
@@ -514,7 +675,7 @@ def audit_receipt_dir(
             winners=winners,
             verify_samples=verify_samples,
         )
-        for slug in slugs
+        for slug in selected_slugs
     ]
     pass_count = sum(1 for res in results if res["status"] == "PASS")
     fail_count = len(results) - pass_count

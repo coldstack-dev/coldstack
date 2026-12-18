@@ -233,7 +233,7 @@ Each `receipt.json` MUST be strict JSON (no duplicate keys, no `NaN`/`Infinity`)
 
 | Field | Description |
 | --- | --- |
-| `schema` | `"coldcartridge-eval/v1"` |
+| `schema` | `"coldcartridge-eval-dir/v1"` (public directory receipt format; maps into signed `coldcartridge-eval/v1` in section 2 or `coldvoice-receipt/v1` in section 5 when signed) |
 | `slug` | Cartridge slug (`^(?:[a-z0-9][a-z0-9-]{0,63})$`) |
 | `status` | `"PASS"` or `"FAIL"` |
 | `adapter` | `checkpoint`, `bytes` (integer >= 1), `sha256` (64 lowercase hex), `format` (`"gguf"`), and optional `rank`, `alpha`, `tensors` |
@@ -246,7 +246,7 @@ Each `receipt.json` MUST be strict JSON (no duplicate keys, no `NaN`/`Infinity`)
 | `samples_file` | Relative filename (`"samples.jsonl"`) |
 | `samples_sha256` | SHA-256 of `samples.jsonl` bytes (64 lowercase hex) |
 | `samples_count` | Number of JSONL rows in `samples.jsonl` |
-| `attestation` | Same issuer/level/revocation rules as section 5.2; `key_id` is `null` when unsigned |
+| `attestation` | Same issuer/level/revocation rules as section 5.2; `key_id` is `null` only when `self-attested` (unsigned). `coldstack-certified` MUST supply a 64-hex `key_id` and valid `https://` `revocation_url` |
 | `gaps` | List of explicit audit gaps (empty when clean) |
 | `repro_cmd` | Offline verification command (no local absolute paths) |
 
@@ -255,7 +255,7 @@ When a cartridge is packed into a signed `.cold` v2 bundle (section 2) or receiv
 ### 8.2 Privacy & safety rules
 
 - Public receipts and `samples.jsonl` MUST NOT contain absolute local paths (`/home/`, `/mnt/`, `/root/`, `/tmp/`, Windows paths, `file://`), private IPs, internal hostnames, client names, or real personal contacts.
-- Every sample in `samples.jsonl` MUST be fictional/synthetic. When in doubt, omit the sample and record it in `gaps` if needed.
+- Every sample in `samples.jsonl` MUST be fictional/synthetic. Samples are selected from passing (`ship=true`) synthetic rows when available to illustrate clean behavior; check `metrics` for full pass/fail rates. When in doubt, omit the sample and record it in `gaps` if needed.
 - Commercial cartridge weights stay closed; only specs, schemas, audit tools, and scrubbed public receipts are published.
 
 ### 8.3 Offline audit tool

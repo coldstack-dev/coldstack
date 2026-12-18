@@ -1,5 +1,5 @@
 {
-  "schema": "coldcartridge-eval/v1",
+  "schema": "coldcartridge-eval-dir/v1",
   "slug": "social-graphic-ad-design-v1",
   "status": "PASS",
   "adapter": {

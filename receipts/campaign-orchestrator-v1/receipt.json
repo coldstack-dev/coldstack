@@ -1,5 +1,5 @@
 {
-  "schema": "coldcartridge-eval/v1",
+  "schema": "coldcartridge-eval-dir/v1",
   "slug": "campaign-orchestrator-v1",
   "status": "FAIL",
   "adapter": {

@@ -1,5 +1,5 @@
 {
-  "schema": "coldcartridge-eval/v1",
+  "schema": "coldcartridge-eval-dir/v1",
   "slug": "finra-sec-advisor-v1",
   "status": "FAIL",
   "adapter": {

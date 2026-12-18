@@ -80,7 +80,7 @@ def _make_fixture(tmp_path: Path):
     samples_sha = _sha256_bytes(sample_line.encode("utf-8"))
     (cdir / "README.md").write_text(f"# {slug}\n", encoding="utf-8")
 
-    recomputed = ar.recompute_metrics_from_rows(rows)
+    # Hardcoded expected metrics (never derived from the implementation under test)
     receipt = {
         "schema": ar.SCHEMA_VERSION,
         "slug": slug,
@@ -89,7 +89,13 @@ def _make_fixture(tmp_path: Path):
         "base_model": {"name": "Inkling-2-Mini-UD-Q4_K_M.gguf", "architecture": "inkling2_loop", "sha256": base_sha},
         "eval": {"eval_set_id": f"{slug}-dev-v1", "dataset_sha256": dev_sha, "seed": 42, "rows": 3, "draft_rows": 2, "clarify_rows": 1},
         "grader": {"id": "score_and_pick_winners+dual_judge", "version": judge_sha, "hard_gate_rule": "live+universal", "human_fit_rule": "composite>=70"},
-        "metrics": {k: recomputed[k] for k in ("hard_gates", "human_fit", "ship", "clarify", "eos")},
+        "metrics": {
+            "hard_gates": {"passed": 1, "total": 2, "pct": 50.0},
+            "human_fit": {"passed": 1, "total": 2, "pct": 50.0, "taste_mean": 75.0, "voice_mean": 76.5, "voice_copies": 1},
+            "ship": {"passed": 1, "total": 2, "pct": 50.0},
+            "clarify": {"asked": 1, "total": 1, "pct": 100.0, "false_asks": 0, "drafted_anyway": 0},
+            "eos": {"passed": 3, "total": 3, "pct": 100.0},
+        },
         "evaluated_at": "2026-12-16T12:00:00Z",
         "machine": "test-box",
         "samples_file": "samples.jsonl",
@@ -131,32 +137,101 @@ def test_metric_tamper_caught_by_recompute(tmp_path):
     receipts, fleet, eval_dir, winners, slug = _make_fixture(tmp_path)
     rp = receipts / slug / "receipt.json"
     data = json.loads(rp.read_text(encoding="utf-8"))
-    data["metrics"]["hard_gates"]["passed"] = 2  # actual is 1
+    data["metrics"]["hard_gates"]["passed"] = 2
+    data["metrics"]["hard_gates"]["pct"] = 100.0
     rp.write_text(json.dumps(data), encoding="utf-8")
     report = ar.audit_receipt_dir(receipts, fleet_run_dir=fleet, eval_dirs=[eval_dir], winners_path=winners)
     assert report["status"] == "FAIL"
     assert any("recomputed mismatch metrics.hard_gates.passed" in e for e in report["results"][0]["errors"])
 
 
-def test_stale_winner_path_fails(tmp_path):
+def test_stale_winner_path_and_wrong_bytes_fail(tmp_path):
     receipts, fleet, eval_dir, winners, slug = _make_fixture(tmp_path)
+    # Unrelated existing file with declared matching hash must FAIL
+    fake = tmp_path / "wrong.gguf"
+    fake.write_bytes(b"NOT_THE_ADAPTER")
     w = json.loads(winners.read_text(encoding="utf-8"))
-    w["winners"][slug]["gguf"] = str(tmp_path / "does-not-exist.gguf")
+    w["winners"][slug]["gguf"] = str(fake)
     winners.write_text(json.dumps(w), encoding="utf-8")
     report = ar.audit_receipt_dir(receipts, fleet_run_dir=fleet, eval_dirs=[eval_dir], winners_path=winners)
     assert report["status"] == "FAIL"
-    assert any("stale/broken winner gguf path" in e for e in report["results"][0]["errors"])
+    assert any("winner gguf bytes" in e for e in report["results"][0]["errors"])
+
+    # Array winners manifest must FAIL
+    winners.write_text("[]", encoding="utf-8")
+    report2 = ar.audit_receipt_dir(receipts, fleet_run_dir=fleet, eval_dirs=[eval_dir], winners_path=winners)
+    assert report2["status"] == "FAIL"
+    assert any("winners manifest must be a JSON object" in e for e in report2["errors"])
 
 
-def test_private_path_in_receipt_or_samples_fails(tmp_path):
+def test_unsigned_certified_attestation_rejected(tmp_path):
+    receipts, fleet, eval_dir, _winners, slug = _make_fixture(tmp_path)
+    rp = receipts / slug / "receipt.json"
+    data = json.loads(rp.read_text(encoding="utf-8"))
+    data["attestation"] = {
+        "issuer": "coldstack.dev",
+        "certification_level": "coldstack-certified",
+        "key_id": None,
+        "revocation_url": None,
+    }
+    rp.write_text(json.dumps(data), encoding="utf-8")
+    report = ar.audit_receipt_dir(receipts, fleet_run_dir=fleet, eval_dirs=[eval_dir])
+    assert report["status"] == "FAIL"
+    errs = report["results"][0]["errors"]
+    assert any("requires 64-hex key_id" in e for e in errs)
+    assert any("requires valid https:// revocation_url" in e for e in errs)
+
+
+def test_fail_status_bad_range_and_bad_date_rejected(tmp_path):
+    receipts, _fleet, _eval_dir, _winners, slug = _make_fixture(tmp_path)
+    rp = receipts / slug / "receipt.json"
+    data = json.loads(rp.read_text(encoding="utf-8"))
+    data["status"] = "FAIL"
+    data["evaluated_at"] = "2026-02-31T12:00:00Z"
+    data["metrics"]["hard_gates"]["passed"] = 99
+    rp.write_text(json.dumps(data), encoding="utf-8")
+    report = ar.audit_receipt_dir(receipts)
+    assert report["status"] == "FAIL"
+    errs = report["results"][0]["errors"]
+    assert any("declares status FAIL" in e for e in errs)
+    assert any("invalid evaluated_at" in e for e in errs)
+    assert any("invalid range" in e for e in errs)
+
+
+def test_empty_only_selection_and_malformed_index_fail(tmp_path):
+    receipts, _fleet, _eval_dir, _winners, _slug = _make_fixture(tmp_path)
+    report = ar.audit_receipt_dir(receipts, only={"missing-slug"})
+    assert report["status"] == "FAIL"
+    assert any("unknown requested slug" in e for e in report["errors"])
+    assert any("zero receipts audited" in e for e in report["errors"])
+
+    (receipts / "index.json").write_text(
+        json.dumps({"schema": ar.INDEX_SCHEMA_VERSION, "entries": ["not-an-object"]}),
+        encoding="utf-8",
+    )
+    report2 = ar.audit_receipt_dir(receipts)
+    assert report2["status"] == "FAIL"
+    assert any("malformed index entry" in e for e in report2["errors"])
+
+
+def test_private_path_in_receipt_index_and_windows_forward_slash_fail(tmp_path):
     receipts, fleet, eval_dir, winners, slug = _make_fixture(tmp_path)
     rp = receipts / slug / "receipt.json"
     data = json.loads(rp.read_text(encoding="utf-8"))
-    data["repro_cmd"] = "cat /mnt/agent-space/secret.json"
+    data["repro_cmd"] = "cat C:/Users/alice/secret.json"
     rp.write_text(json.dumps(data), encoding="utf-8")
     report = ar.audit_receipt_dir(receipts, fleet_run_dir=fleet, eval_dirs=[eval_dir], winners_path=winners)
     assert report["status"] == "FAIL"
-    assert any("private path leaked in receipt.json" in e for e in report["results"][0]["errors"])
+    assert any("Windows absolute path" in e for e in report["results"][0]["errors"])
+
+    # Leak in index.json must fail top-level
+    (receipts / "index.json").write_text(
+        json.dumps({"schema": ar.INDEX_SCHEMA_VERSION, "note": "/home/user/data", "entries": [{"slug": slug}]}),
+        encoding="utf-8",
+    )
+    report2 = ar.audit_receipt_dir(receipts)
+    assert report2["status"] == "FAIL"
+    assert any("private path leaked in index.json" in e for e in report2["errors"])
 
 
 def test_escaped_newlines_in_samples_do_not_false_positive_unc(tmp_path):
@@ -171,7 +246,6 @@ def test_escaped_newlines_in_samples_do_not_false_positive_unc(tmp_path):
     report = ar.audit_receipt_dir(receipts, fleet_run_dir=fleet, eval_dirs=[eval_dir], winners_path=winners)
     assert report["status"] == "PASS"
 
-    # Real UNC path inside decoded string must still fail
     unc_line = json.dumps({"id": "gads-001", "output": r"\\fileserver\share\secret.txt"}) + "\n"
     sp.write_text(unc_line, encoding="utf-8")
     data["samples_sha256"] = _sha256_bytes(unc_line.encode("utf-8"))
@@ -181,11 +255,23 @@ def test_escaped_newlines_in_samples_do_not_false_positive_unc(tmp_path):
     assert any("network share path" in e for e in report2["results"][0]["errors"])
 
 
+def test_recompute_uses_strict_booleans():
+    rows = [
+        {"clarify": "false", "tech": "false", "ship": "false", "copy": "false", "stop": "eos"},
+    ]
+    out = ar.recompute_metrics_from_rows(rows)
+    assert out["hard_gates"]["passed"] == 0
+    assert out["ship"]["passed"] == 0
+    assert out["human_fit"]["voice_copies"] == 0
+    assert out["clarify"]["total"] == 0
+
+
 def test_missing_human_fit_proof_reported_as_gap(tmp_path):
     receipts, fleet, eval_dir, _winners, slug = _make_fixture(tmp_path)
     rp = receipts / slug / "receipt.json"
     data = json.loads(rp.read_text(encoding="utf-8"))
     data["metrics"]["human_fit"]["total"] = 0
+    data["metrics"]["human_fit"]["pct"] = None
     rp.write_text(json.dumps(data), encoding="utf-8")
     report = ar.audit_receipt_dir(receipts, fleet_run_dir=fleet, eval_dirs=[eval_dir])
     assert report["status"] == "FAIL"
@@ -208,7 +294,6 @@ def test_cli_markdown_and_json_exit_codes(tmp_path, capsys):
     assert "1/1 PASS" in out
     assert f"| `{slug}` | PASS |" in out
 
-    # Break samples hash -> exit 1 with JSON output
     (receipts / slug / "samples.jsonl").write_text('{"id":"tampered"}\n', encoding="utf-8")
     rc2 = ar.main(["--receipts", str(receipts), "--json"])
     payload = json.loads(capsys.readouterr().out)

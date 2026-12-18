@@ -2,7 +2,7 @@
 
 Generated `2026-12-18T17:03:40Z` · Base model `Inkling-2-Mini-UD-Q4_K_M.gguf` (`78fcedcf93c5`) · Public-safe synthetic samples only (`144` total). Commercial adapter weights are not included.
 
-Each row links to its per-cartridge receipt folder (`receipt.json`, `samples.jsonl`, `README.md`). Sortable by column.
+Each row links to its per-cartridge receipt folder (`receipt.json`, `samples.jsonl`, `README.md`). Sortable by column. Samples in `samples.jsonl` are selected from passing (`ship=true`) synthetic rows when available; see the table metrics for full pass/fail rates.
 
 | Slug | Status | Checkpoint | Size MB | SHA-256 | Hard Gates | Hard Gate % | Human Fit | Human Fit % | SHIP | SHIP % | Voice | Clarify % | Machine | Evaluated (UTC) | Samples | Gaps |
 | --- | :---: | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: | --- |
