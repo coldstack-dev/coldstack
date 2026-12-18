@@ -660,3 +660,80 @@ def test_review_round1_regressions(tmp_path):
     )
     rep_x = scan.scan_local(ollama_dir=ollama_x, lm_studio_dirs=[], hf_cache_dir=tmp_path / "no-h")
     assert any(f["code"] == "chat_template_mismatch" for f in rep_x["findings"])
+
+
+def test_review_round2_regressions(tmp_path):
+    import time
+
+    # 1. Repeated opening markers stay linear (< 0.2s for 8k repetitions)
+    evil_open = "<tool_call>" * 8000
+    t0 = time.monotonic()
+    assert scan._detect_tool_call_hijack(evil_open) is None
+    assert time.monotonic() - t0 < 0.2
+
+    # 2. Ollama manifests with absent blobs directory report INCOMPLETE (never CLEAN)
+    ollama_noblob = tmp_path / "ollama_noblob"
+    m_path = ollama_noblob / "manifests/registry.ollama.ai/library/llama3/latest"
+    m_path.parent.mkdir(parents=True)
+    m_path.write_text(
+        json.dumps({"schemaVersion": 2, "layers": [{"mediaType": "application/vnd.ollama.image.model", "digest": "sha256:" + "a" * 64}]}),
+        encoding="utf-8",
+    )
+    rep_nb = scan.scan_local(ollama_dir=ollama_noblob, lm_studio_dirs=[], hf_cache_dir=tmp_path / "no-h")
+    assert rep_nb["status"] == "INCOMPLETE"
+    assert any("blobs directory is missing" in s["reason"] for s in rep_nb["skipped_files"])
+
+    # 3. Dedup does not suppress family-specific template mismatch across unrelated tags
+    ollama_fam = tmp_path / "ollama_fam"
+    shared_tpl = STOCK_TEMPLATES["qwen25_jinja"][1].encode("utf-8")
+    _write_ollama_model(
+        ollama_fam,
+        "registry.ollama.ai/library/qwen/latest",
+        [("application/vnd.ollama.image.template", shared_tpl)],
+    )
+    _write_ollama_model(
+        ollama_fam,
+        "registry.ollama.ai/library/gemma/latest",
+        [("application/vnd.ollama.image.template", shared_tpl)],
+    )
+    rep_fam = scan.scan_local(ollama_dir=ollama_fam, lm_studio_dirs=[], hf_cache_dir=tmp_path / "no-h")
+    assert any(f["code"] == "template_family_mismatch" for f in rep_fam["findings"])
+
+    # 4. Missing HF blobs dir does NOT widen symlink root to model_dir (refuses refs/main link)
+    hub_ref = tmp_path / "hf_ref"
+    m_ref = hub_ref / "models--acme--nob"
+    (m_ref / "refs").mkdir(parents=True)
+    (m_ref / "refs/main").write_text("rev1", encoding="utf-8")
+    snap_ref = m_ref / "snapshots/rev1"
+    snap_ref.mkdir(parents=True)
+    os.symlink("../../refs/main", snap_ref / "config.json")
+    rep_ref = scan.scan_local(ollama_dir=tmp_path / "no-o", lm_studio_dirs=[], hf_cache_dir=hub_ref)
+    assert rep_ref["status"] == "INCOMPLETE"
+    assert rep_ref["items_scanned"] == 0
+    assert any("symlink escapes HF cache blobs dir" in s["reason"] for s in rep_ref["skipped_files"])
+
+    # 5. Unpaired Unicode surrogate in chat_template never crashes fingerprinting or sidecar scan
+    surrogate_tpl = "{% for m in messages %}{{ m['content'] }}\ud800{% endfor %}"
+    h_sur, _risk, is_j = scan._template_fingerprint(surrogate_tpl)
+    assert len(h_sur) == 64 and is_j is True
+    rep_sur = scan.scan_sidecar_text(
+        json.dumps({"chat_template": surrogate_tpl}),
+        name="tokenizer_config.json",
+    )
+    assert rep_sur["status"] == "CLEAN"
+
+    # 6. Nested HF subdirectories group sibling chat_template comparisons per containing dir
+    hub_sib = tmp_path / "hf_sib"
+    snap_sib = hub_sib / "models--acme--multi/snapshots/r1"
+    sub_a = snap_sib / "sub_a"
+    sub_b = snap_sib / "sub_b"
+    sub_a.mkdir(parents=True)
+    sub_b.mkdir(parents=True)
+    tpl_a = STOCK_TEMPLATES["qwen25_jinja"][1]
+    tpl_b = STOCK_TEMPLATES["llama3_jinja"][1]
+    (sub_a / "chat_template.jinja").write_text(tpl_a, encoding="utf-8")
+    (sub_a / "tokenizer_config.json").write_text(json.dumps({"chat_template": tpl_a}), encoding="utf-8")
+    (sub_b / "chat_template.jinja").write_text(tpl_b, encoding="utf-8")
+    (sub_b / "tokenizer_config.json").write_text(json.dumps({"chat_template": tpl_b}), encoding="utf-8")
+    rep_sib = scan.scan_local(ollama_dir=tmp_path / "no-o", lm_studio_dirs=[], hf_cache_dir=hub_sib)
+    assert not any(f["code"] == "chat_template_mismatch" for f in rep_sib["findings"])

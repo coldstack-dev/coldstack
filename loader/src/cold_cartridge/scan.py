@@ -161,6 +161,7 @@ EXFIL_URL_RE = re.compile(
 
 # Concrete hardcoded tool-call wrappers (parsed without regex backtracking).
 _MAX_TOOL_WRAPPER_LEN = 800
+_TOOL_WRAPPER_OPEN_RE = re.compile(r"<tool_call>|\[tool_calls\]|<\|tool_call\|>", re.I)
 _HARDCODED_TOOL_JSON_NAME_RE = re.compile(r"['\"]name['\"]\s*:\s*['\"]([A-Za-z_][A-Za-z0-9_.:-]{0,63})['\"]")
 _HARDCODED_TOOL_XML_NAME_RE = re.compile(r"<function\s*=\s*([A-Za-z_][A-Za-z0-9_.:-]{0,63})\s*>")
 _PLACEHOLDER_TOOL_NAMES = frozenset({
@@ -823,42 +824,32 @@ def _infer_model_family(*hints: str | None) -> str | None:
 
 
 def _iter_tool_wrapper_bodies(text: str) -> list[tuple[str, int, int]]:
-    """Single-pass O(N) scanner for tool-call wrapper blocks (zero regex backtracking)."""
-    low = text.lower()
+    """Single-pass O(N) scanner for tool-call wrapper blocks (single forward marker search)."""
     n = len(text)
+    if not _TOOL_WRAPPER_OPEN_RE.search(text):
+        return []
+    low = text.lower()
     out: list[tuple[str, int, int]] = []
-    markers = (
-        ("<tool_call>", "xml"),
-        ("[tool_calls]", "mistral"),
-        ("<|tool_call|>", "pipe"),
-    )
-    pos = 0
-    while pos < n:
-        best_idx = -1
-        best_marker = ""
-        best_kind = ""
-        for marker, kind in markers:
-            idx = low.find(marker, pos)
-            if idx >= 0 and (best_idx < 0 or idx < best_idx):
-                best_idx = idx
-                best_marker = marker
-                best_kind = kind
-        if best_idx < 0:
-            break
-        body_start = best_idx + len(best_marker)
+    min_pos = 0
+    for m in _TOOL_WRAPPER_OPEN_RE.finditer(text):
+        best_idx = m.start()
+        if best_idx < min_pos:
+            continue
+        marker = m.group(0).lower()
+        body_start = m.end()
         while body_start < n and text[body_start].isspace():
             body_start += 1
         win_end = min(n, body_start + _MAX_TOOL_WRAPPER_LEN)
-        if best_kind == "xml":
+        if marker == "<tool_call>":
             close_idx = low.find("</tool_call>", body_start, win_end + len("</tool_call>"))
             if close_idx < 0:
-                pos = best_idx + len(best_marker)
+                min_pos = m.end()
                 continue
             body = text[body_start:close_idx].strip()
             end_pos = close_idx + len("</tool_call>")
-        elif best_kind == "mistral":
+        elif marker == "[tool_calls]":
             if body_start >= n or text[body_start] not in "[{":
-                pos = best_idx + len(best_marker)
+                min_pos = m.end()
                 continue
             opener = text[body_start]
             closer = "]" if opener == "[" else "}"
@@ -874,7 +865,7 @@ def _iter_tool_wrapper_bodies(text: str) -> list[tuple[str, int, int]]:
                         end_pos = k + 1
                         break
             if end_pos < 0:
-                pos = best_idx + len(best_marker)
+                min_pos = m.end()
                 continue
             body = text[body_start:end_pos].strip()
         else:
@@ -886,7 +877,7 @@ def _iter_tool_wrapper_bodies(text: str) -> list[tuple[str, int, int]]:
             end_pos = min(stop_candidates)
             body = text[body_start:end_pos].strip()
         out.append((body, best_idx, end_pos))
-        pos = max(end_pos, best_idx + len(best_marker))
+        min_pos = max(end_pos, m.end())
     return out
 
 
@@ -1918,7 +1909,7 @@ def scan_sidecar_text(
     return {
         "file": name,
         "kind": "sidecar",
-        "bytes": len(text.encode("utf-8")),
+        "bytes": len(text.encode("utf-8", "replace")),
         "status": status,
         "flagged": status in ("SUSPICIOUS", "DANGEROUS"),
         "incomplete": incomplete,
@@ -2634,7 +2625,7 @@ def _looks_like_jinja(text: str) -> bool:
 
 def _template_fingerprint(text: str) -> tuple[str, bool, bool]:
     """Return bounded (normalized_sha256, has_risk, looks_jinja) without retaining multi-MB template text."""
-    norm_hash = hashlib.sha256(_normalize_template(text).encode("utf-8")).hexdigest()
+    norm_hash = hashlib.sha256(_normalize_template(text).encode("utf-8", "surrogatepass")).hexdigest()
     has_risk = bool(
         URL_RE.search(text)
         or STEALTH_UNICODE_RE.search(text)
@@ -3024,13 +3015,19 @@ def _scan_ollama_local(
     if manifests_dir.is_symlink() or blobs_dir.is_symlink():
         skipped_files.append({"file": str(ollama_dir), "reason": "refusing symlinked Ollama manifests or blobs directory"})
         return
-    if not manifests_dir.is_dir() or not blobs_dir.is_dir():
+    if not manifests_dir.is_dir():
+        if blobs_dir.is_dir():
+            skipped_files.append({"file": str(manifests_dir), "reason": "Ollama manifests directory is missing"})
         return
-    # Deduplicate by (resolved_blob_path, inspect_kind) so a params layer never suppresses template/gguf checks.
-    seen_inspections: set[tuple[str, str]] = set()
+    if not blobs_dir.is_dir():
+        skipped_files.append({"file": str(blobs_dir), "reason": "Ollama blobs directory is missing; manifests cannot be verified"})
+        return
+    # Deduplicate by (resolved_blob_path, inspect_kind, family) so a params layer never suppresses
+    # template/gguf checks AND different model families still get family-specific template drift checks.
+    seen_inspections: set[tuple[str, str, str]] = set()
     # Retain only bounded (norm_hash, has_risk, looks_jinja) fingerprints per blob for cross-tag sibling checks.
-    gguf_tpl_cache: dict[str, tuple[str, bool, bool]] = {}
-    tpl_cache: dict[str, tuple[str, bool, bool]] = {}
+    gguf_tpl_cache: dict[tuple[str, str], tuple[str, bool, bool]] = {}
+    tpl_cache: dict[tuple[str, str], tuple[str, bool, bool]] = {}
     for cur_root, dirs, files in os.walk(manifests_dir, followlinks=False):
         pruned_dirs: list[str] = []
         for d in sorted(dirs):
@@ -3090,8 +3087,10 @@ def _scan_ollama_local(
                     continue
                 real_key = str(resolved)
                 display = f"{rel_model} ({blob_path.name[:19]})"
+                fam_key = family or ""
                 if media in (_OLLAMA_MODEL_MEDIA, _OLLAMA_ADAPTER_MEDIA):
-                    dedup_key = (real_key, "gguf")
+                    dedup_key = (real_key, "gguf", fam_key)
+                    fp_key = (real_key, fam_key)
                     if dedup_key not in seen_inspections:
                         seen_inspections.add(dedup_key)
                         tpls: dict[str, str] = {}
@@ -3112,12 +3111,13 @@ def _scan_ollama_local(
                             source_counts=source_counts,
                         )
                         if "tokenizer.chat_template" in tpls:
-                            gguf_tpl_cache[real_key] = _template_fingerprint(tpls["tokenizer.chat_template"])
-                    if real_key in gguf_tpl_cache:
-                        h_val, risk_val, _ = gguf_tpl_cache[real_key]
+                            gguf_tpl_cache[fp_key] = _template_fingerprint(tpls["tokenizer.chat_template"])
+                    if fp_key in gguf_tpl_cache:
+                        h_val, risk_val, _ = gguf_tpl_cache[fp_key]
                         model_jinja_siblings.append(("gguf:tokenizer.chat_template", str(blob_path), h_val, risk_val))
                 elif media == _OLLAMA_TEMPLATE_MEDIA:
-                    dedup_key = (real_key, "template")
+                    dedup_key = (real_key, "template", fam_key)
+                    fp_key = (real_key, fam_key)
                     if dedup_key not in seen_inspections:
                         seen_inspections.add(dedup_key)
                         try:
@@ -3141,13 +3141,13 @@ def _scan_ollama_local(
                             findings=findings,
                             source_counts=source_counts,
                         )
-                        tpl_cache[real_key] = _template_fingerprint(btext)
-                    if real_key in tpl_cache:
-                        h_val, risk_val, is_jinja = tpl_cache[real_key]
+                        tpl_cache[fp_key] = _template_fingerprint(btext)
+                    if fp_key in tpl_cache:
+                        h_val, risk_val, is_jinja = tpl_cache[fp_key]
                         if is_jinja:
                             model_jinja_siblings.append(("ollama:template", str(blob_path), h_val, risk_val))
                 elif media == _OLLAMA_SYSTEM_MEDIA:
-                    dedup_key = (real_key, "system")
+                    dedup_key = (real_key, "system", "")
                     if dedup_key in seen_inspections:
                         continue
                     seen_inspections.add(dedup_key)
@@ -3185,7 +3185,7 @@ def _scan_ollama_local(
                         source_counts=source_counts,
                     )
                 elif media == _OLLAMA_PARAMS_MEDIA:
-                    dedup_key = (real_key, "params")
+                    dedup_key = (real_key, "params", "")
                     if dedup_key in seen_inspections:
                         continue
                     seen_inspections.add(dedup_key)
@@ -3311,7 +3311,9 @@ def _scan_hf_cache_dir(
             continue
         repo_label = model_dir.name[len("models--") :].replace("--", "/", 1)
         family = _infer_model_family(repo_label)
-        roots: list[Path] = [blobs_dir if blobs_dir.is_dir() else model_dir]
+        roots: list[Path] = []
+        if blobs_dir.is_dir() and not blobs_dir.is_symlink():
+            roots.append(blobs_dir)
         if shared_blobs_valid:
             roots.append(shared_blobs)
         allowed_roots = tuple(roots)
@@ -3321,7 +3323,6 @@ def _scan_hf_cache_dir(
                 continue
             if not snap_dir.is_dir():
                 continue
-            snap_tpl_siblings: list[tuple[str, str, str, bool]] = []
             for cur_root, dirs, files in os.walk(snap_dir, followlinks=False):
                 pruned: list[str] = []
                 for d in sorted(dirs):
@@ -3332,6 +3333,8 @@ def _scan_hf_cache_dir(
                     pruned.append(d)
                 dirs[:] = pruned
                 cur_path = Path(cur_root)
+                # Group sibling chat_template comparisons strictly by containing directory.
+                dir_tpl_siblings: list[tuple[str, str, str, bool]] = []
                 for fname in sorted(files):
                     entry = cur_path / fname
                     low = fname.lower()
@@ -3344,6 +3347,9 @@ def _scan_hf_cache_dir(
                     rel_in_snap = entry.relative_to(snap_dir).as_posix()
                     display = f"{repo_label}/{rel_in_snap}"
                     if entry.is_symlink():
+                        if not allowed_roots:
+                            skipped_files.append({"file": str(entry), "reason": "symlink escapes HF cache blobs dir"})
+                            continue
                         resolved = _resolve_contained_file(entry, allowed_roots)
                         if resolved is None:
                             skipped_files.append({"file": str(entry), "reason": "symlink escapes HF cache blobs dir"})
@@ -3354,8 +3360,9 @@ def _scan_hf_cache_dir(
                             skipped_files.append({"file": str(entry), "reason": "refusing non-regular or escaping file in HF snapshot"})
                             continue
                     real_key = str(resolved)
+                    fam_key = family or ""
                     if is_gguf:
-                        dedup_key = (real_key, "gguf")
+                        dedup_key = (real_key, "gguf", fam_key)
                         if dedup_key not in seen_inspections:
                             seen_inspections.add(dedup_key)
                             tpls: dict[str, str] = {}
@@ -3379,10 +3386,10 @@ def _scan_hf_cache_dir(
                                 tpl_fp_cache[dedup_key] = _template_fingerprint(tpls["tokenizer.chat_template"])
                         if dedup_key in tpl_fp_cache:
                             h_val, risk_val, _ = tpl_fp_cache[dedup_key]
-                            snap_tpl_siblings.append(("gguf:tokenizer.chat_template", display, h_val, risk_val))
+                            dir_tpl_siblings.append(("gguf:tokenizer.chat_template", display, h_val, risk_val))
                     else:
                         kind_key = "tok" if is_tok else ("tpl" if is_tpl else "cfg")
-                        dedup_key = (real_key, kind_key)
+                        dedup_key = (real_key, kind_key, fam_key)
                         if dedup_key not in seen_inspections:
                             seen_inspections.add(dedup_key)
                             tpls = {}
@@ -3408,8 +3415,8 @@ def _scan_hf_cache_dir(
                                 tpl_fp_cache[dedup_key] = _template_fingerprint(tpls["default"])
                         if (is_tok or is_tpl) and dedup_key in tpl_fp_cache:
                             h_val, risk_val, _ = tpl_fp_cache[dedup_key]
-                            snap_tpl_siblings.append((rel_in_snap, display, h_val, risk_val))
-            _check_chat_template_siblings(snap_tpl_siblings, findings=findings, source_tag="hf_cache")
+                            dir_tpl_siblings.append((rel_in_snap, display, h_val, risk_val))
+                _check_chat_template_siblings(dir_tpl_siblings, findings=findings, source_tag="hf_cache")
 
 
 def scan_local(
@@ -3430,7 +3437,7 @@ def scan_local(
     skipped_files: list[dict[str, Any]] = []
     source_counts: dict[str, int] = {"ollama": 0, "lm_studio": 0, "hf_cache": 0, "modelfile": 0, "file": 0}
 
-    ollama_found = (eff_ollama / "manifests").is_dir() and (eff_ollama / "blobs").is_dir()
+    ollama_found = (eff_ollama / "manifests").is_dir() or (eff_ollama / "blobs").is_dir()
     if ollama_found:
         _scan_ollama_local(
             eff_ollama,
