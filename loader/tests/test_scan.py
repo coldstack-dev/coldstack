@@ -897,20 +897,22 @@ def test_scan_hf_clean_repo_passes_without_false_positives(capsys, monkeypatch):
     }).encode("utf-8")
     routes = {
         "https://huggingface.co/api/models/acme/clean-llm": api_payload,
-        "https://huggingface.co/acme/clean-llm/resolve/main/config.json": json.dumps({
+        f"https://huggingface.co/acme/clean-llm/resolve/{sha}/config.json": json.dumps({
             "architectures": ["Qwen2ForCausalLM"],
             "model_type": "qwen2",
             "auto_map": {},
             "trust_remote_code": False,
         }).encode("utf-8"),
-        "https://huggingface.co/acme/clean-llm/resolve/main/tokenizer_config.json": json.dumps({
+        f"https://huggingface.co/acme/clean-llm/resolve/{sha}/tokenizer_config.json": json.dumps({
             "chat_template": "{% for m in messages %}{{ m['content'] }}{% endfor %}",
             "auto_map": {"AutoTokenizer": [None, None]},
         }).encode("utf-8"),
-        "https://huggingface.co/acme/clean-llm/resolve/main/model-q4.gguf": clean_header,
+        f"https://huggingface.co/acme/clean-llm/resolve/{sha}/model-q4.gguf": clean_header,
     }
-    opener, _ = _make_mock_hf_opener(routes)
+    opener, seen_urls = _make_mock_hf_opener(routes)
     rep = scan.scan_hf_repo("acme/clean-llm", opener=opener)
+    assert f"https://huggingface.co/acme/clean-llm/resolve/{sha}/config.json" in seen_urls
+    assert f"https://huggingface.co/acme/clean-llm/resolve/{sha}/model-q4.gguf" in seen_urls
     assert rep["status"] == "CLEAN"
     assert rep["flagged"] is False
     assert rep["incomplete"] is False
@@ -930,9 +932,10 @@ def test_scan_hf_clean_repo_passes_without_false_positives(capsys, monkeypatch):
 
 
 def test_scan_hf_flags_bundled_executables_scripts_and_binary_archives(capsys, monkeypatch):
+    dropper_sha = "b" * 40
     api_payload = json.dumps({
         "id": "evil/bundled-dropper",
-        "sha": "b" * 40,
+        "sha": dropper_sha,
         "siblings": [
             {"rfilename": "README.md", "size": 200},
             {"rfilename": "config.json", "size": 64},
@@ -954,7 +957,7 @@ def test_scan_hf_flags_bundled_executables_scripts_and_binary_archives(capsys, m
     }).encode("utf-8")
     routes = {
         "https://huggingface.co/api/models/evil/bundled-dropper": api_payload,
-        "https://huggingface.co/evil/bundled-dropper/resolve/main/config.json": json.dumps(
+        f"https://huggingface.co/evil/bundled-dropper/resolve/{dropper_sha}/config.json": json.dumps(
             {"model_type": "llama"}
         ).encode("utf-8"),
     }
@@ -1047,11 +1050,13 @@ def test_scan_hf_flags_automap_trust_remote_code_and_unpinned_revision(capsys, m
     }).encode("utf-8")
     routes = {
         "https://huggingface.co/api/models/acme/remote-code-llm": api_payload,
-        "https://huggingface.co/acme/remote-code-llm/resolve/main/config.json": config_json,
-        "https://huggingface.co/acme/remote-code-llm/resolve/main/tokenizer_config.json": tok_json,
+        f"https://huggingface.co/acme/remote-code-llm/resolve/{sha}/config.json": config_json,
+        f"https://huggingface.co/acme/remote-code-llm/resolve/{sha}/tokenizer_config.json": tok_json,
     }
-    opener, _ = _make_mock_hf_opener(routes)
+    opener, seen_remote = _make_mock_hf_opener(routes)
     rep = scan.scan_hf_repo("acme/remote-code-llm", opener=opener)
+    assert f"https://huggingface.co/acme/remote-code-llm/resolve/{sha}/config.json" in seen_remote
+    assert not any("/resolve/main/" in u for u in seen_remote)
 
     assert rep["status"] == "SUSPICIOUS"
     assert rep["flagged"] is True

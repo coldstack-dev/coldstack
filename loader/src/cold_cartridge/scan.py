@@ -2071,7 +2071,8 @@ def scan_hf_repo(
             limit=MAX_AGGREGATE_FINDINGS,
         )
 
-    resolve_base = f"https://huggingface.co/{repo_id}/resolve/{quoted_rev}"
+    fetch_rev = urllib.parse.quote(commit_sha or rev, safe="")
+    resolve_base = f"https://huggingface.co/{repo_id}/resolve/{fetch_rev}"
     scanned_sidecars = 0
     for rfilename, parts, declared_size in sidecar_candidates:
         if scanned_sidecars >= max_sidecars:
