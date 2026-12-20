@@ -51,7 +51,7 @@ Repository = "https://github.com/coldstack-dev/coldstack"
 Issues = "https://github.com/coldstack-dev/coldstack/issues"
 
 [project.optional-dependencies]
-hybrid = ["numpy", "onnxruntime", "tokenizers<1"]
+hybrid = ["numpy", "onnxruntime", "tokenizers<2"]
 
 [project.scripts]
 coldmemory = "coldmemory.__main__:main"
