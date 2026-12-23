@@ -50,3 +50,31 @@ and is never committed. Its SHA-256 commitment, published before anyone runs it,
 
 The commitment is the SHA-256 of the sorted JSON of its file checksums (`scenarios.commitment`), so anyone
 handed the sealed files later can check they were not changed.
+
+## Optional AI-Memory-Book adapter
+
+This adapter uses the Python API with a current-state index. It replaces
+decisions by key and returns a single matching decision or a short verified
+Markdown note. No external model is required. For the measured native build
+use Python 3.12, setuptools, a C compiler and SQLite FTS5. From the repository
+root with the memory package available under memory/ run
+
+```sh
+git clone https://github.com/Afloat16/AI-Memory-Book.git ../arena-book
+git -C ../arena-book checkout 87bca6af9e5b8b43f9c9b78ca6498bd873847298
+(cd ../arena-book && MEMORY_BOOK_BUILD_NATIVE=1 python setup.py build_ext --inplace)
+# On Linux, make coldmemory importable from the repo root for BM25's
+# isolated child interpreter. An installed package works as well.
+test -e coldmemory || ln -s memory/coldmemory coldmemory
+export PYTHONPATH="$PWD/memory:$PWD/../arena-book:$PWD/../arena-book/src"
+python benchmarks/memory-arena/run_arena.py --systems ai-memory-book --out arena-book-results
+```
+
+Omit the build step to use the Python fallback. With this checkout on the
+path, the default run includes the new adapter alongside the original three.
+
+The [four-system run](results/ai-memory-book/LEADERBOARD.md) and its
+[raw results](results/ai-memory-book/leaderboard.json) were generated
+together on 2026-12-15 with the adapter revision in [7a617ee7](https://github.com/Afloat16/coldstack/commit/7a617ee7dfae717e95e8b40e458a11c9976996fb).
+Compare systems within that run. The main leaderboard uses a different
+runner revision and machine.

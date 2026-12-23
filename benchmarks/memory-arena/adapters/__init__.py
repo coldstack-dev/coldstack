@@ -1,5 +1,6 @@
 """Memory Arena adapters. Each one takes corpus events, has an optional indexing step and answers prompts."""
 
+import importlib.util
 import json
 import subprocess
 import sys
@@ -72,6 +73,8 @@ def system_class(name):
         from .coldmemory_live import ColdMemory as cls
     elif name == "markdown-dump":
         from .markdown_dump import MarkdownDump as cls
+    elif name == "ai-memory-book":
+        from .ai_memory_book import BookAdapter as cls
     elif name == "bm25":
         from .bm25_baseline import NaiveBm25 as cls
     else:
@@ -80,3 +83,9 @@ def system_class(name):
 
 
 SYSTEMS = ("coldmemory", "markdown-dump", "bm25")
+
+# Keep the dependency-free default runnable without the optional checkout.
+if (importlib.util.find_spec("memory_book") is not None
+        and importlib.util.find_spec("benchmarks") is not None
+        and importlib.util.find_spec("benchmarks.current_evidence") is not None):
+    SYSTEMS += ("ai-memory-book",)
