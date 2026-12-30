@@ -195,6 +195,7 @@ adapters change; this is a second guard. Requests that keep the same adapter kee
 
 The endpoint accepts at most 32 open connections (more get a 503), bodies up to 32 MiB with an exact
 `Content-Length` (chunked bodies get a 411), and request headers and body must arrive within 30 seconds total (else 408).
+If `llama-server` drops the connection or sends an invalid or empty reply, the client gets a 502; if it stalls, a 504.
 `GET /health` returns 200 only while the backend answers. It listens on 127.0.0.1 unless you pass `--host`.
 
 Web pages on other sites cannot use the endpoint. A request whose `Host` header names another address than the one
@@ -308,6 +309,31 @@ What it does, in order:
 Set `--id`, `--creator`, `--release`, `--license-id`, `--base-license`, `--commercial-safe`, `--license` and
 `--notice` to fill the manifest; the defaults are `local`, `0.1.0`, Apache-2.0 and not commercial-safe.
 
+## Certify a cartridge against the spec
+
+`cold-cartridge certify <id>.cold --trust trusted-keys.txt` grades a bundle directory or `<id>.cold.tar.gz` against
+clauses `COLD-001` to `COLD-019` of the spec. Unlike `verify`, it reports every clause instead of stopping at the
+first failure. `--json` and `--markdown` change the output. `--revoked FILE` fails a revoked signing key, and
+`--strict` also fails on MEDIUM and LOW scan findings and requires `--revoked`. It exits `0` for CONFORMANT, `1` for
+NON_CONFORMANT and `2` on bad usage.
+
+## Watch Hugging Face for poisoned GGUF uploads
+
+`cold-cartridge scan --watchlist` checks new GGUF uploads built on the base models you name. It reads only each
+file's GGUF header with HTTP byte ranges and never downloads the weights: each range is sized from the counts and
+lengths already read, so it ends before the tensor data even in a tiny file. A server that ignores `Range` is an error.
+
+```sh
+# one pass, for cron or CI: exits 2 if anything is flagged, 1 on fetch errors, 0 otherwise
+cold-cartridge scan --watchlist Qwen/Qwen3-8B,meta-llama/Llama-3.1-8B-Instruct --once --receipt-out receipts/
+# keep watching; the file lists one base model per line
+cold-cartridge scan --watchlist watchlist.txt --interval 3600 --receipt-out receipts/
+```
+
+Each pass checks the `--limit` (default 50) most recently changed GGUF repos per base model and skips commits it has
+already scanned, as recorded in `--state`. A repo that fails is retried on the next pass. Receipts pin the commit and
+file, list the matched rules, and defang URLs and mask long tokens in each snippet.
+
 ## The `.cold` v2 format
 
 The full format, signature and exit-code rules are in [`COLD-FORMAT-SPEC.md`](COLD-FORMAT-SPEC.md).
@@ -361,6 +387,8 @@ removes private directories that a killed run left behind more than a day ago.
 - The privacy check is pattern-based. It catches common paths, addresses and host names, not every private string.
 - A cartridge proves who signed it and that its bytes are unchanged. It does not prove the adapter is safe or useful.
 - Remote `--hf` scans inspect sidecars and bounded GGUF header prefixes (up to 16 MiB) via HTTP `Range` requests; full-file EOF trailing-byte checks require scanning a local `.gguf` file.
+- `scan --watchlist` reads header metadata only. Tensor-table, layout and trailing-payload checks need a downloaded file.
+- Chat-template rules are pattern-based. A clean scan does not prove a template is safe.
 - The kit filters forwarded CLI options and scrubs `LLAMA_ARG_*` environment variables, but `llama.cpp` still reads its
   own system and user `config.ini` files before CLI parsing; keep the host `llama.cpp` configuration trusted (especially
   for `cold-run`, which has no post-launch adapter inventory check).

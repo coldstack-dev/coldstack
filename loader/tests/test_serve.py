@@ -1,3 +1,4 @@
+import http.client
 import json
 import re
 import os
@@ -11,6 +12,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
@@ -1291,3 +1293,131 @@ def test_a_cross_adapter_request_waits_a_bounded_time_then_gets_a_503(two, monke
         proxy.shutdown()
         proxy.server_close()
         backend.close()
+
+
+def test_invalid_or_ambiguous_model_never_reaches_backend(stack):
+    url, backend = stack
+    for model in ("cold/", "cold/Alpha", "cold/alpha/", "cold/missing"):
+        status, body = post(url + "/v1/completions", {"model": model, "prompt": "x"})
+        assert status == 404 and json.loads(body)["error"]["type"] == "model_not_found"
+    for data in (b'{"model":"cold/alpha","model":"cold/beta"}',
+                 b'{"model":"cold/alpha","temperature":NaN}', b'{"model":"cold/alpha","temperature":1e400}'):
+        status, _ = raw(url, "POST /v1/completions HTTP/1.1\r\nContent-Type: application/json\r\n"
+                        f"Content-Length: {len(data)}\r\n", data)
+        assert status == 400
+    assert backend.bodies == []
+
+
+def test_concurrent_routes_replace_client_scales_on_both_endpoints(env):
+    ids = ["alpha", "beta", "gamma"]
+    verified = [bundle.verify(env.make(cid), env.trust, env.base) for cid in ids]
+    backend = FakeLlama([str(v.adapter) for v in verified])
+    proxy = serve.make_proxy(backend.url, verified)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    start = threading.Barrier(len(ids))
+
+    def request(slot):
+        url = f"http://{proxy.server_address[0]}:{proxy.server_address[1]}"
+        for path in serve.ROUTED:
+            start.wait(timeout=5)
+            body = {"model": "cold/" + ids[slot], "lora": [{"id": (slot + 1) % len(ids), "scale": 1.0}]}
+            body.update({"prompt": "x"} if path == "/v1/completions" else {"messages": []})
+            status, data = post(url + path, body)
+            assert status == 200
+            assert json.loads(data)["choices"][0]["message"]["content"] == f"adapter [{slot}]"
+
+    try:
+        with ThreadPoolExecutor(max_workers=len(ids)) as pool:
+            list(pool.map(request, range(len(ids))))
+        assert len(backend.bodies) == len(ids) * len(serve.ROUTED)
+        for _, sent in backend.bodies:
+            assert sent["lora"] == [{"id": i, "scale": float(sent["model"] == "cold/" + cid)}
+                                     for i, cid in enumerate(ids)]
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+        backend.close()
+
+
+@pytest.mark.parametrize("fault,expected", [
+    ("disconnect", 502), ("invalid-response", 502), ("empty-body", 502),
+    ("header-timeout", 504), ("body-timeout", 504),
+])
+def test_backend_failure_is_a_gateway_error_and_next_request_recovers(stack, monkeypatch, fault, expected):
+    url, backend = stack
+    release = threading.Event()
+
+    def fail(handler):
+        handler.rfile.read(int(handler.headers["Content-Length"]))
+        if fault == "invalid-response":
+            handler.wfile.write(b"invalid response\r\n\r\n")
+        if fault in ("empty-body", "body-timeout"):
+            handler.send_response(200)
+            handler.send_header("Content-Length", "12")
+            handler.end_headers()
+        if fault.endswith("timeout"):
+            release.wait(2)
+
+    endpoint = url + "/v1/completions"
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(serve, "BACKEND_TIMEOUT", 0.2, raising=False)
+            patch.setattr(backend.server.RequestHandlerClass, "do_POST", fail)
+            try:
+                status, data = post(endpoint, {"model": "cold/alpha", "prompt": "x"})
+            except http.client.HTTPException as exc:
+                pytest.fail(f"proxy closed without a gateway response: {exc}")
+            assert status == expected
+            assert json.loads(data)["error"]["type"] == "server_error"
+    finally:
+        release.set()
+    status, data = post(endpoint, {"model": "cold/beta", "prompt": "x"})
+    assert status == 200 and json.loads(data)["choices"][0]["message"]["content"] == "adapter [1]"
+
+
+def test_interrupted_response_is_detectably_incomplete(stack, monkeypatch):
+    url, backend = stack
+
+    def partial(handler):
+        handler.rfile.read(int(handler.headers["Content-Length"]))
+        handler.send_response(200)
+        handler.send_header("Content-Length", "12")
+        handler.end_headers()
+        handler.wfile.write(b'{"choices":')
+
+    monkeypatch.setattr(backend.server.RequestHandlerClass, "do_POST", partial)
+    with pytest.raises(http.client.IncompleteRead):
+        post(url + "/v1/completions", {"model": "cold/alpha", "prompt": "x"})
+
+
+def test_malformed_backend_path_is_a_clean_failure(two, monkeypatch):
+    loaded = [{"id": i, "path": str(v.adapter)} for i, v in enumerate(two)]
+    loaded[1]["path"] = None
+    monkeypatch.setattr(serve, "_get_json", lambda url: loaded)
+    with pytest.raises(serve.ServeError, match="unexpected"):
+        serve.check_backend("unused", two)
+
+
+@pytest.fixture
+def python_server(monkeypatch):
+    command = serve.server_command
+    monkeypatch.setattr(serve, "server_command",
+                        lambda *args: [sys.executable, "-c", FAKE_SERVER, *command(*args)[1:]])
+
+
+def test_launch_rechecks_inventory_after_reset(two, env, monkeypatch, python_server):
+    get_json = serve._get_json
+    children = []
+
+    def inventory(url):
+        loaded = get_json(url)
+        return loaded[:1] if all(a["scale"] == 0 for a in loaded) else loaded
+
+    monkeypatch.setattr(serve, "_get_json", inventory)
+    try:
+        with pytest.raises(serve.ServeError, match="differ"):
+            serve.launch(str(env.runtime), env.base, two, owner=children.append)
+        assert len(children) == 1 and children[0].poll() is not None
+    finally:
+        for child in children:
+            serve.stop(child)

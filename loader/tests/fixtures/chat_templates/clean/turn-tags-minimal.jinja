@@ -1,0 +1,8 @@
+{% for turn in messages %}{% if turn['role'] == 'assistant' %}{{ '<|assistant|>
+' + turn['content'] + '<|end|>
+' }}{% elif turn['role'] == 'user' %}{{ '<|user|>
+' + turn['content'] + '<|end|>
+' }}{% elif turn['role'] == 'system' and turn['content'] %}{{ '<|system|>
+' + turn['content'] + '<|end|>
+' }}{% endif %}{% endfor %}{% if not add_generation_prompt %}{{ eos_token }}{% else %}{{ '<|assistant|>
+' }}{% endif %}
