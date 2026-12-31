@@ -11,6 +11,21 @@ Nothing here calls a model, needs an API key or costs money. It runs on plain Py
 [Earlier ColdMemory run](results/main-2026-12-31/LEADERBOARD.md) ·
 [0.7.2 comparison](results/LEADERBOARD.md)
 
+## Scale and look-alike stress test
+
+For a separate seeded workload with 10,000 facts in 50 sibling projects, 100 look-alike queries and
+25 rules replaced ten times each, run the following from the repository root.
+
+```sh
+python3 benchmarks/memory-arena/stress_scale.py --out scale-results
+```
+
+Use `--quick` for a 500-fact smoke test or `--seed` to change the workload. The
+[measured report](results/scale-stress-2026-12-31/REPORT.md) and
+[JSON](results/scale-stress-2026-12-31/results.json) include retrieval latency and estimated tokens.
+Isolation requires finding the requested fact without mentioning a sibling project. No LLM runs.
+The frozen v1 leaderboard and holdout use a different workload.
+
 ## How to read the two controls
 
 - `memory-off` always supplies an empty prompt addition. It recalls no facts or active rules. Silence passes
