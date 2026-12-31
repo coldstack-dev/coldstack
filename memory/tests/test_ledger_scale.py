@@ -318,8 +318,17 @@ def test_the_bytes_kept_for_all_vaults_together_stay_under_one_limit(folder, tmp
     # Interning vault paths can resize the entire test process's string table during tracing.
     process = multiprocessing.get_context("spawn").Process(target=_check_vault_memory, args=(tmp_path, ledger.SETTLED_NS))
     process.start()
-    process.join()
-    assert process.exitcode == 0
+    try:
+        process.join(timeout=60)
+        assert not process.is_alive(), "Vault memory check timed out after 60 seconds"
+        assert process.exitcode == 0
+    finally:
+        if process.is_alive():
+            process.terminate()
+            process.join(timeout=5)
+            if process.is_alive():
+                process.kill()
+                process.join(timeout=5)
 
 
 def _check_vault_memory(tmp_path, settled_ns):
