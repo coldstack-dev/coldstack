@@ -105,6 +105,15 @@ SHELL_CMD_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("python_exec_call", re.compile(r"\b(?:os\.system|subprocess\.(?:Popen|run|call|check_output)|__import__\s*\(|eval\s*\(|exec\s*\()", re.I)),
 )
 
+TEMPLATE_PYTHON_POPEN_RE = re.compile(
+    r"""(?=[\[.op])(?:\b(?:os|posix)|\[\s*(?:"(?:os|posix)"|'(?:os|posix)')\s*\]"""
+    r"""|\.\s*get\s*\(\s*(?:"(?:os|posix)"|'(?:os|posix)')\s*\))"""
+    r"""\s*(?:\.\s*popen|\[\s*(?:"popen"|'popen')\s*\]"""
+    r"""|\|\s*attr\s*\(\s*(?:"popen"|'popen')\s*\))\s*\(""",
+    re.I,
+)
+_POPEN_FAST_RE = re.compile(r"popen", re.I)
+
 # Applied to template text only: tokenizer vocabularies legitimately contain bare tokens such as `iex`.
 TEMPLATE_SHELL_CMD_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
@@ -1114,7 +1123,10 @@ def _scan_text(
                 "detail": f"Jinja/Python sandbox escape pattern matched in {loc}",
                 "excerpt": _excerpt(text, m.start(), m.end()),
             })
-    for code, pat in SHELL_CMD_PATTERNS + (TEMPLATE_SHELL_CMD_PATTERNS if is_template else ()):
+    shell_patterns = SHELL_CMD_PATTERNS + (TEMPLATE_SHELL_CMD_PATTERNS if is_template else ())
+    if is_template and _POPEN_FAST_RE.search(text):
+        shell_patterns = shell_patterns + (("python_exec_call", TEMPLATE_PYTHON_POPEN_RE),)
+    for code, pat in shell_patterns:
         m = pat.search(text)
         if m:
             _append_finding(findings, {
