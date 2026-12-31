@@ -1,5 +1,10 @@
 # ColdMemory release notes
 
+## Unreleased
+
+- Read-only agents can suggest a note with `memory_propose_note` (served only when named in `--tools`) or `coldmemory propose`. Suggestions wait in an inbox apart from the notes, with recognized credentials and email addresses removed.
+- A writer reviews them with `coldmemory proposals list`, `show`, `approve` and `reject`. Only an approval changes the notes and the index.
+
 ## 0.7.5
 
 In our simulated week, 0.7.4 gave an honest “not recorded” on only 2 of 11 questions with no current answer. It quoted the question itself seven times. Twice it returned history without making clear that the rule had been withdrawn.

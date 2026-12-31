@@ -197,9 +197,28 @@ python3 -m coldmemory.mcp_server --store "$STORE" --scope coldvoice:rw,auto --sc
 - `auto` scopes are searched by default, earlier scopes first on close matches, and feed the L0 brief (earlier scopes get the larger share).
 - `fallback` scopes are searched only when every `auto` scope finds nothing, and never feed the brief.
 - `explicit` scopes are searched only when the caller passes `scope="<name>"`, and never feed the brief. A scope that is not mounted is refused.
-- `ro` scopes refuse `memory_record_note`. A locked decision in an `ro` (shared) scope beats a locked one in an `rw` scope.
+- `ro` scopes refuse `memory_record_note`. They accept `memory_propose_note`, which never changes the notes ([Proposal inbox](#proposal-inbox)). A locked decision in an `ro` (shared) scope beats a locked one in an `rw` scope.
 - When two scopes hold the same decision key, the earlier scope's decision is in force, unless one is `decide --locked`: a locked decision always wins, is listed first, and is shown in the brief. Later versions of a key keep its lock; `forget` the key to drop it.
 - With more than one scope, `memory_ask` and `memory_locate` take a `scope` argument, a `NO_MATCH` names the scopes it searched and those it did not, and `memory_status` prints the stack.
+
+### Proposal inbox
+
+Many agents can read one notes folder while one designated writer changes it. A read-only agent suggests a note, and nothing reaches the notes, the ledger or any answer until the writer approves it.
+
+```bash
+coldmemory mcp --store "$STORE" --scope private:ro --tools memory_ask,memory_propose_note   # the agents' server
+coldmemory propose --store "$STORE" --scope private:ro --title "Refund limit" \
+  --body "Refunds over 700 dollars need two approvals." --target-path rules/refunds.md --source "ticket 12"
+coldmemory proposals list --store "$STORE"          # the writer; --all includes settled ones
+coldmemory proposals show --store "$STORE" ID
+coldmemory proposals approve --store "$STORE" ID    # or: reject ID --reason "..."
+```
+
+- Proposals are kept in `STORE/_proposals/<scope>/proposals.jsonl`, an append-only `0600` file. Recognized credentials and email addresses are removed before a line is written. Other private facts are not recognized, so read a proposal before you approve it.
+- `--target-path` is a relative `.md` path inside the notes folder. Hidden, absolute and parent paths and symlinks are refused. Approving creates the file, or adds a section to the end of one that exists, then reindexes the cartridge. If the scope has more than one cartridge, name it with `--id` (`cartridge` in the tool).
+- An approval is refused if the target file changed after the proposal was written, or if the proposal was already settled. Each approval records who, when, the file, its hash and the new revision.
+- `proposals` needs write access to the scope. A store with an access policy needs `--role` for both commands, and an agent's role is recorded with its proposal. Roles apply inside ColdMemory. An agent with a shell under your OS account can edit the files directly or name another role, so give agents you do not trust only the MCP server or a separate OS account.
+- A signed cartridge also needs `--sign-key` (and `--policy` for a non-private scope). The approval is refused if any other note changed since it was signed. Cartridges with trained weights are refused; add the note and recompile them yourself.
 
 ### Department roles
 
@@ -392,6 +411,7 @@ A missing or incompatible index still needs an initial build. Auto-save keeps sc
 | `memory_list_cartridges()` | Lists the bundles this server can read |
 | `memory_status()` | Shows files added, changed or deleted since compile |
 | `memory_record_note(title, decision, source_paths)` | Saves a note to a private queue for your approval |
+| `memory_propose_note(title, body, target_path, source="", cartridge="auto")` | Opt-in (served only when named in `--tools`): suggests a note for a writer to review; works on `ro` scopes |
 | `coldmemory_compact_session(transcript, max_tokens=4000)` | Opt-in (served only when named in `--tools`): compacts a pasted transcript into a briefing plus a JSON receipt; reads no files |
 
 `coldmemory mcp --preset openbot --store "$STORE"` serves only `memory_ask` and `memory_remember`: a remembered fact is saved, secrets redacted, as a `0600` Markdown note under `$STORE/agent-notes/notes/` that the next `memory_ask` quotes by file:line, and deleting that file forgets it (`--auto-save` adds `memory_remember` to a local unsigned lone `private` server and refuses signed, role, trust-key, read-only and multi-scope modes).

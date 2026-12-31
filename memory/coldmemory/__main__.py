@@ -452,6 +452,8 @@ def _main(argv=None):
     from . import context_cmd, promote_cmd, seen_links, slim_cmd, sync_links_cmd, wip_state, write_receipts
     context_cmd.register(commands)
     promote_cmd.register(commands)
+    from . import proposals
+    proposals.register(commands)
     slim_cmd.register(commands)
     from . import snapshot
     snapshot.register(commands)
