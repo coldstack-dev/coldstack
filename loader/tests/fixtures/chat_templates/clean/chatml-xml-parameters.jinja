@@ -1,0 +1,65 @@
+{%- macro leftover_fields(obj, seen) %}
+    {%- if obj is mapping %}
+        {%- for field, value in obj | items if field not in seen %}
+            {{- '\n<' ~ field ~ '>' ~ (value | string if value is string or value is number else value | tojson | safe) ~ '</' ~ field ~ '>' }}
+        {%- endfor %}
+    {%- endif %}
+{%- endmacro %}
+{%- macro describe(spec) %}
+    {{- '\n<function>\n<name>' ~ spec.name ~ '</name>' }}
+    {%- if spec.description %}
+        {{- '\n<description>' ~ spec.description | trim ~ '</description>' }}
+    {%- endif %}
+    {{- '\n<parameters>' }}
+    {%- for name, info in (spec.parameters.properties | default({})) | items %}
+        {{- '\n<parameter>\n<name>' ~ name ~ '</name>' }}
+        {{- leftover_fields(info, ['name']) }}
+        {{- '\n</parameter>' }}
+    {%- endfor %}
+    {{- leftover_fields(spec.parameters, ['type', 'properties']) }}
+    {{- '\n</parameters>' }}
+    {{- leftover_fields(spec, ['type', 'name', 'description', 'parameters']) }}
+    {{- '\n</function>' }}
+{%- endmacro %}
+
+{%- set tools = tools if tools is defined and tools is iterable else [] %}
+{%- set has_intro = messages[0]["role"] == "system" %}
+{%- if has_intro or tools | length > 0 %}
+    {{- "<|im_start|>system\n" ~ (messages[0]["content"] if has_intro else "You are a helpful assistant.") }}
+    {%- if tools | length > 0 %}
+        {{- "\n\n# Tools\n\n<tools>" }}
+        {%- for tool in tools %}
+            {{- describe(tool.function if tool.function is defined else tool) }}
+        {%- endfor %}
+        {{- "\n</tools>" }}
+        {{- '\n\nWrite a call in this layout and stop after it:\n\n<tool_call>\n<function=example_lookup>\n<parameter=example_title>\nA short value\n</parameter>\n<parameter=example_notes>\nA longer value\nmay use several lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\n- Put each <function=...> block inside <tool_call> tags\n- Fill in every required parameter\n- Any explanation goes before the call\n- With no suitable function, just answer from what you know\n</IMPORTANT>' }}
+    {%- endif %}
+    {{- '<|im_end|>\n' }}
+{%- endif %}
+{%- for msg in (messages[1:] if has_intro else messages) %}
+    {%- if msg.role == "tool" %}
+        {%- if loop.previtem is not defined or loop.previtem.role != "tool" %}
+            {{- '<|im_start|>user\n' }}
+        {%- endif %}
+        {{- '<tool_response>\n' ~ msg.content ~ '\n</tool_response>\n' }}
+        {%- if loop.last or loop.nextitem.role != "tool" %}
+            {{- '<|im_end|>\n' }}
+        {%- endif %}
+    {%- else %}
+        {{- '<|im_start|>' ~ msg.role ~ '\n' ~ (msg.content or '') }}
+        {%- if msg.tool_calls is defined and msg.tool_calls is iterable %}
+            {%- for call in msg.tool_calls %}
+                {%- set call = call.function if call.function is defined else call %}
+                {{- '\n<tool_call>\n<function=' ~ call.name ~ '>\n' }}
+                {%- for name, value in call.arguments | items %}
+                    {{- '<parameter=' ~ name ~ '>\n' ~ (value if value is string else value | tojson | safe) ~ '\n</parameter>\n' }}
+                {%- endfor %}
+                {{- '</function>\n</tool_call>' }}
+            {%- endfor %}
+        {%- endif %}
+        {{- '<|im_end|>\n' }}
+    {%- endif %}
+{%- endfor %}
+{%- if add_generation_prompt %}
+    {{- '<|im_start|>assistant\n' }}
+{%- endif %}

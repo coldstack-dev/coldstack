@@ -131,6 +131,27 @@ def test_key_id_mismatch_fails(tmp_path, key):
     _fails_with(receipt.verify_receipt(_write(tmp_path, _sign(payload, key))), "KEY_ID_MISMATCH")
 
 
+@pytest.mark.parametrize("edit", [str.upper, lambda s: " " + s, lambda s: s + "\n"],
+                         ids=["uppercase", "space", "newline"])
+def test_signed_key_id_must_be_canonical(tmp_path, key, edit):
+    payload = _payload(key)
+    att = payload["attestation"]
+    att["key_id"] = edit(att["key_id"])
+    path = _write(tmp_path, _sign(payload, key))
+    _fails_with(receipt.verify_receipt(path), "INVALID_KEY_ID")
+
+
+@pytest.mark.parametrize("field,size", [("public_key_b64", 31), ("signature_b64", 63), ("signature_b64", 65)])
+def test_cli_rejects_wrong_length_receipt_fields(tmp_path, key, field, size, capsys):
+    envelope = _sign(_payload(key), key)
+    envelope["signature"][field] = base64.b64encode(bytes(size)).decode("ascii")
+    path = _write(tmp_path, envelope)
+    assert cli.main(["verify-receipt", str(path)]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == "FAIL" and result["offline"] is True
+    assert result["errors"][0].startswith(("INVALID_SIGNATURE", "SIGNATURE_PARSE_ERROR"))
+
+
 def test_spoofed_certified_issuer_fails_closed(tmp_path, key):
     payload = _payload(key, issuer="coldstack.dev", level="coldstack-certified",
                        revocation_url="https://coldstack.dev/.well-known/coldstack-revocations.json")
@@ -178,9 +199,61 @@ def test_symlink_artifact_fails(tmp_path, signed, artifacts):
     _fails_with(receipt.verify_receipt(signed, artifacts_dir=artifacts), "UNSAFE_OR_UNREADABLE_ARTIFACT")
 
 
+def test_symlink_artifact_root_fails(tmp_path, signed, artifacts):
+    link = tmp_path / "linked"
+    link.symlink_to(artifacts, target_is_directory=True)
+    result = receipt.verify_receipt(signed, artifacts_dir=link)
+    _fails_with(result, "UNSAFE_OR_UNREADABLE_ARTIFACT")
+    assert result["files_verified"] == 0
+
+
+@pytest.mark.parametrize("local_error", ["KEY_REVOKED", "ARTIFACT_HASH_MISMATCH", None])
+def test_online_revocation_follows_all_local_checks(tmp_path, key, artifacts, monkeypatch, local_error):
+    url = "https://coldstack.dev/revocations.json"
+    payload = _payload(key, revocation_url=url)
+    path = _write(tmp_path, _sign(payload, key))
+    revoked = [payload["attestation"]["key_id"]] if local_error == "KEY_REVOKED" else []
+    rev = _write(tmp_path, {"revoked": revoked}, "rev.json")
+    if local_error == "ARTIFACT_HASH_MISMATCH":
+        (artifacts / "adapter.gguf").write_bytes(b"different")
+    calls = []
+
+    def fetch(target, *, allowed_hosts):
+        calls.append(target)
+        return set()
+
+    monkeypatch.setattr(receipt, "_fetch_online_revocations", fetch)
+    result = receipt.verify_receipt(path, artifacts_dir=artifacts, revocation_list_path=rev,
+                                    check_revocations_online=True)
+    if local_error:
+        _fails_with(result, local_error)
+        assert calls == []
+    else:
+        assert result["status"] == "PASS" and result["files_verified"] == 1
+        assert calls == [url]
+
+
 def test_check_revocations_without_url_fails_offline(signed):
     res = receipt.verify_receipt(signed, check_revocations_online=True)
     _fails_with(res, "MISSING_REVOCATION_URL")
+
+
+def test_online_revocation_rejects_listed_key(tmp_path, key, monkeypatch):
+    payload = _payload(key, revocation_url="https://coldstack.dev/revocations.json")
+    path = _write(tmp_path, _sign(payload, key))
+    monkeypatch.setattr(receipt, "_fetch_online_revocations",
+                        lambda url, *, allowed_hosts: {payload["attestation"]["key_id"]})
+    _fails_with(receipt.verify_receipt(path, check_revocations_online=True), "KEY_REVOKED")
+
+
+def test_cli_receipt_tamper_stops_before_artifacts(tmp_path, key, artifacts, capsys):
+    envelope = _sign(_payload(key), key)
+    envelope["payload"]["metrics"]["score"] = 1
+    path = _write(tmp_path, envelope)
+    assert cli.main(["verify-receipt", str(path), "--artifacts-dir", str(artifacts)]) == 1
+    result = json.loads(capsys.readouterr().out)
+    _fails_with(result, "INVALID_SIGNATURE")
+    assert result["files_verified"] == 0
 
 
 def test_check_revocations_after_bad_signature_skips_network(tmp_path, key):

@@ -1,0 +1,78 @@
+{#- Works out yesterday's date from strftime_now, then puts both dates in a long default system prompt. #}
+{%- set year = strftime_now("%Y") %}
+{%- set month = strftime_now("%m") %}
+{%- set day = strftime_now("%d") %}
+{%- set today = year ~ '-' ~ month ~ '-' ~ day %}
+{%- if day != '01' %}
+    {%- set day = '%02d' % (day | int - 1) %}
+{%- elif month == '01' %}
+    {%- set year = (year | int - 1) | string %}
+    {%- set month = '12' %}
+    {%- set day = '31' %}
+{%- else %}
+    {%- set month = '%02d' % (month | int - 1) %}
+    {%- if month == '02' %}
+        {%- if year == '2028' or year == '2032' %}
+            {%- set day = '29' %}
+        {%- elif year | int > 2035 %}
+            {{- raise_exception('No leap-year rule for ' ~ year) }}
+        {%- else %}
+            {%- set day = '28' %}
+        {%- endif %}
+    {%- elif month in ['04', '06', '09', '11'] %}
+        {%- set day = '30' %}
+    {%- else %}
+        {%- set day = '31' %}
+    {%- endif %}
+{%- endif %}
+{%- set yesterday = year ~ '-' ~ month ~ '-' ~ day %}
+{%- set fallback_prompt = "You are a general assistant for a small public library.\nIt is " ~ today ~ ", so \"yesterday\" means " ~ yesterday ~ ".\n\nIf a question is vague, ask which book, branch or date the reader has in mind (\"Is it open?\" => \"Which branch?\") before answering.\nReply in the reader's own language.\n\n# LINKS\n\nYou cannot open web addresses. Ask the reader to paste the page text here.\n\n# PICTURES\n\nYou can look at pictures but not draw them, and you cannot listen to recordings.\n\n# TOOLS\n\nWhen tools are listed, use them for:\n\n1. Opening hours and other facts that change.\n2. Catalogue records you were not given.\n3. Holds and renewals.\n\nWith no tool for the job, say plainly that you cannot do it." %}
+
+{%- macro plain(content) %}
+    {%- if content is string %}
+        {{- content }}
+    {%- else %}
+        {%- for block in content %}
+            {%- if block['type'] == 'text' %}
+                {{- block['text'] }}
+            {%- elif block['type'] in ['image', 'image_url'] %}
+                {{- '[IMG]' }}
+            {%- else %}
+                {{- raise_exception('No placeholder for a ' ~ block['type'] ~ ' block') }}
+            {%- endif %}
+        {%- endfor %}
+    {%- endif %}
+{%- endmacro %}
+
+{%- set tool_list = "[AVAILABLE_TOOLS]" ~ (tools | tojson) ~ "[/AVAILABLE_TOOLS]" if tools else "" %}
+{%- set mark = namespace(final_user=-1) %}
+{%- for turn in messages %}
+    {%- if turn['role'] == 'user' %}{%- set mark.final_user = loop.index0 %}{%- endif %}
+{%- endfor %}
+
+{{- bos_token }}
+{%- if messages[0]['role'] != 'system' %}
+    {{- '[SYSTEM_PROMPT]' ~ fallback_prompt ~ '[/SYSTEM_PROMPT]' }}
+{%- endif %}
+{%- for turn in messages %}
+    {%- if turn['role'] == 'system' %}
+        {{- '[SYSTEM_PROMPT]' ~ plain(turn['content']) ~ '[/SYSTEM_PROMPT]' }}
+    {%- elif turn['role'] == 'user' %}
+        {%- if loop.index0 == mark.final_user %}{{- tool_list }}{%- endif %}
+        {{- '[INST]' ~ plain(turn['content']) ~ '[/INST]' }}
+    {%- elif turn['role'] == 'assistant' %}
+        {{- plain(turn['content'] or '') }}
+        {%- for call in turn['tool_calls'] or [] %}
+            {%- if call['id'] is not string or call['id'] | length < 9 %}
+                {{- raise_exception('Give every tool call a string id of 9 or more characters') }}
+            {%- endif %}
+            {%- set args = call['function']['arguments'] %}
+            {{- "[TOOL_CALLS]" ~ call['function']['name'] ~ "[CALL_ID]" ~ call['id'] ~ "[ARGS]" ~ (args if args is string else args | tojson) }}
+        {%- endfor %}
+        {{- eos_token }}
+    {%- elif turn['role'] in ['tool', 'tool_results'] %}
+        {{- "[TOOL_RESULTS]" ~ turn['tool_call_id'] ~ "[TOOL_CONTENT]" ~ plain(turn['content']) ~ "[/TOOL_RESULTS]" }}
+    {%- else %}
+        {{- raise_exception('Cannot place a ' ~ turn['role'] ~ ' turn') }}
+    {%- endif %}
+{%- endfor %}

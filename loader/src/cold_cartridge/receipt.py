@@ -58,10 +58,9 @@ def _loads_strict_json(text: str) -> Any:
 def _normalize_key_id(raw: Any) -> str:
     if not isinstance(raw, str):
         raise ValueError(f"key_id must be a 64-char hex string, got {type(raw).__name__}")
-    norm = raw.strip().lower()
-    if not HEX64_RE.match(norm):
+    if not HEX64_RE.fullmatch(raw):
         raise ValueError(f"Invalid key_id format (expected 64 lowercase hex chars): {raw!r}")
-    return norm
+    return raw
 
 
 class _PinnedHTTPSConnection(http.client.HTTPSConnection):
@@ -143,14 +142,14 @@ def _hash_fd(fd: int) -> tuple[int, str]:
     return total, h.hexdigest()
 
 
-def _open_regular_under_root(root_resolved: Path, safe_rel: Path) -> tuple[int, str]:
-    """Safely open & hash a regular file strictly under root_resolved without symlink/FIFO/TOCTOU races."""
+def _open_regular_under_root(root: Path, safe_rel: Path) -> tuple[int, str]:
+    """Open and hash a regular file relative to a directory without following links."""
     if not (hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_DIRECTORY") and hasattr(os, "O_NONBLOCK")):
         raise OSError("Platform lacks required O_NOFOLLOW/O_DIRECTORY/O_NONBLOCK flags for safe artifact verification")
     o_nofollow = os.O_NOFOLLOW
     o_directory = os.O_DIRECTORY
     o_nonblock = os.O_NONBLOCK
-    dir_fd = os.open(str(root_resolved), os.O_RDONLY | o_directory)
+    dir_fd = os.open(root, os.O_RDONLY | o_directory | o_nofollow)
     try:
         parts = safe_rel.parts
         for seg in parts[:-1]:
@@ -173,6 +172,17 @@ def _open_regular_under_root(root_resolved: Path, safe_rel: Path) -> tuple[int, 
         raise
     return _hash_fd(leaf_fd)
 
+
+
+def _read_small_text(path: Path, limit: int = MAX_REVOCATION_BYTES) -> str:
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+    with os.fdopen(fd, "rb") as fh:
+        if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+            raise ValueError(f"{path} is not a regular file")
+        data = fh.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"{path} is too large (limit {limit} bytes)")
+    return data.decode("utf-8")
 
 
 def load_public_key_from_b64(b64_raw: str) -> Ed25519PublicKey:
@@ -229,7 +239,7 @@ def _parse_revocation_payload(raw_text: str) -> set[str]:
 
 
 def load_certified_key_ids(path: Path) -> frozenset[str]:
-    data = _loads_strict_json(path.read_text(encoding="utf-8"))
+    data = _loads_strict_json(_read_small_text(path))
     keys: set[str] = set()
     if isinstance(data, list):
         for x in data:
@@ -303,7 +313,9 @@ def verify_receipt(
     """
     errors: list[str] = []
     try:
-        envelope = _loads_strict_json(receipt_path.read_text(encoding="utf-8"))
+        envelope = _loads_strict_json(_read_small_text(receipt_path))
+    except OSError as exc:
+        return {"status": "FAIL", "errors": [f"UNREADABLE_RECEIPT: {receipt_path}: {exc.strerror or exc}"]}
     except Exception as exc:
         return {"status": "FAIL", "errors": [f"INVALID_JSON: {exc}"]}
 
@@ -385,34 +397,24 @@ def verify_receipt(
             errors.append(f"REVOCATION_LIST_NOT_FOUND: {revocation_list_path}")
         else:
             try:
-                revoked_ids |= _parse_revocation_payload(revocation_list_path.read_text(encoding="utf-8"))
+                revoked_ids |= _parse_revocation_payload(_read_small_text(revocation_list_path))
             except Exception as exc:
                 errors.append(f"REVOCATION_LIST_PARSE_ERROR: {exc}")
-
-    if check_revocations_online:
-        if not isinstance(revocation_url, str) or not revocation_url.strip():
-            errors.append("MISSING_REVOCATION_URL: --check-revocations requested but receipt has no revocation_url")
-        elif errors:
-            errors.append("ONLINE_REVOCATION_SKIPPED_UNAUTHENTICATED: refusing network fetch before receipt authentication passes")
-        else:
-            try:
-                revoked_ids |= _fetch_online_revocations(revocation_url, allowed_hosts=allowed_revocation_hosts)
-            except Exception as exc:
-                errors.append(f"ONLINE_REVOCATION_CHECK_FAILED: {exc}")
 
     check_id = actual_key_id or claimed_key_id
     if check_id and check_id in revoked_ids:
         errors.append(f"KEY_REVOKED: signing key_id {check_id} is revoked")
 
     checked_files = 0
-    if artifacts_dir is not None:
+    if artifacts_dir is not None and not errors:
         files_map = adapter_obj.get("files") if isinstance(adapter_obj, dict) else None
         if not isinstance(files_map, dict) or not files_map:
             errors.append("MISSING_ADAPTER_FILES")
-        elif not artifacts_dir.exists() or not artifacts_dir.is_dir():
+        elif artifacts_dir.is_symlink():
+            errors.append(f"UNSAFE_OR_UNREADABLE_ARTIFACT: symlinked root {artifacts_dir}")
+        elif not artifacts_dir.is_dir():
             errors.append(f"ARTIFACTS_DIR_NOT_FOUND: {artifacts_dir}")
         else:
-            base_resolved = artifacts_dir.resolve()
             for rel, meta in files_map.items():
                 try:
                     safe_rel = _validate_safe_relpath(rel)
@@ -428,7 +430,7 @@ def verify_receipt(
                     errors.append(f"MALFORMED_ARTIFACT_META: {rel}")
                     continue
                 try:
-                    got_bytes, got_sha = _open_regular_under_root(base_resolved, safe_rel)
+                    got_bytes, got_sha = _open_regular_under_root(artifacts_dir, safe_rel)
                 except FileNotFoundError:
                     errors.append(f"MISSING_ARTIFACT_FILE: {rel}")
                     continue
@@ -442,6 +444,18 @@ def verify_receipt(
                     errors.append(f"ARTIFACT_HASH_MISMATCH: {rel}")
                 else:
                     checked_files += 1
+
+    if check_revocations_online:
+        if not isinstance(revocation_url, str) or not revocation_url.strip():
+            errors.append("MISSING_REVOCATION_URL: --check-revocations requested but receipt has no revocation_url")
+        elif errors:
+            errors.append("ONLINE_REVOCATION_SKIPPED_UNAUTHENTICATED: refusing network fetch before local checks pass")
+        else:
+            try:
+                if check_id in _fetch_online_revocations(revocation_url, allowed_hosts=allowed_revocation_hosts):
+                    errors.append(f"KEY_REVOKED: signing key_id {check_id} is revoked")
+            except Exception as exc:
+                errors.append(f"ONLINE_REVOCATION_CHECK_FAILED: {exc}")
 
     return {
         "status": "PASS" if not errors else "FAIL",

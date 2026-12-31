@@ -13,6 +13,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 from pathlib import Path
 
 try:
@@ -20,27 +21,22 @@ try:
 except ImportError:  # pragma: no cover - Windows
     fcntl = None
 
-from . import pipeline
+from . import __version__, pipeline
 from . import scan as gguf_scan
 
 
-def _ensure_runtime():
-    g = globals()
-    if "bundle" not in g:
-        g["bundle"] = importlib.import_module(".bundle", __package__)
-    if "serve" not in g:
-        g["serve"] = importlib.import_module(".serve", __package__)
-    if "registry" not in g:
-        g["registry"] = importlib.import_module(".registry", __package__)
-    if "wrap" not in g:
-        g["wrap"] = importlib.import_module(".wrap", __package__)
+class _Lazy:
+    """A sibling module imported on first use, so `scan` runs without cryptography."""
+
+    def __init__(self, name):
+        self._name = name
+
+    def __getattr__(self, attr):
+        return getattr(importlib.import_module(f".{self._name}", __package__), attr)
 
 
-def __getattr__(name):
-    if name in ("bundle", "serve", "registry", "wrap"):
-        _ensure_runtime()
-        return globals()[name]
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+bundle, conformance, registry, serve, wrap = map(_Lazy, ("bundle", "conformance", "registry", "serve", "wrap"))
+VERSION = f"cold-loader {__version__}"
 
 
 STALE_SECONDS = 24 * 3600
@@ -155,17 +151,18 @@ def _workdir(prefix, *, reraise=False, dir=None):
 
 def _main(build, run):
     def main(argv=None):
-        _ensure_runtime()
         argv = list(sys.argv[1:] if argv is None else argv)
         cut = argv.index("--") if "--" in argv else len(argv)
         argv, extra = argv[:cut], argv[cut + 1:]
-        args = build().parse_args(argv)
+        parser = build()
+        parser.add_argument("--version", action="version", version=VERSION)
+        args = parser.parse_args(argv)
         args.extra = extra
         previous = {s: signal.signal(s, _interrupt) for s in serve.STOP_SIGNALS}
         try:
             return run(args) or 0
         except (bundle.BundleError, serve.ServeError, registry.RegistryError, OSError, ValueError) as exc:
-            print(f"FAIL: {exc}", file=sys.stderr)
+            print(f"FAIL: {_describe(exc)}", file=sys.stderr)
             return 1
         except KeyboardInterrupt:
             return 130
@@ -175,10 +172,22 @@ def _main(build, run):
     return main
 
 
+def _describe(exc):
+    if isinstance(exc, OSError) and exc.filename is not None and exc.strerror:
+        return f"{exc.filename}: {exc.strerror}"
+    return str(exc)
+
+
+def _port(value):
+    port = int(value)
+    if not 0 <= port <= 65535:
+        raise argparse.ArgumentTypeError(f"{value} is not a port number (0-65535)")
+    return port
+
+
 def _resolve_trust(trust):
     if trust is not None:
         return trust
-    _ensure_runtime()
     return bundle.default_trust_path()
 
 
@@ -186,7 +195,6 @@ def _resolve_cert_ids(trust, certified_key_ids):
     if certified_key_ids:
         return list(certified_key_ids)
     if trust is None:
-        _ensure_runtime()
         return sorted(bundle.DEFAULT_CERTIFIED_KEY_IDS)
     return None
 
@@ -254,7 +262,11 @@ def _keygen_parser():
 
 
 def _keygen(a):
-    bundle.generate_key(a.creator, a.prefix.with_suffix(".key"), a.prefix.with_suffix(".pub"))
+    try:
+        bundle.generate_key(a.creator, a.prefix.with_suffix(".key"), a.prefix.with_suffix(".pub"))
+    except FileExistsError as exc:
+        raise bundle.BundleError(
+            f"{exc.filename} already exists; pick another PREFIX or move the old key away") from None
     print(f"wrote {a.prefix.with_suffix('.key')} (keep secret) and {a.prefix.with_suffix('.pub')}")
 
 
@@ -267,10 +279,10 @@ def _pack_parser():
     p.add_argument("--notice", type=Path, required=True, help="data sources and rights statement")
     p.add_argument("--key", type=Path, required=True, help="creator private key from cold-keygen")
     base = p.add_mutually_exclusive_group(required=True)
-    base.add_argument("--base", type=Path, help="base GGUF the adapter was trained for")
+    base.add_argument("--base", help="base GGUF the adapter was trained for")
     base.add_argument("--base-sha256", help="SHA-256 of that base GGUF")
     runtime = p.add_mutually_exclusive_group(required=True)
-    runtime.add_argument("--runtime", type=Path, help="llama-server binary you tested with")
+    runtime.add_argument("--runtime", help="llama-server binary you tested with")
     runtime.add_argument("--runtime-sha256", help="SHA-256 of that binary")
     p.add_argument("--deny", action="append", default=[], metavar="REGEX",
                    help="extra private pattern to refuse (repeatable), e.g. your host names")
@@ -285,14 +297,23 @@ def _pack_parser():
 
 
 def _pack(a):
-    card = bundle.parse(bundle._read_regular_bounded(a.card, bundle.META_LIMIT, str(a.card)))
+    for flag, path in (("--base", a.base), ("--runtime", a.runtime)):
+        if path is not None and not Path(path).is_file():
+            hint = " (is llama.cpp installed?)" if flag == "--runtime" else ""
+            raise bundle.BundleError(
+                f"{flag} {path!r} is not a file; give the right path{hint} or pass {flag}-sha256 HEX")
+    card = bundle.parse(bundle._read_regular_bounded(a.card, bundle.META_LIMIT, str(a.card)), label=str(a.card))
+    if isinstance(card, dict) and a.out.name != f"{card.get('id')}.cold":
+        raise bundle.BundleError(f"--out must be named {card.get('id')}.cold to match the card id, not {a.out.name}")
     eval_receipt = (
-        bundle.parse(bundle._read_regular_bounded(a.eval_receipt, bundle.META_LIMIT, str(a.eval_receipt)))
+        bundle.parse(bundle._read_regular_bounded(a.eval_receipt, bundle.META_LIMIT, str(a.eval_receipt)),
+                     label=str(a.eval_receipt))
         if a.eval_receipt
         else None
     )
     prompt_profile = (
-        bundle.parse(bundle._read_regular_bounded(a.prompt_profile, bundle.META_LIMIT, str(a.prompt_profile)))
+        bundle.parse(bundle._read_regular_bounded(a.prompt_profile, bundle.META_LIMIT, str(a.prompt_profile)),
+                     label=str(a.prompt_profile))
         if a.prompt_profile
         else None
     )
@@ -423,7 +444,7 @@ def _serve_parser():
     p.add_argument("--backend-url", help="operator-trusted: use a llama-server you already started; the kit "
                                          "checks its adapter paths but cannot prove which bytes it loaded")
     p.add_argument("--host", default=serve.LOOPBACK)
-    p.add_argument("--port", type=int, default=8740)
+    p.add_argument("--port", type=_port, default=8740)
     p.add_argument("--no-ui", action="store_true", help="API only: do not serve the web page at /")
     _add_pipeline(p)
     p.add_argument("--dry-run", action="store_true", help="verify and print the plan without starting anything")
@@ -473,7 +494,12 @@ def _serve_live(a, verified, base, table, extra):
             backend = a.backend_url.rstrip("/")
             print("note: --backend-url is operator-trusted; the kit cannot prove which base or adapter bytes "
                   "that server loaded", file=sys.stderr)
-            serve.check_backend(backend, verified, match_source=True)
+            try:
+                serve.check_backend(backend, verified, match_source=True)
+            except urllib.error.URLError as exc:
+                reason = getattr(exc.reason, "strerror", None) or exc.reason
+                raise serve.ServeError(f"cannot reach --backend-url {backend}: {reason}; start llama-server "
+                                       "there first, or drop --backend-url to let cold-serve start one") from None
         else:
             exe = serve.find_executable("llama-server", a.llama_server)
             for v in verified:
@@ -603,7 +629,7 @@ def _is_coldvoice_receipt(a):
     if a.artifacts_dir or a.certified_keys or a.revocation_list or a.check_revocations:
         return True
     try:
-        data = json.loads(a.receipt.read_bytes())
+        data = json.loads(bundle._read_regular_bounded(a.receipt, 2 * bundle.META_LIMIT, str(a.receipt)))
     except (OSError, ValueError):
         return False
     if not isinstance(data, dict):
@@ -776,6 +802,7 @@ def main(argv=None):
         "keygen": (keygen, "Create a signing key pair for your own cartridges"),
         "sign-receipt": (sign_receipt, "Sign a benchmark result so others can check it"),
         "verify-receipt": (verify_receipt, "Check the signature on a benchmark result"),
+        "certify": (lambda rest: conformance.main(rest), "Grade a cartridge against every clause of the .cold spec"),
     }
     if not args or args[0] in ("-h", "--help"):
         print("usage: cold-cartridge <command> [args...]\n\nCommands:")
@@ -783,9 +810,13 @@ def main(argv=None):
             print(f"  {name:<16}{about}")
         print("\nRun cold-cartridge <command> --help for the options of one command.")
         return 0
+    if args[0] == "--version":
+        print(VERSION)
+        return 0
     cmd, rest = args[0], args[1:]
     if cmd not in commands:
-        print(f"FAIL: unknown command {cmd!r}; expected one of {', '.join(commands)}", file=sys.stderr)
+        print(f"FAIL: unknown command {cmd!r}; expected one of {', '.join(commands)} "
+              "(try 'cold-cartridge --help')", file=sys.stderr)
         return 1
     return commands[cmd][0](rest)
 

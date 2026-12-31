@@ -605,7 +605,7 @@
       "path": "loader/README.md",
       "fingerprint": "12ca17b49af22894",
       "line": 146,
-      "source_sha256": "37a09b3849e34d7e64ee11e137d61361a354126936a03117ea17f4cce8d68d04",
+      "source_sha256": "2a3843629254639d39078a982e7586557014032a424fd9802948b3da85cabf99",
       "classification": "false-positive",
       "reason": "Loopback in local connection example. It always addresses the local machine and identifies no particular host."
     },
@@ -615,7 +615,7 @@
       "path": "loader/README.md",
       "fingerprint": "12ca17b49af22894",
       "line": 149,
-      "source_sha256": "37a09b3849e34d7e64ee11e137d61361a354126936a03117ea17f4cce8d68d04",
+      "source_sha256": "2a3843629254639d39078a982e7586557014032a424fd9802948b3da85cabf99",
       "classification": "false-positive",
       "reason": "Loopback in local connection example. It always addresses the local machine and identifies no particular host."
     },
@@ -625,7 +625,7 @@
       "path": "loader/README.md",
       "fingerprint": "12ca17b49af22894",
       "line": 152,
-      "source_sha256": "37a09b3849e34d7e64ee11e137d61361a354126936a03117ea17f4cce8d68d04",
+      "source_sha256": "2a3843629254639d39078a982e7586557014032a424fd9802948b3da85cabf99",
       "classification": "false-positive",
       "reason": "Loopback in local connection example. It always addresses the local machine and identifies no particular host."
     },
@@ -635,7 +635,7 @@
       "path": "loader/README.md",
       "fingerprint": "12ca17b49af22894",
       "line": 156,
-      "source_sha256": "37a09b3849e34d7e64ee11e137d61361a354126936a03117ea17f4cce8d68d04",
+      "source_sha256": "2a3843629254639d39078a982e7586557014032a424fd9802948b3da85cabf99",
       "classification": "false-positive",
       "reason": "Loopback in local connection example. It always addresses the local machine and identifies no particular host."
     },
@@ -645,7 +645,7 @@
       "path": "loader/README.md",
       "fingerprint": "12ca17b49af22894",
       "line": 182,
-      "source_sha256": "37a09b3849e34d7e64ee11e137d61361a354126936a03117ea17f4cce8d68d04",
+      "source_sha256": "2a3843629254639d39078a982e7586557014032a424fd9802948b3da85cabf99",
       "classification": "false-positive",
       "reason": "Loopback in local connection example. It always addresses the local machine and identifies no particular host."
     },
@@ -655,7 +655,7 @@
       "path": "loader/README.md",
       "fingerprint": "12ca17b49af22894",
       "line": 184,
-      "source_sha256": "37a09b3849e34d7e64ee11e137d61361a354126936a03117ea17f4cce8d68d04",
+      "source_sha256": "2a3843629254639d39078a982e7586557014032a424fd9802948b3da85cabf99",
       "classification": "false-positive",
       "reason": "Loopback in local connection example. It always addresses the local machine and identifies no particular host."
     },
@@ -664,8 +664,8 @@
       "kind": "denylist",
       "path": "loader/README.md",
       "fingerprint": "12ca17b49af22894",
-      "line": 198,
-      "source_sha256": "37a09b3849e34d7e64ee11e137d61361a354126936a03117ea17f4cce8d68d04",
+      "line": 199,
+      "source_sha256": "2a3843629254639d39078a982e7586557014032a424fd9802948b3da85cabf99",
       "classification": "false-positive",
       "reason": "Loopback in local connection example. It always addresses the local machine and identifies no particular host."
     },
@@ -674,8 +674,8 @@
       "kind": "denylist",
       "path": "loader/README.md",
       "fingerprint": "12ca17b49af22894",
-      "line": 243,
-      "source_sha256": "37a09b3849e34d7e64ee11e137d61361a354126936a03117ea17f4cce8d68d04",
+      "line": 244,
+      "source_sha256": "2a3843629254639d39078a982e7586557014032a424fd9802948b3da85cabf99",
       "classification": "false-positive",
       "reason": "Loopback in local connection example. It always addresses the local machine and identifies no particular host."
     },
@@ -685,7 +685,7 @@
       "path": "loader/README.md",
       "fingerprint": "12ca17b49af22894",
       "line": 146,
-      "source_sha256": "37a09b3849e34d7e64ee11e137d61361a354126936a03117ea17f4cce8d68d04",
+      "source_sha256": "2a3843629254639d39078a982e7586557014032a424fd9802948b3da85cabf99",
       "classification": "false-positive",
       "reason": "Loopback in local connection example. It always addresses the local machine and identifies no particular host."
     },
@@ -695,7 +695,7 @@
       "path": "loader/README.md",
       "fingerprint": "12ca17b49af22894",
       "line": 149,
-      "source_sha256": "37a09b3849e34d7e64ee11e137d61361a354126936a03117ea17f4cce8d68d04",
+      "source_sha256": "2a3843629254639d39078a982e7586557014032a424fd9802948b3da85cabf99",
       "classification": "false-positive",
       "reason": "Loopback in local connection example. It always addresses the local machine and identifies no particular host."
     },
@@ -705,7 +705,7 @@
       "path": "loader/README.md",
       "fingerprint": "12ca17b49af22894",
       "line": 152,
-      "source_sha256": "37a09b3849e34d7e64ee11e137d61361a354126936a03117ea17f4cce8d68d04",
+      "source_sha256": "2a3843629254639d39078a982e7586557014032a424fd9802948b3da85cabf99",
       "classification": "false-positive",
       "reason": "Loopback in local connection example. It always addresses the local machine and identifies no particular host."
     },
@@ -715,7 +715,7 @@
       "path": "loader/README.md",
       "fingerprint": "12ca17b49af22894",
       "line": 156,
-      "source_sha256": "37a09b3849e34d7e64ee11e137d61361a354126936a03117ea17f4cce8d68d04",
+      "source_sha256": "2a3843629254639d39078a982e7586557014032a424fd9802948b3da85cabf99",
       "classification": "false-positive",
       "reason": "Loopback in local connection example. It always addresses the local machine and identifies no particular host."
     },
@@ -725,7 +725,7 @@
       "path": "loader/README.md",
       "fingerprint": "12ca17b49af22894",
       "line": 182,
-      "source_sha256": "37a09b3849e34d7e64ee11e137d61361a354126936a03117ea17f4cce8d68d04",
+      "source_sha256": "2a3843629254639d39078a982e7586557014032a424fd9802948b3da85cabf99",
       "classification": "false-positive",
       "reason": "Loopback in local connection example. It always addresses the local machine and identifies no particular host."
     },
@@ -735,7 +735,7 @@
       "path": "loader/README.md",
       "fingerprint": "12ca17b49af22894",
       "line": 184,
-      "source_sha256": "37a09b3849e34d7e64ee11e137d61361a354126936a03117ea17f4cce8d68d04",
+      "source_sha256": "2a3843629254639d39078a982e7586557014032a424fd9802948b3da85cabf99",
       "classification": "false-positive",
       "reason": "Loopback in local connection example. It always addresses the local machine and identifies no particular host."
     },
@@ -744,8 +744,8 @@
       "kind": "ipv4",
       "path": "loader/README.md",
       "fingerprint": "12ca17b49af22894",
-      "line": 198,
-      "source_sha256": "37a09b3849e34d7e64ee11e137d61361a354126936a03117ea17f4cce8d68d04",
+      "line": 199,
+      "source_sha256": "2a3843629254639d39078a982e7586557014032a424fd9802948b3da85cabf99",
       "classification": "false-positive",
       "reason": "Loopback in local connection example. It always addresses the local machine and identifies no particular host."
     },
@@ -754,8 +754,8 @@
       "kind": "ipv4",
       "path": "loader/README.md",
       "fingerprint": "19e36255972107d4",
-      "line": 202,
-      "source_sha256": "37a09b3849e34d7e64ee11e137d61361a354126936a03117ea17f4cce8d68d04",
+      "line": 203,
+      "source_sha256": "2a3843629254639d39078a982e7586557014032a424fd9802948b3da85cabf99",
       "classification": "false-positive",
       "reason": "The unspecified IPv4 bind address denotes every interface and identifies no individual machine."
     },
@@ -764,8 +764,8 @@
       "kind": "ipv4",
       "path": "loader/README.md",
       "fingerprint": "12ca17b49af22894",
-      "line": 243,
-      "source_sha256": "37a09b3849e34d7e64ee11e137d61361a354126936a03117ea17f4cce8d68d04",
+      "line": 244,
+      "source_sha256": "2a3843629254639d39078a982e7586557014032a424fd9802948b3da85cabf99",
       "classification": "false-positive",
       "reason": "Loopback in local connection example. It always addresses the local machine and identifies no particular host."
     },
@@ -774,8 +774,8 @@
       "kind": "ipv4",
       "path": "loader/src/cold_cartridge/serve.py",
       "fingerprint": "19e36255972107d4",
-      "line": 686,
-      "source_sha256": "fd454f58949c74b4e8152bc1be6cc3a4bca7985578f88b0fe3004a5584da2e75",
+      "line": 692,
+      "source_sha256": "fe1d535d8cff9d76eda69e58301d4b8dd9b2127727dbce9c24915ac9e4498b04",
       "classification": "false-positive",
       "reason": "The unspecified IPv4 bind address denotes every interface and identifies no individual machine."
     },
@@ -785,7 +785,7 @@
       "path": "loader/src/cold_cartridge/try_cmd.py",
       "fingerprint": "12ca17b49af22894",
       "line": 39,
-      "source_sha256": "b4a954084dcdc79b69646c4a5f86b17aeaf7bac7c4428cce1eeaa6b89079b824",
+      "source_sha256": "ff13068844581c0c5914dc9e3a9da6c4dbc15a92186a9f368aad74945ee523dc",
       "classification": "false-positive",
       "reason": "Loopback in local network handling. It always addresses the local machine and identifies no particular host."
     },
@@ -795,7 +795,7 @@
       "path": "loader/src/cold_cartridge/try_cmd.py",
       "fingerprint": "12ca17b49af22894",
       "line": 69,
-      "source_sha256": "b4a954084dcdc79b69646c4a5f86b17aeaf7bac7c4428cce1eeaa6b89079b824",
+      "source_sha256": "ff13068844581c0c5914dc9e3a9da6c4dbc15a92186a9f368aad74945ee523dc",
       "classification": "false-positive",
       "reason": "Loopback in local network handling. It always addresses the local machine and identifies no particular host."
     },
@@ -805,7 +805,7 @@
       "path": "loader/src/cold_cartridge/try_cmd.py",
       "fingerprint": "12ca17b49af22894",
       "line": 39,
-      "source_sha256": "b4a954084dcdc79b69646c4a5f86b17aeaf7bac7c4428cce1eeaa6b89079b824",
+      "source_sha256": "ff13068844581c0c5914dc9e3a9da6c4dbc15a92186a9f368aad74945ee523dc",
       "classification": "false-positive",
       "reason": "Loopback in local network handling. It always addresses the local machine and identifies no particular host."
     },
@@ -815,7 +815,7 @@
       "path": "loader/src/cold_cartridge/try_cmd.py",
       "fingerprint": "12ca17b49af22894",
       "line": 69,
-      "source_sha256": "b4a954084dcdc79b69646c4a5f86b17aeaf7bac7c4428cce1eeaa6b89079b824",
+      "source_sha256": "ff13068844581c0c5914dc9e3a9da6c4dbc15a92186a9f368aad74945ee523dc",
       "classification": "false-positive",
       "reason": "Loopback in local network handling. It always addresses the local machine and identifies no particular host."
     },
@@ -907,8 +907,8 @@
       "kind": "denylist",
       "path": "loader/tests/test_receipt.py",
       "fingerprint": "12ca17b49af22894",
-      "line": 294,
-      "source_sha256": "d0e5f5fd07641b5c68d13037d799df97993c159b3ba32264a0ad0085b1f59f29",
+      "line": 367,
+      "source_sha256": "2a9bf947a228d94a494f91adb6f60eb0fc678766bd9636b3c772312523de1121",
       "classification": "false-positive",
       "reason": "Loopback in test data. It always addresses the local machine and identifies no particular host."
     },
@@ -917,8 +917,8 @@
       "kind": "denylist",
       "path": "loader/tests/test_receipt.py",
       "fingerprint": "12ca17b49af22894",
-      "line": 341,
-      "source_sha256": "d0e5f5fd07641b5c68d13037d799df97993c159b3ba32264a0ad0085b1f59f29",
+      "line": 414,
+      "source_sha256": "2a9bf947a228d94a494f91adb6f60eb0fc678766bd9636b3c772312523de1121",
       "classification": "false-positive",
       "reason": "Loopback in test data. It always addresses the local machine and identifies no particular host."
     },
@@ -927,8 +927,8 @@
       "kind": "ipv4",
       "path": "loader/tests/test_receipt.py",
       "fingerprint": "e14759884124ebda",
-      "line": 293,
-      "source_sha256": "d0e5f5fd07641b5c68d13037d799df97993c159b3ba32264a0ad0085b1f59f29",
+      "line": 366,
+      "source_sha256": "2a9bf947a228d94a494f91adb6f60eb0fc678766bd9636b3c772312523de1121",
       "classification": "false-positive",
       "reason": "Public address in a simulated DNS or routing result. No private endpoint is identified."
     },
@@ -937,8 +937,8 @@
       "kind": "ipv4",
       "path": "loader/tests/test_receipt.py",
       "fingerprint": "12ca17b49af22894",
-      "line": 294,
-      "source_sha256": "d0e5f5fd07641b5c68d13037d799df97993c159b3ba32264a0ad0085b1f59f29",
+      "line": 367,
+      "source_sha256": "2a9bf947a228d94a494f91adb6f60eb0fc678766bd9636b3c772312523de1121",
       "classification": "false-positive",
       "reason": "Loopback in test data. It always addresses the local machine and identifies no particular host."
     },
@@ -947,8 +947,8 @@
       "kind": "ipv4",
       "path": "loader/tests/test_receipt.py",
       "fingerprint": "e14759884124ebda",
-      "line": 332,
-      "source_sha256": "d0e5f5fd07641b5c68d13037d799df97993c159b3ba32264a0ad0085b1f59f29",
+      "line": 405,
+      "source_sha256": "2a9bf947a228d94a494f91adb6f60eb0fc678766bd9636b3c772312523de1121",
       "classification": "false-positive",
       "reason": "Public address in a simulated DNS or routing result. No private endpoint is identified."
     },
@@ -957,8 +957,8 @@
       "kind": "ipv4",
       "path": "loader/tests/test_receipt.py",
       "fingerprint": "12ca17b49af22894",
-      "line": 341,
-      "source_sha256": "d0e5f5fd07641b5c68d13037d799df97993c159b3ba32264a0ad0085b1f59f29",
+      "line": 414,
+      "source_sha256": "2a9bf947a228d94a494f91adb6f60eb0fc678766bd9636b3c772312523de1121",
       "classification": "false-positive",
       "reason": "Loopback in test data. It always addresses the local machine and identifies no particular host."
     },
@@ -967,8 +967,8 @@
       "kind": "ipv4",
       "path": "loader/tests/test_receipt.py",
       "fingerprint": "e14759884124ebda",
-      "line": 353,
-      "source_sha256": "d0e5f5fd07641b5c68d13037d799df97993c159b3ba32264a0ad0085b1f59f29",
+      "line": 426,
+      "source_sha256": "2a9bf947a228d94a494f91adb6f60eb0fc678766bd9636b3c772312523de1121",
       "classification": "false-positive",
       "reason": "Public address in a simulated DNS or routing result. No private endpoint is identified."
     },
@@ -1238,7 +1238,7 @@
       "path": "loader/tests/test_scan.py",
       "fingerprint": "12ca17b49af22894",
       "line": 478,
-      "source_sha256": "2ff2714f23d43a144289d5e91120eb7989e2f4ff38aeb645668b8cf3d96c2c18",
+      "source_sha256": "0bab05340edc9f2747ec413efe81da51133556546feff126960fb2963ea3dcc5",
       "classification": "false-positive",
       "reason": "Loopback in test data. It always addresses the local machine and identifies no particular host."
     },
@@ -1248,7 +1248,7 @@
       "path": "loader/tests/test_scan.py",
       "fingerprint": "12ca17b49af22894",
       "line": 478,
-      "source_sha256": "2ff2714f23d43a144289d5e91120eb7989e2f4ff38aeb645668b8cf3d96c2c18",
+      "source_sha256": "0bab05340edc9f2747ec413efe81da51133556546feff126960fb2963ea3dcc5",
       "classification": "false-positive",
       "reason": "Loopback in test data. It always addresses the local machine and identifies no particular host."
     },
@@ -1257,8 +1257,8 @@
       "kind": "denylist",
       "path": "loader/tests/test_serve.py",
       "fingerprint": "12ca17b49af22894",
-      "line": 1102,
-      "source_sha256": "74f806e764f43f6a2fb4fc29aab591efcf7570c7b017eb10fd61303e1d4afb86",
+      "line": 1104,
+      "source_sha256": "ddf29a4e70d27d70d8d9af8c05aa50aa184c6e8767b055ff81faf7a4259f6859",
       "classification": "false-positive",
       "reason": "Loopback in test data. It always addresses the local machine and identifies no particular host."
     },
@@ -1267,8 +1267,8 @@
       "kind": "denylist",
       "path": "loader/tests/test_serve.py",
       "fingerprint": "12ca17b49af22894",
-      "line": 1140,
-      "source_sha256": "74f806e764f43f6a2fb4fc29aab591efcf7570c7b017eb10fd61303e1d4afb86",
+      "line": 1142,
+      "source_sha256": "ddf29a4e70d27d70d8d9af8c05aa50aa184c6e8767b055ff81faf7a4259f6859",
       "classification": "false-positive",
       "reason": "Loopback in test data. It always addresses the local machine and identifies no particular host."
     },
@@ -1277,8 +1277,8 @@
       "kind": "denylist",
       "path": "loader/tests/test_serve.py",
       "fingerprint": "12ca17b49af22894",
-      "line": 1158,
-      "source_sha256": "74f806e764f43f6a2fb4fc29aab591efcf7570c7b017eb10fd61303e1d4afb86",
+      "line": 1160,
+      "source_sha256": "ddf29a4e70d27d70d8d9af8c05aa50aa184c6e8767b055ff81faf7a4259f6859",
       "classification": "false-positive",
       "reason": "Loopback in test data. It always addresses the local machine and identifies no particular host."
     },
@@ -1287,8 +1287,8 @@
       "kind": "denylist",
       "path": "loader/tests/test_serve.py",
       "fingerprint": "12ca17b49af22894",
-      "line": 1162,
-      "source_sha256": "74f806e764f43f6a2fb4fc29aab591efcf7570c7b017eb10fd61303e1d4afb86",
+      "line": 1164,
+      "source_sha256": "ddf29a4e70d27d70d8d9af8c05aa50aa184c6e8767b055ff81faf7a4259f6859",
       "classification": "false-positive",
       "reason": "Loopback in test data. It always addresses the local machine and identifies no particular host."
     },
@@ -1297,8 +1297,8 @@
       "kind": "denylist",
       "path": "loader/tests/test_serve.py",
       "fingerprint": "12ca17b49af22894",
-      "line": 1207,
-      "source_sha256": "74f806e764f43f6a2fb4fc29aab591efcf7570c7b017eb10fd61303e1d4afb86",
+      "line": 1209,
+      "source_sha256": "ddf29a4e70d27d70d8d9af8c05aa50aa184c6e8767b055ff81faf7a4259f6859",
       "classification": "false-positive",
       "reason": "Loopback in test data. It always addresses the local machine and identifies no particular host."
     },
@@ -1307,8 +1307,8 @@
       "kind": "ipv4",
       "path": "loader/tests/test_serve.py",
       "fingerprint": "12ca17b49af22894",
-      "line": 1102,
-      "source_sha256": "74f806e764f43f6a2fb4fc29aab591efcf7570c7b017eb10fd61303e1d4afb86",
+      "line": 1104,
+      "source_sha256": "ddf29a4e70d27d70d8d9af8c05aa50aa184c6e8767b055ff81faf7a4259f6859",
       "classification": "false-positive",
       "reason": "Loopback in test data. It always addresses the local machine and identifies no particular host."
     },
@@ -1317,8 +1317,8 @@
       "kind": "ipv4",
       "path": "loader/tests/test_serve.py",
       "fingerprint": "12ca17b49af22894",
-      "line": 1140,
-      "source_sha256": "74f806e764f43f6a2fb4fc29aab591efcf7570c7b017eb10fd61303e1d4afb86",
+      "line": 1142,
+      "source_sha256": "ddf29a4e70d27d70d8d9af8c05aa50aa184c6e8767b055ff81faf7a4259f6859",
       "classification": "false-positive",
       "reason": "Loopback in test data. It always addresses the local machine and identifies no particular host."
     },
@@ -1327,8 +1327,8 @@
       "kind": "ipv4",
       "path": "loader/tests/test_serve.py",
       "fingerprint": "12ca17b49af22894",
-      "line": 1158,
-      "source_sha256": "74f806e764f43f6a2fb4fc29aab591efcf7570c7b017eb10fd61303e1d4afb86",
+      "line": 1160,
+      "source_sha256": "ddf29a4e70d27d70d8d9af8c05aa50aa184c6e8767b055ff81faf7a4259f6859",
       "classification": "false-positive",
       "reason": "Loopback in test data. It always addresses the local machine and identifies no particular host."
     },
@@ -1337,8 +1337,8 @@
       "kind": "ipv4",
       "path": "loader/tests/test_serve.py",
       "fingerprint": "12ca17b49af22894",
-      "line": 1162,
-      "source_sha256": "74f806e764f43f6a2fb4fc29aab591efcf7570c7b017eb10fd61303e1d4afb86",
+      "line": 1164,
+      "source_sha256": "ddf29a4e70d27d70d8d9af8c05aa50aa184c6e8767b055ff81faf7a4259f6859",
       "classification": "false-positive",
       "reason": "Loopback in test data. It always addresses the local machine and identifies no particular host."
     },
@@ -1347,8 +1347,8 @@
       "kind": "ipv4",
       "path": "loader/tests/test_serve.py",
       "fingerprint": "bb466c99efaf56af",
-      "line": 1205,
-      "source_sha256": "74f806e764f43f6a2fb4fc29aab591efcf7570c7b017eb10fd61303e1d4afb86",
+      "line": 1207,
+      "source_sha256": "ddf29a4e70d27d70d8d9af8c05aa50aa184c6e8767b055ff81faf7a4259f6859",
       "classification": "false-positive",
       "reason": "Example private-range literal used to test URL rejection, DNS filtering or bind name handling. No network configuration is supplied."
     },
@@ -1357,8 +1357,8 @@
       "kind": "internal-host",
       "path": "loader/tests/test_serve.py",
       "fingerprint": "bec507fd56ee7de6",
-      "line": 1206,
-      "source_sha256": "74f806e764f43f6a2fb4fc29aab591efcf7570c7b017eb10fd61303e1d4afb86",
+      "line": 1208,
+      "source_sha256": "ddf29a4e70d27d70d8d9af8c05aa50aa184c6e8767b055ff81faf7a4259f6859",
       "classification": "false-positive",
       "reason": "A mixed-case example LAN name and expected lowercase output exercise listen-name normalization without DNS."
     },
@@ -1367,8 +1367,8 @@
       "kind": "internal-host",
       "path": "loader/tests/test_serve.py",
       "fingerprint": "fa241875a5398a7d",
-      "line": 1206,
-      "source_sha256": "74f806e764f43f6a2fb4fc29aab591efcf7570c7b017eb10fd61303e1d4afb86",
+      "line": 1208,
+      "source_sha256": "ddf29a4e70d27d70d8d9af8c05aa50aa184c6e8767b055ff81faf7a4259f6859",
       "classification": "false-positive",
       "reason": "A mixed-case example LAN name and expected lowercase output exercise listen-name normalization without DNS."
     },
@@ -1377,8 +1377,8 @@
       "kind": "ipv4",
       "path": "loader/tests/test_serve.py",
       "fingerprint": "12ca17b49af22894",
-      "line": 1207,
-      "source_sha256": "74f806e764f43f6a2fb4fc29aab591efcf7570c7b017eb10fd61303e1d4afb86",
+      "line": 1209,
+      "source_sha256": "ddf29a4e70d27d70d8d9af8c05aa50aa184c6e8767b055ff81faf7a4259f6859",
       "classification": "false-positive",
       "reason": "Loopback in test data. It always addresses the local machine and identifies no particular host."
     },
@@ -1387,8 +1387,8 @@
       "kind": "ipv4",
       "path": "loader/tests/test_serve.py",
       "fingerprint": "19e36255972107d4",
-      "line": 1208,
-      "source_sha256": "74f806e764f43f6a2fb4fc29aab591efcf7570c7b017eb10fd61303e1d4afb86",
+      "line": 1210,
+      "source_sha256": "ddf29a4e70d27d70d8d9af8c05aa50aa184c6e8767b055ff81faf7a4259f6859",
       "classification": "false-positive",
       "reason": "The unspecified IPv4 bind address denotes every interface and identifies no individual machine."
     },
@@ -1397,8 +1397,8 @@
       "kind": "ipv6",
       "path": "loader/tests/test_serve.py",
       "fingerprint": "71546855d6279ef7",
-      "line": 1208,
-      "source_sha256": "74f806e764f43f6a2fb4fc29aab591efcf7570c7b017eb10fd61303e1d4afb86",
+      "line": 1210,
+      "source_sha256": "ddf29a4e70d27d70d8d9af8c05aa50aa184c6e8767b055ff81faf7a4259f6859",
       "classification": "false-positive",
       "reason": "Unspecified IPv6 listen address in a bind test. No particular host is named."
     },
@@ -28753,6 +28753,166 @@
       "path": "@dependency/coldmemory",
       "fingerprint": "3caea01209a78437",
       "reason": "ColdMemory 0.7.5 declares Apache-2.0. LICENSE and NOTICE match the reviewed 0.7.4 release byte for byte."
+    },
+    {
+      "scope": "tree",
+      "kind": "denylist",
+      "path": "loader/tests/test_cli_errors.py",
+      "line": 39,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "5a8eba2cc0b387789326cb9cec658a8e2c5d4357d2b8268094d99338c956ae50",
+      "classification": "false-positive",
+      "reason": "Loopback address used in CLI error test fixture, not private infrastructure."
+    },
+    {
+      "scope": "tree",
+      "kind": "denylist",
+      "path": "loader/tests/test_cli_errors.py",
+      "line": 62,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "5a8eba2cc0b387789326cb9cec658a8e2c5d4357d2b8268094d99338c956ae50",
+      "classification": "false-positive",
+      "reason": "Loopback address used in CLI error test fixture, not private infrastructure."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "loader/tests/test_cli_errors.py",
+      "line": 39,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "5a8eba2cc0b387789326cb9cec658a8e2c5d4357d2b8268094d99338c956ae50",
+      "classification": "false-positive",
+      "reason": "Loopback IPv4 address used in CLI error test fixture, not a private host."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "loader/tests/test_cli_errors.py",
+      "line": 62,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "5a8eba2cc0b387789326cb9cec658a8e2c5d4357d2b8268094d99338c956ae50",
+      "classification": "false-positive",
+      "reason": "Loopback IPv4 address used in CLI error test fixture, not a private host."
+    },
+    {
+      "scope": "tree",
+      "kind": "denylist",
+      "path": "loader/tests/test_spec_conformance.py",
+      "line": 373,
+      "fingerprint": "81b637d8fcd2c6da",
+      "source_sha256": "80ec23b439486e001d8ef0c5101eba30ac310f546bb9de7497955e44d3fa962d",
+      "classification": "false-positive",
+      "reason": "Synthetic placeholder value in COLD-015/016/017 leak-detection conformance test."
+    },
+    {
+      "scope": "tree",
+      "kind": "home-path",
+      "path": "loader/tests/test_spec_conformance.py",
+      "line": 373,
+      "fingerprint": "612b6fc44e3094a3",
+      "source_sha256": "80ec23b439486e001d8ef0c5101eba30ac310f546bb9de7497955e44d3fa962d",
+      "classification": "false-positive",
+      "reason": "Synthetic placeholder home path (/home/alice, C:\\Users\\bob) in COLD-015 leak-detection test."
+    },
+    {
+      "scope": "tree",
+      "kind": "home-path",
+      "path": "loader/tests/test_spec_conformance.py",
+      "line": 373,
+      "fingerprint": "6ee2e27bc87b06ac",
+      "source_sha256": "80ec23b439486e001d8ef0c5101eba30ac310f546bb9de7497955e44d3fa962d",
+      "classification": "false-positive",
+      "reason": "Synthetic placeholder home path (/home/alice, C:\\Users\\bob) in COLD-015 leak-detection test."
+    },
+    {
+      "scope": "tree",
+      "kind": "home-path",
+      "path": "loader/tests/test_spec_conformance.py",
+      "line": 381,
+      "fingerprint": "612b6fc44e3094a3",
+      "source_sha256": "80ec23b439486e001d8ef0c5101eba30ac310f546bb9de7497955e44d3fa962d",
+      "classification": "false-positive",
+      "reason": "Synthetic placeholder home path (/home/alice, C:\\Users\\bob) in COLD-015 leak-detection test."
+    },
+    {
+      "scope": "tree",
+      "kind": "email",
+      "path": "loader/tests/test_spec_conformance.py",
+      "line": 386,
+      "fingerprint": "ff8d9819fc0e12bf",
+      "source_sha256": "80ec23b439486e001d8ef0c5101eba30ac310f546bb9de7497955e44d3fa962d",
+      "classification": "false-positive",
+      "reason": "RFC 2606 example email (alice@example.com) in COLD-016 leak-detection test."
+    },
+    {
+      "scope": "tree",
+      "kind": "tailnet-host",
+      "path": "loader/tests/test_spec_conformance.py",
+      "line": 396,
+      "fingerprint": "e28b170dd51c6599",
+      "source_sha256": "80ec23b439486e001d8ef0c5101eba30ac310f546bb9de7497955e44d3fa962d",
+      "classification": "false-positive",
+      "reason": "Synthetic placeholder tailnet hostname (box.tail1234.ts.net) in COLD-017 leak-detection test."
+    },
+    {
+      "scope": "tree",
+      "kind": "internal-host",
+      "path": "loader/tests/test_spec_conformance.py",
+      "line": 396,
+      "fingerprint": "591a1b731aec5248",
+      "source_sha256": "80ec23b439486e001d8ef0c5101eba30ac310f546bb9de7497955e44d3fa962d",
+      "classification": "false-positive",
+      "reason": "Synthetic placeholder hostname (gpu01.internal) in COLD-017 leak-detection test."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "loader/tests/test_spec_conformance.py",
+      "line": 396,
+      "fingerprint": "552354592821b7e6",
+      "source_sha256": "80ec23b439486e001d8ef0c5101eba30ac310f546bb9de7497955e44d3fa962d",
+      "classification": "false-positive",
+      "reason": "Synthetic RFC 1918 example IP (192.168.1.20) in COLD-017 leak-detection test."
+    },
+    {
+      "scope": "tree",
+      "kind": "denylist",
+      "path": "loader/tests/test_tamper_and_fuzz.py",
+      "line": 705,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "2421e1455cd8a27a31ebef4c67267e4ba27b2003cc036b559a4e0e5f8a8b3864",
+      "classification": "false-positive",
+      "reason": "Loopback address used in local HTTP server tamper/fuzz test."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "loader/tests/test_tamper_and_fuzz.py",
+      "line": 705,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "2421e1455cd8a27a31ebef4c67267e4ba27b2003cc036b559a4e0e5f8a8b3864",
+      "classification": "false-positive",
+      "reason": "Loopback IPv4 address used in local HTTP server tamper/fuzz test."
+    },
+    {
+      "scope": "tree",
+      "kind": "denylist",
+      "path": "loader/tests/test_watch.py",
+      "line": 252,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "b2bcd2dd561265e96847ed742e7e955d6ede864684faa2618dd19540ab22a863",
+      "classification": "false-positive",
+      "reason": "Loopback address used to test SSRF redirect rejection in watch.py."
+    },
+    {
+      "scope": "tree",
+      "kind": "ipv4",
+      "path": "loader/tests/test_watch.py",
+      "line": 252,
+      "fingerprint": "12ca17b49af22894",
+      "source_sha256": "b2bcd2dd561265e96847ed742e7e955d6ede864684faa2618dd19540ab22a863",
+      "classification": "false-positive",
+      "reason": "Loopback IPv4 address used to test SSRF redirect rejection in watch.py."
     }
   ],
   "quickstart": [

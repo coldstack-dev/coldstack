@@ -84,7 +84,7 @@ def keys(value, expected):
         raise BundleError(f"expected exactly these fields: {expected}")
 
 
-def parse(data):
+def parse(data, label="manifest"):
     def unique(pairs):
         result = dict(pairs)
         if len(result) != len(pairs):
@@ -98,7 +98,7 @@ def parse(data):
     except BundleError:
         raise
     except (UnicodeDecodeError, ValueError, RecursionError) as exc:
-        raise BundleError(f"manifest is not valid JSON: {exc}") from None
+        raise BundleError(f"{label} is not valid JSON: {exc}") from None
 
 
 def encode(value):
@@ -106,9 +106,16 @@ def encode(value):
                       allow_nan=False).encode("utf-8")
 
 
+def _open_binary(path):
+    try:
+        return os.fdopen(_open_regular(path, follow=True), "rb")
+    except OSError as exc:
+        raise BundleError(f"{path}: {exc.strerror}") from None
+
+
 def sha256_file(path):
     h = hashlib.sha256()
-    with open(path, "rb") as f:
+    with _open_binary(path) as f:
         while chunk := f.read(1 << 20):
             h.update(chunk)
     return h.hexdigest()
@@ -435,7 +442,7 @@ def _header_findings(index, deny):
 
 
 def _index(path, adapter=True):
-    with open(path, "rb") as f:
+    with _open_binary(path) as f:
         try:
             return read_index(f, adapter=adapter)
         except ValueError as exc:
@@ -608,7 +615,7 @@ def _copy_regular(path, dest):
     try:
         fd = _open_regular(path, follow=True)
     except OSError as exc:
-        raise BundleError(f"cannot open {path} as a regular file: {exc.strerror}") from None
+        raise BundleError(f"{path}: {exc.strerror}") from None
     return _copy_fd(fd, dest)
 
 
@@ -679,8 +686,10 @@ def verify(path, trust, base=None, into=None, *, certified_key_ids=None):
             verified = verify(path, trust, base, Path(tmp) / "bundle", certified_key_ids=certified_key_ids)
         return Verified(Path(path), Path(path), verified.revision, verified.manifest, verified.base_checked)
     path, into = Path(path), Path(into)
+    if not os.path.lexists(path):
+        raise BundleError(f"{path} not found; expected a .cold bundle directory")
     if path.suffix != ".cold" or path.is_symlink() or not path.is_dir():
-        raise BundleError("expected a .cold bundle directory")
+        raise BundleError(f"{path}: expected a .cold bundle directory")
     into.mkdir(mode=0o700)
     dfd = None
     if os.open in os.supports_dir_fd:

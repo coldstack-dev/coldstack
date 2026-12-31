@@ -1,0 +1,85 @@
+{%- set openers = {"system": "<|message_system|>", "tool": "<|message_tool|>", "user": "<|message_user|>", "assistant": "<|message_model|>"} -%}
+{%- set effort_levels = {"none": 0.0, "low": 0.25, "medium": 0.5, "high": 0.75, "max": 1.0} -%}
+{%- set progress = namespace(announced=false) -%}
+
+{%- macro announce_effort(requested) -%}
+    {%- if requested is number -%}
+        {%- set level = requested -%}
+    {%- elif requested in effort_levels -%}
+        {%- set level = effort_levels[requested] -%}
+    {%- else -%}
+        {{- raise_exception("reasoning_effort is not a known level: " ~ requested) -}}
+    {%- endif -%}
+    {{- openers["system"] ~ "<|content_text|>effort=" ~ level ~ "<|end_message|>" -}}
+{%- endmacro -%}
+
+{%- macro text_block(opener, text) -%}
+    {{- opener ~ "<|content_text|>" ~ text ~ "<|end_message|>" -}}
+{%- endmacro -%}
+
+{%- if tools -%}
+    {%- set catalog = namespace(entries=[]) -%}
+    {%- for item in tools -%}
+        {%- set decl = item.function | default(item) -%}
+        {%- set catalog.entries = catalog.entries + [{"name": decl.name, "about": decl.description | default("", true), "schema": decl.parameters | default({}, true)}] -%}
+    {%- endfor -%}
+    {{- openers["system"] ~ "tool_declare<|content_xml|>" ~ (catalog.entries | tojson) ~ "<|end_message|>" -}}
+{%- endif -%}
+
+{%- for msg in messages -%}
+    {%- if msg.role not in openers -%}
+        {{- raise_exception("No opener for role " ~ msg.role) -}}
+    {%- endif -%}
+    {%- if msg.role != "system" and not progress.announced -%}
+        {%- set progress.announced = true -%}
+        {{- announce_effort(reasoning_effort | default("high", true)) -}}
+    {%- endif -%}
+    {%- set lead = namespace(text=openers[msg.role] ~ (msg.name | default("", true))) -%}
+    {%- if msg.role == "tool" and not msg.name and msg.tool_call_id -%}
+        {%- for earlier in messages if earlier.tool_calls -%}
+            {%- for call in earlier.tool_calls if call.id == msg.tool_call_id -%}
+                {%- set lead.text = openers["tool"] ~ call.function.name -%}
+            {%- endfor -%}
+        {%- endfor -%}
+    {%- endif -%}
+
+    {%- set body -%}
+        {%- if msg.role == "assistant" and msg.reasoning_content -%}
+            {{- lead.text ~ "<|content_thinking|>" ~ msg.reasoning_content ~ "<|end_message|>" -}}
+        {%- endif -%}
+        {%- if msg.content is string -%}
+            {%- if msg.content or not msg.tool_calls -%}
+                {{- text_block(lead.text, msg.content) -}}
+            {%- endif -%}
+        {%- else -%}
+            {%- for piece in msg.content or [] -%}
+                {%- if piece.type == "text" -%}
+                    {{- text_block(lead.text, piece.text) -}}
+                {%- elif piece.type in ("image", "image_url") and msg.role in ("user", "tool") -%}
+                    {{- lead.text ~ "<|content_image|><|end_message|>" -}}
+                {%- else -%}
+                    {{- raise_exception("Cannot render a " ~ piece.type ~ " part for role " ~ msg.role) -}}
+                {%- endif -%}
+            {%- endfor -%}
+        {%- endif -%}
+        {%- for call in msg.tool_calls or [] -%}
+            {%- if call.function.arguments is not mapping -%}
+                {{- raise_exception("Parse the arguments of " ~ call.function.name ~ " into an object first") -}}
+            {%- endif -%}
+            {{- openers["assistant"] ~ call.function.name ~ '<|content_invoke_tool_json|>{"name":' ~ (call.function.name | tojson) ~ ',"args":{' -}}
+            {%- for arg, val in call.function.arguments | dictsort -%}
+                {{- (arg | tojson) ~ ":" ~ (val | tojson) ~ ("" if loop.last else ",") -}}
+            {%- endfor -%}
+            {{- "}}<|end_message|>" -}}
+        {%- endfor -%}
+    {%- endset -%}
+
+    {%- if msg.role != "assistant" -%}
+        {{- body -}}
+    {%- else -%}
+        {%- generation -%}{{- body ~ "<|content_model_end_sampling|>" -}}{%- endgeneration -%}
+    {%- endif -%}
+{%- endfor -%}
+{%- if not progress.announced -%}
+    {{- announce_effort(reasoning_effort | default("high", true)) -}}
+{%- endif -%}

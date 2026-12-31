@@ -1,0 +1,26 @@
+{{- bos_token }}
+{%- set last_question = namespace(at=-1) %}
+{%- for turn in messages if turn.role == "user" %}
+    {%- set last_question.at = messages.index(turn) %}
+{%- endfor %}
+{%- for turn in messages %}
+    {%- if (turn.tool_calls is defined and turn.tool_calls is not none) %}
+        {{- "[TOOL_CALLS][" }}
+        {%- for call in turn.tool_calls %}
+            {{- '{"name": "' + call.function.name + '", "arguments": ' + call.function.arguments | tojson + ', "id": "' + call.id + '"}' }}
+            {%- if not loop.last %}{{- ", " }}{%- endif %}
+        {%- endfor %}
+        {{- "]" + eos_token }}
+    {%- elif turn.role == "tool" %}
+        {{- '[TOOL_RESULTS]{"content": ' + turn.content | string + ', "call_id": "' + turn.tool_call_id + '"}[/TOOL_RESULTS]' }}
+    {%- elif turn.role == "assistant" %}
+        {{- turn.content + eos_token }}
+    {%- elif turn.role == "user" %}
+        {%- if tools and loop.index0 == last_question.at %}
+            {{- "[AVAILABLE_TOOLS]" + tools | tojson + "[/AVAILABLE_TOOLS]" }}
+        {%- endif %}
+        {{- "[INST]" + turn.content + "[/INST]" }}
+    {%- elif not loop.first %}
+        {{- raise_exception("A system turn is only allowed at the start") }}
+    {%- endif %}
+{%- endfor %}

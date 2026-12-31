@@ -1,0 +1,53 @@
+{%- set intro = messages[0]["content"] if messages[0]["role"] == "system" else none %}
+{%- set turns = messages[1:] if intro is not none else messages %}
+{%- set questions = turns | selectattr("role", "equalto", "user") | list %}
+{%- set tools = tools | default(none) %}
+
+{#- Plain chat turns must go user, assistant, user, ...; tool traffic does not count. #}
+{%- set check = namespace(expect="user") %}
+{%- for turn in turns if turn["role"] in ("user", "assistant") and not turn.tool_calls %}
+    {%- if turn["role"] != check.expect %}
+        {{- raise_exception("Expected a turn from " + check.expect + " but got one from " + turn["role"]) }}
+    {%- endif %}
+    {%- set check.expect = "assistant" if check.expect == "user" else "user" %}
+{%- endfor %}
+
+{{- bos_token }}
+{%- for turn in turns %}
+    {%- if turn["role"] == "user" %}
+        {%- if tools is not none and turn == questions[-1] %}
+            {{- "[AVAILABLE_TOOLS] [" }}
+            {%- for entry in tools %}
+                {{- '{"type": "function", "function": {' }}
+                {%- for field, value in entry.function.items() if field != "return" %}
+                    {{- '"' + field + '": ' }}
+                    {{- '"' + value + '"' if value is string else value | tojson }}
+                    {{- "" if loop.last else ", " }}
+                {%- endfor %}
+                {{- "}}" + ("]" if loop.last else ", ") }}
+            {%- endfor %}
+            {{- "[/AVAILABLE_TOOLS]" }}
+        {%- endif %}
+        {{- "[INST] " }}
+        {%- if intro is not none and loop.last %}
+            {{- intro + "\n\n" }}
+        {%- endif %}
+        {{- turn["content"] + "[/INST]" }}
+    {%- elif turn.tool_calls is defined and turn.tool_calls is not none %}
+        {{- "[TOOL_CALLS] [" }}
+        {%- for call in turn.tool_calls %}
+            {%- if call.id is not defined or call.id | length != 9 %}
+                {{- raise_exception("This format needs a 9-character id on every tool call") }}
+            {%- endif %}
+            {{- (call.function | tojson)[:-1] + ', "id": "' + call.id + '"}' }}
+            {{- "]" + eos_token if loop.last else ", " }}
+        {%- endfor %}
+    {%- elif turn["role"] == "assistant" %}
+        {{- " " + turn["content"] | trim + eos_token }}
+    {%- elif turn["role"] in ("tool", "tool_results") %}
+        {%- set result = turn.content.content if turn.content.content is defined else turn.content %}
+        {{- '[TOOL_RESULTS] {"content": ' + result | string + ', "call_id": "' + turn.tool_call_id + '"}[/TOOL_RESULTS]' }}
+    {%- else %}
+        {{- raise_exception("No tag for role " + turn["role"]) }}
+    {%- endif %}
+{%- endfor %}

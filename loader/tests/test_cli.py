@@ -340,9 +340,9 @@ def test_top_level_help_describes_every_command(capsys, argv):
     assert cli.main(argv) == 0
     lines = capsys.readouterr().out.splitlines()
     described = {line.split()[0]: line.split(None, 1)[1] for line in lines if line.startswith("  ")}
-    assert list(described)[0] == "try" and len(described) == 12
+    assert list(described)[0] == "try" and len(described) == 13
     assert {"try", "serve", "pull", "list", "scan", "verify", "wrap", "pack", "run", "keygen", "sign-receipt",
-            "verify-receipt"} == set(described)
+            "verify-receipt", "certify"} == set(described)
     assert all(len(about.split()) >= 4 for about in described.values())
 
 

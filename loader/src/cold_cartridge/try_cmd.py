@@ -312,7 +312,7 @@ def parser():
     p.add_argument("--backend-url", help="use a llama-server you already started instead of --base-model")
     p.add_argument("--trust", type=Path, default=None, help="trust keys file (default: bundled ColdStack keys)")
     p.add_argument("--llama-server", help="path to llama-server (default: from PATH)")
-    p.add_argument("--port", type=int, default=8740)
+    p.add_argument("--port", type=cli._port, default=8740)
     p.add_argument("--cache-dir", type=Path, default=None, help="where verified bundles are kept (default: "
                                                                 "~/.cache/coldstack/try)")
     p.add_argument("--no-open", action="store_true", help="do not open a browser")

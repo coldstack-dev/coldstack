@@ -12,7 +12,7 @@ import pytest
 from test_serve import FakeLlama, hang_up, one_slot_proxy, wait_for
 from test_try import FakeHub, drive, sums_for, tar_bytes
 
-from cold_cartridge import bundle, cli, detector, pipeline, serve, try_cmd
+from cold_cartridge import bundle, detector, pipeline, serve, try_cmd
 
 CID = "coldvoice-rewrite-v3-9b"
 DRAFT = ("In today's fast-paced landscape, our robust platform cut onboarding costs by 35% to $4,200 "
@@ -275,7 +275,6 @@ def test_overlapping_requests_never_share_adapter_state(cartridges):
 
 
 def test_try_coldvoice_rewrite_resolves_and_runs_the_pipeline(env, monkeypatch):
-    cli._ensure_runtime()
     repo = "Coldstack/coldvoice-rewrite-v3-9b"
     assert try_cmd.resolve("coldvoice-rewrite") == repo
     assert try_cmd.resolve("invoice-extract") == "Coldstack/invoice-extract-v2-9b"

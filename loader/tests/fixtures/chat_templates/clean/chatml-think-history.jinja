@@ -1,0 +1,52 @@
+{%- set opening = messages[0].content if messages[0].role == 'system' else '' %}
+{%- if opening or tools %}
+    {{- '<|im_start|>system\n' ~ opening }}
+    {%- if tools %}
+        {{- '\n\n# Tools\n\n<tools>\n' }}
+        {%- for schema in tools %}{{- schema | tojson ~ '\n' }}{%- endfor %}
+        {{- '</tools>\n\nCall format:\n<tool_call>\n{"name": "...", "arguments": {...}}\n</tool_call>' }}
+    {%- endif %}
+    {{- '<|im_end|>\n' }}
+{%- endif %}
+{#- Reasoning is kept only after the newest question a person typed; wrapped tool output is not a question. #}
+{%- set scan = namespace(found=false, question=messages | length - 1) %}
+{%- for msg in messages | reverse %}
+    {%- if not scan.found and msg.role == 'user' and msg.content is string and not msg.content.startswith('<tool_response>') %}
+        {%- set scan.found = true %}
+        {%- set scan.question = loop.revindex0 %}
+    {%- endif %}
+{%- endfor %}
+{%- for msg in messages %}
+    {%- set content = msg.content if msg.content is string else '' %}
+    {%- if msg.role == 'assistant' %}
+        {%- set thought = msg.reasoning_content if msg.reasoning_content is string else '' %}
+        {%- if not thought and '</think>' in content %}
+            {%- set thought = content.split('</think>') | first | replace('<think>', '') | trim %}
+            {%- set content = content.split('</think>') | last | trim %}
+        {%- endif %}
+        {{- '<|im_start|>assistant\n' }}
+        {%- if thought and loop.index0 > scan.question %}
+            {{- '<think>\n' ~ thought ~ '\n</think>\n\n' }}
+        {%- endif %}
+        {{- content }}
+        {%- for call in msg.tool_calls or [] %}
+            {%- set call = call.function or call %}
+            {{- '\n<tool_call>\n{"name": "' ~ call.name ~ '", "arguments": ' }}
+            {{- call.arguments if call.arguments is string else call.arguments | tojson }}
+            {{- '}\n</tool_call>' }}
+        {%- endfor %}
+        {{- '<|im_end|>\n' }}
+    {%- elif msg.role == 'tool' %}
+        {{- '<|im_start|>user\n' if loop.first or messages[loop.index0 - 1].role != 'tool' else '\n' }}
+        {{- '<tool_response>\n' ~ content ~ '\n</tool_response>' }}
+        {{- '<|im_end|>\n' if loop.last or messages[loop.index0 + 1].role != 'tool' }}
+    {%- elif msg.role == 'user' or not loop.first %}
+        {{- '<|im_start|>' ~ msg.role ~ '\n' ~ content ~ '<|im_end|>\n' }}
+    {%- endif %}
+{%- endfor %}
+{%- if add_generation_prompt %}
+    {{- '<|im_start|>assistant\n' }}
+    {%- if enable_thinking is defined and not enable_thinking %}
+        {{- '<think>\n\n</think>\n\n' }}
+    {%- endif %}
+{%- endif %}
