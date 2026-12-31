@@ -1,5 +1,7 @@
 # ColdStack Open Core
 
+[ColdStack](https://coldstack.dev) · [Proof](https://coldstack.dev/proof) · [All Cold tools](https://coldstack.dev/tools) · [Pricing](https://coldstack.dev/pricing)
+
 You moved deployments to Friday. Your agent still says Tuesday because that’s what the old notes say. Start a new chat and it may forget your correction or quote a file you’ve since changed.
 
 **ColdMemory** gives your agent the latest decision you recorded, even when older notes repeat a different rule. It checks quotes from your notes and code against the files on disk and shows you the file and line number.
@@ -95,6 +97,23 @@ cold-cartridge --help
 
 ---
 
+## What's on `main`
+
+The ColdMemory changes below were merged after 0.7.5, the current PyPI release. To use them now, [install from source](#quick-start-macos-linux--windows-via-wsl-zero-runtime-dependencies).
+
+**ColdMemory** ([docs](memory/README.md))
+
+- **Stale rules stay out.** Versions 0.7.3 to 0.7.5 could quote an old note next to the rule that replaced it. In Memory Arena that showed an old rule on 88 of 500 questions after a context reset. With the fix on `main`, ColdMemory passed 500 of 500 (100%), with stale rules in 0 of 500. See the [2026-12-31 results](benchmarks/memory-arena/results/main-2026-12-31/LEADERBOARD.md). The 453 of 500 at the top of this page is the published 0.7.2 run.
+- **One writer, many readers.** Many agents can read one notes folder while one writer changes it. A read-only agent suggests a note with `memory_propose_note`, and nothing changes until the writer approves it with `coldmemory proposals`. Recognized credentials and email addresses are removed before a suggestion is saved. Other private facts are not recognized, so read each one first. See the [proposal inbox](memory/README.md#proposal-inbox).
+- **Five forgetting scenarios.** The [test suite](memory/tests/test_memforget_scenarios.py) covers replaced facts, withdrawn preferences, privacy erasure, dropping weak notes and forgetting one named fact. It checks every place ColdMemory can show a fact to a model. One known limit is recorded as an expected failure: the same fact said in other words is not erased.
+- **Changed decisions.** The [benchmark](benchmarks/changed-decision-bench/README.md) has 42 memories, 36 questions and 24 changed decisions. When a change reused the decision's key, the new decision came first in 24 of 24 and the old one was shown as current in 0 of 24. When it was saved under a new key with no link, the old one was still shown as current in 24 of 24. `memory_ask` cited the right memory first for 22 of 36 questions. The [receipt](benchmarks/changed-decision-bench/results/RECEIPT.md) includes SHA-256 checksums.
+
+**ColdCartridge** ([docs](loader/README.md))
+
+- **Signing and conformance.** Cartridges are signed with Ed25519. `cold-cartridge certify` grades one against 19 checks, [`COLD-001` to `COLD-019`](loader/COLD-FORMAT-SPEC.md#8-conformance-clauses).
+- **Scanning before you load.** `cold-cartridge scan` looks for injected instructions in chat templates. The rules match patterns, so a clean scan does not prove a template is safe. The [GGUF reader](loader/src/cold_cartridge/gguf.py) stops at 32 MiB of decoded metadata while reading file headers.
+- **Base model upgrades.** A provider can replace a base model under the same file name. The cartridge pins the file's SHA-256, so it stops loading. [`cold-cartridge upgrade-base`](loader/README.md#upgrade-the-base-file-or-roll-back) moves it to the new file only if your own eval and all 19 checks pass. It first saves a rollback copy that only you can open.
+
 ## How to read the measurements
 
 The [MCP comparison](benchmarks/mcp-comparison/README.md) counts tool definitions with `o200k_base`. Token counts depend on JSON formatting and which tools you enable.
@@ -167,7 +186,9 @@ For a local unsigned store, keep the files private to your OS account.
 | Folder | What it is |
 |---|---|
 | [`memory/`](memory/) | **ColdMemory:** pure-stdlib SQLite + mmap search over notes & repos, exact `file:line` quotes, Keyed Decision Ledger, per-process scope enforcement (use separate OS accounts for an OS-level boundary), `coldmemory init`, and MCP server |
-| [`loader/`](loader/) | **`cold-cartridge` (`scan --hf`, `verify-receipt`, `verify`, `serve`) + `cold-try`:** static GGUF/Hugging Face security scanner, Ed25519 `.cold` v2 bundle & eval-receipt verifier, stock comparison, and `llama.cpp` server ([Docs](loader/README.md), [Spec](loader/SPEC.md)) |
+| [`loader/`](loader/) | **`cold-cartridge` (`scan --hf`, `verify-receipt`, `verify`, `certify`, `upgrade-base`, `serve`) + `cold-try`:** static GGUF/Hugging Face security scanner, Ed25519 `.cold` v2 bundle & eval-receipt verifier, stock comparison, and `llama.cpp` server ([Docs](loader/README.md), [Spec](loader/SPEC.md)) |
+| [`benchmarks/`](benchmarks/) | [Memory Arena](benchmarks/memory-arena/README.md), the [changed-decision benchmark](benchmarks/changed-decision-bench/README.md) and the [MCP comparison](benchmarks/mcp-comparison/README.md), with their receipts |
+| [`tools/`](tools/) | Reserved for copies of the standalone Cold Tools ([layout](tools/README.md)) |
 | [`connectors/`](connectors/) | Read-only converters from local exports (Markdown, Obsidian, JSONL, Claude Code, Codex) to quarantined JSONL |
 | [`examples/context-dev-to-coldmemory/`](examples/context-dev-to-coldmemory/) | Zero-dependency showcase: scrape web docs with [Context.dev](https://context.dev) (keyless or API key) into a ColdMemory `llm-wiki` vault with live `file:line` citations and deletion checks |
 | [`integrations/executor/`](integrations/executor/) | One-command MCP setup for Claude Code, Cursor, OpenCode, and Hermes, plus an Executor gateway preset |
@@ -185,6 +206,19 @@ ColdMemory and the connectors use only the Python 3.11+ standard library (`depen
 ```
 
 All `.sqlite` and `.bin` index files are derived locally from your Markdown files (override cache directory with `COLDMEMORY_INDEX_CACHE`) and can be deleted and rebuilt at any time; every returned quote is still verified against the live file on disk.
+
+## Cold Tools
+
+The core stack lives in [`memory/`](memory/), [`loader/`](loader/) and [`benchmarks/`](benchmarks/). Cold Tools are separate command-line tools for people who work with coding agents. Each public tool will have a copy in its own folder under [`tools/`](tools/), so one clone holds both. No tool has been copied there yet. The [full list](https://coldstack.dev/tools) links to each tool's current home.
+
+| Site | What it is for |
+|---|---|
+| [coldstack.dev](https://coldstack.dev) | Local memory, a writing voice and specialist skills for your AI |
+| [coldstack.dev/proof](https://coldstack.dev/proof) | Benchmark results and receipts |
+| [coldstack.dev/pricing](https://coldstack.dev/pricing) | Pricing |
+| [coldtools.dev](https://coldtools.dev) | All Cold tools |
+| [coldbench.dev](https://coldbench.dev) | Test AI writing, design and APIs against public benchmarks |
+| [coldeval.dev](https://coldeval.dev) | Compare two AI responses in a blind test with human raters |
 
 ---
 
