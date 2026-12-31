@@ -317,6 +317,43 @@ first failure. `--json` and `--markdown` change the output. `--revoked FILE` fai
 `--strict` also fails on MEDIUM and LOW scan findings and requires `--revoked`. It exits `0` for CONFORMANT, `1` for
 NON_CONFORMANT and `2` on bad usage.
 
+## Upgrade the base file, or roll back
+
+A provider can replace a GGUF under the same file name. The cartridge then stops loading, because its manifest pins
+the old file's SHA-256. `cold-cartridge upgrade-base` moves the cartridge to the new file only if your own eval and
+all `COLD-001` to `COLD-019` checks pass:
+
+```sh
+# compare the two files and change nothing
+cold-cartridge upgrade-base my-lora.cold --base new/base.gguf --old-base old/base.gguf --trust me.pub --dry-run
+# run your eval on the new base, then re-sign the cartridge if it exits 0
+cold-cartridge upgrade-base my-lora.cold --base new/base.gguf --old-base old/base.gguf --trust me.pub --key me.key \
+  -- python my_eval.py
+# put the old cartridge back, byte for byte
+cold-cartridge upgrade-base my-lora.cold --rollback my-lora.rollback-0123456789ab --trust me.pub
+```
+
+1. It refuses a base whose SHA-256 has not changed or that the adapter does not fit. With `--old-base` it also refuses
+   missing or reshaped tensors and lists changed metadata, such as a new chat template. Large metadata arrays (the
+   tokenizer's token list, for example) are not compared. Neither base path may go through a symbolic link.
+2. It saves an owner-only snapshot, `<id>.rollback-<revision>`, next to the cartridge: the signed bundle, `rollback.json`
+   and, with `--old-base`, a full copy of the old base. Without `--old-base` you must keep the old base file yourself.
+   The snapshot path may not contain `..` or a symbolic link, and `--rollback` refuses a snapshot if anyone but you can
+   open any file in it.
+3. It runs the command after `--` without a shell. Exit code `0` means pass. The command gets `COLD_BASE`,
+   `COLD_BASE_SHA256`, `COLD_ADAPTER` and `COLD_BUNDLE`, and must not change those files.
+4. It signs a private copy, checks it against the spec, and swaps it in. Any failure leaves the cartridge as it was,
+   exits `1` and prints the comparison and the rollback command.
+
+An embedded `eval_receipt` measured the old base, so it is removed. To embed a new one, have your eval write a
+`coldcartridge-eval/v1` JSON file to the path in `COLD_EVAL_RECEIPT`, with an extra `base_sha256` field set to
+`COLD_BASE_SHA256`. A receipt that names another base, or repeats the old one, fails the upgrade. The field is checked
+and then left out, because the signed manifest already pins the base. The attestation is filled in for you as
+self-attested. Standalone receipts name the old revision and need signing again. The new manifest keeps its `release`
+and `runtime_sha256`. The swap is a single step on Linux and macOS. On Windows and some network drives it takes two
+renames, and if the machine stops between them, `--rollback` restores the cartridge. Run `cold-cartridge scan` on the
+new base first if you don't know why it changed.
+
 ## Watch Hugging Face for poisoned GGUF uploads
 
 `cold-cartridge scan --watchlist` checks new GGUF uploads built on the base models you name. It reads only each

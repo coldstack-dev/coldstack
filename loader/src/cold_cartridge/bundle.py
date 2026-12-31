@@ -106,16 +106,30 @@ def encode(value):
                       allow_nan=False).encode("utf-8")
 
 
-def _open_binary(path):
+def refuse_links(path, label):
+    """Refuse a path where any existing component, the last one included, is a symbolic link."""
+    path = Path.cwd() / path
+    for part in (*reversed(path.parents), path):
+        try:
+            linked = stat.S_ISLNK(os.lstat(part).st_mode)
+        except (FileNotFoundError, NotADirectoryError):
+            return
+        except OSError as exc:
+            raise BundleError(f"{label} {path}: {exc.strerror}") from None
+        if linked:
+            raise BundleError(f"{label} {path}: {part} must be a real file or directory, not a link")
+
+
+def _open_binary(path, follow=True):
     try:
-        return os.fdopen(_open_regular(path, follow=True), "rb")
+        return os.fdopen(_open_regular(path, follow=follow), "rb")
     except OSError as exc:
         raise BundleError(f"{path}: {exc.strerror}") from None
 
 
-def sha256_file(path):
+def sha256_file(path, follow=True):
     h = hashlib.sha256()
-    with _open_binary(path) as f:
+    with _open_binary(path, follow) as f:
         while chunk := f.read(1 << 20):
             h.update(chunk)
     return h.hexdigest()
@@ -441,8 +455,8 @@ def _header_findings(index, deny):
             for finding in privacy_findings(f"adapter {label}", text, deny)]
 
 
-def _index(path, adapter=True):
-    with _open_binary(path) as f:
+def _index(path, adapter=True, follow=True):
+    with _open_binary(path, follow) as f:
         try:
             return read_index(f, adapter=adapter)
         except ValueError as exc:
@@ -611,9 +625,9 @@ def _copy_fd(fd, dest, limit=None, over_message=None):
     return size, h.hexdigest()
 
 
-def _copy_regular(path, dest):
+def _copy_regular(path, dest, follow=True):
     try:
-        fd = _open_regular(path, follow=True)
+        fd = _open_regular(path, follow=follow)
     except OSError as exc:
         raise BundleError(f"{path}: {exc.strerror}") from None
     return _copy_fd(fd, dest)
