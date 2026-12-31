@@ -3,7 +3,7 @@
 import os
 
 
-__version__ = "0.7.5"
+__version__ = "0.7.6"
 __all__ = ["Citation", "decide", "grep", "parse_citations", "recall", "resolve_v2_spec_path"]
 
 

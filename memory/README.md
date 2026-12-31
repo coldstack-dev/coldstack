@@ -424,7 +424,7 @@ The server also answers MCP `resources/list` and `resources/read` for three read
 
 ### Optional CPU hybrid retrieval
 
-Search is pure Python by default and needs no extra packages. To add a local dense index, install the optional extra from `coldstack/memory` with `pip install ".[hybrid]"` (for the 0.7.5 package use `pip install "coldmemory[hybrid]==0.7.5"`, which includes the `tokenizers<1` constraint), download an ONNX embedding model with its `tokenizer.json`, and set these variables in the server environment:
+Search is pure Python by default and needs no extra packages. To add a local dense index, install the optional extra from `coldstack/memory` with `pip install ".[hybrid]"` (for the 0.7.6 package use `pip install "coldmemory[hybrid]==0.7.6"`, which includes the `tokenizers<1` constraint), download an ONNX embedding model with its `tokenizer.json`, and set these variables in the server environment:
 
 | Variable | Effect |
 |---|---|

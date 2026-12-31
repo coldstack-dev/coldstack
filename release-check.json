@@ -28323,8 +28323,8 @@
       "kind": "denylist",
       "path": "memory/README.md",
       "fingerprint": "12ca17b49af22894",
-      "line": 403,
-      "source_sha256": "a2b0e40f1d37d7bac1e1e915557b1400207e0326fc96e366f589d2f8c84c9b73",
+      "line": 423,
+      "source_sha256": "afef2933cfdcc19a8f268d08ab481f8364d9e37ed17f799e1b34c9e1eeec288e",
       "classification": "false-positive",
       "reason": "Loopback in local connection example. It always addresses the local machine and identifies no particular host."
     },
@@ -28333,8 +28333,8 @@
       "kind": "denylist",
       "path": "memory/README.md",
       "fingerprint": "12ca17b49af22894",
-      "line": 462,
-      "source_sha256": "a2b0e40f1d37d7bac1e1e915557b1400207e0326fc96e366f589d2f8c84c9b73",
+      "line": 482,
+      "source_sha256": "afef2933cfdcc19a8f268d08ab481f8364d9e37ed17f799e1b34c9e1eeec288e",
       "classification": "false-positive",
       "reason": "Loopback in local connection example. It always addresses the local machine and identifies no particular host."
     },
@@ -28343,8 +28343,8 @@
       "kind": "ipv4",
       "path": "memory/README.md",
       "fingerprint": "12ca17b49af22894",
-      "line": 403,
-      "source_sha256": "a2b0e40f1d37d7bac1e1e915557b1400207e0326fc96e366f589d2f8c84c9b73",
+      "line": 423,
+      "source_sha256": "afef2933cfdcc19a8f268d08ab481f8364d9e37ed17f799e1b34c9e1eeec288e",
       "classification": "false-positive",
       "reason": "Loopback in local connection example. It always addresses the local machine and identifies no particular host."
     },
@@ -28353,8 +28353,8 @@
       "kind": "ipv4",
       "path": "memory/README.md",
       "fingerprint": "12ca17b49af22894",
-      "line": 462,
-      "source_sha256": "a2b0e40f1d37d7bac1e1e915557b1400207e0326fc96e366f589d2f8c84c9b73",
+      "line": 482,
+      "source_sha256": "afef2933cfdcc19a8f268d08ab481f8364d9e37ed17f799e1b34c9e1eeec288e",
       "classification": "false-positive",
       "reason": "Loopback in local connection example. It always addresses the local machine and identifies no particular host."
     },
@@ -28424,7 +28424,7 @@
       "path": "memory/server.json",
       "fingerprint": "cf7b4ec918702c87",
       "line": 44,
-      "source_sha256": "679287c5c36e0634fee5cf5d9135f228a9c83bab058e012f90a3f0704a95acba",
+      "source_sha256": "872cf9c0ad11a5781815229fb9404669059825cd6bd94ca5dc7b252f9769ed01",
       "classification": "false-positive",
       "reason": "Placeholder home in an example or isolated path-handling test. No actual workstation directory is supplied."
     },
