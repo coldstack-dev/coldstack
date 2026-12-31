@@ -104,6 +104,13 @@ def _sound(row, scope):
     """False for a line edited by hand or written past the checks in propose()."""
     try:
         kept = {name: row[name] for name in LIMITS}
+        if "provenance" in row:
+            origin = row["provenance"]
+            if (origin["tool"] not in ("codex", "claude-code") or type(origin["mtime_ns"]) is not int
+                    or type(origin["unverified_agent_note"]) is not bool
+                    or _text(origin["relative_path"]) != origin["relative_path"]
+                    or set(origin) != {"tool", "mtime_ns", "relative_path", "unverified_agent_note"}):
+                return False
         return (_fields(**kept) == kept and row["scope"] == scope and row["proposal_id"] == _id(row)
                 and _line(row["actor"]) == row["actor"] and spec.slug(row["cartridge"]) == row["cartridge"]
                 and row["timestamp"].isprintable())
@@ -148,15 +155,24 @@ def _sha(data):
 def propose(store, scope, title, body, target_path, source="", *, actor, cartridge="auto"):
     """Add one pending proposal and return it. The notes and the ledger are never written."""
     row = _fields(title, body, target_path, source)
+    return _submit(store, scope, row, actor, cartridge)
+
+
+def _submit(store, scope, row, actor, cartridge):
     bundle = _bundle(store, scope, cartridge)
     row |= {"actor": _line(actor), "scope": scope, "cartridge": bundle.id,
-            "base_sha256": _sha(_current(_vault(bundle), target_path))}
+            "base_sha256": _sha(_current(_vault(bundle), row["target_path"]))}
     row |= {"proposal_id": _id(row), "timestamp": ledger.now_iso(), "status": "pending"}
     home = _inbox(store, scope)
     with spec._locked(home):
         entries = _read(home)
         if known := entries.get(row["proposal_id"]):
             return known
+        if "provenance" in row:
+            for old in entries.values():
+                if (old.get("provenance") and all(old.get(k) == row[k] for k in ("cartridge", "target_path", "body"))
+                        and _sound(old, scope)):
+                    return old
         if sum(e["status"] == "pending" for e in entries.values()) >= MAX_PENDING:
             raise ValueError(f"{MAX_PENDING} proposals are waiting for review; settle some first")
         spec._append(home, row, FILE)
@@ -364,6 +380,17 @@ def register(commands):
         sub.add_argument("--json", action="store_true")
         return sub
 
+    from . import adopt
+    sub = common(commands.add_parser("adopt", help="queue native agent notes for review, preview settings changes",
+                                     allow_abbrev=False, description=(
+        "Queue Claude Code and Codex Markdown notes as proposals. The settings change is a dry run unless "
+        "you pass --disable-native. Review each note with coldmemory proposals show before approving it.")))
+    sub.set_defaults(run=adopt.run)
+    sub.add_argument("--id", default="auto", help="destination cartridge")
+    sub.add_argument("--claude-dir", type=Path, help="Claude projects or memory folder (scan only explicit roots)")
+    sub.add_argument("--codex-dir", type=Path, help="Codex home or memory folder (scan only explicit roots)")
+    sub.add_argument("--disable-native", action="store_true", help="back up and disable Claude auto-memory")
+    sub.add_argument("--settings-path", type=Path, help="override the Claude settings file")
     sub = common(commands.add_parser("propose", help="suggest a note for a writer to review; read access is enough"))
     sub.add_argument("--title", required=True)
     sub.add_argument("--body", required=True, help="the note text, or - to read it from stdin")

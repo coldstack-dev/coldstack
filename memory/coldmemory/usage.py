@@ -10,6 +10,7 @@ Disable completely by setting `COLDMEMORY_NO_USAGE_LOG=1`.
 
 import errno
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -37,10 +38,10 @@ _CTRL_OR_ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|[\x00-\x1f\x7f-\x9f]")
 #   - NEW: <key> (YYYY-MM-DD, <path>:<line>): "..."
 #   - <path>:<line>[-<end>]: "..."
 _HOOK_DECISION_CITE_RE = re.compile(
-    r"^- (?:(?:NEW|CHANGED): )?[^\n(]{1,120}\(\d{4}-\d{2}-\d{2}, ([^\s,)\n]+:\d+(?:-\d+)?)\):",
+    r"^- (?:(?:NEW|CHANGED): )?([a-z0-9][a-z0-9-]{0,63}) \(\d{4}-\d{2}-\d{2}, ([^\s,)\n]+:\d+(?:-\d+)?)\):",
     re.M,
 )
-_HOOK_CARD_CITE_RE = re.compile(r'^- ".*" \((.+?:\d+)\)(?: \[author: \w+\])?$', re.M)
+_HOOK_CARD_CITE_RE = re.compile(r'^- ".*" \((.+?:\d+)(?:; learned [^)\n]+)?\)(?: \[author: \w+\])?$', re.M)
 _HOOK_QUOTE_CITE_RE = re.compile(
     r'^- ([^\s\n].*?:\d+(?:-\d+)?): "',
     re.M,
@@ -109,9 +110,13 @@ def extract_cited_refs(text):
     for item in citations.parse_citations(text):
         _add(item.ref)
     for m in _HOOK_DECISION_CITE_RE.finditer(text):
-        _add(m.group(1))
+        _add(m.group(2))
     for m in _HOOK_CARD_CITE_RE.finditer(text):
         _add(m.group(1))
+    for m in re.finditer(r"^- [^\n]+ \[([^\[\]\n]+\.[a-zA-Z0-9]+:\d+)\]$", text, re.M):
+        _add(m[1])
+    for m in re.finditer(r"^- (_ledger/[^ \n]+\.md:\d+) decided [a-z0-9-]+ \[", text, re.M):
+        _add(m[1])
     for m in _HOOK_QUOTE_CITE_RE.finditer(text):
         _add(m.group(1))
     return found
@@ -273,6 +278,8 @@ def record_recall(
     nonblocking=False,
     skip_rotate=False,
     provider=None,
+    session=None,
+    decisions=(),
 ):
     """Append one compact recall-usage event. Returns the number of recorded citations."""
     if is_disabled(env):
@@ -284,7 +291,7 @@ def record_recall(
         if cite and cite not in seen and len(cleaned) < MAX_CITES_PER_EVENT:
             seen.add(cite)
             cleaned.append(cite)
-    if not cleaned:
+    if not cleaned and session is None:
         return 0
 
     path = _resolve_log_path(log_path, env)
@@ -298,6 +305,9 @@ def record_recall(
     }
     if provider:
         event["provider"] = _CTRL_OR_ANSI_RE.sub("", str(provider))[:48]
+    if session is not None:
+        event["session"] = hashlib.sha256(f"{provider}\0{session}".encode()).hexdigest()[:32] if session else ""
+        event["decision_keys"] = list(dict.fromkeys(filter(None, map(_sanitize_cite, decisions))))[:MAX_CITES_PER_EVENT]
     encoded = (json.dumps(event, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
 
     dir_fd = _open_parent_dirfd(path, create=True)
@@ -339,13 +349,29 @@ def record_from_answer(
     nonblocking=False,
     skip_rotate=False,
     provider=None,
+    session=None,
 ):
     """Extract citations from a ColdMemory answer/hook output and record them if logging is enabled."""
-    if is_disabled(env) or not text:
+    if is_disabled(env):
         return 0
     refs = extract_cited_refs(text)
-    if not refs:
-        return 0
+    decisions = []
+    if session is not None:
+        decisions = [m[1] for m in _HOOK_DECISION_CITE_RE.finditer(text)]
+        inline = False
+        for line in text.splitlines():
+            if line.startswith("Owner rules (override "):
+                inline = True
+            elif inline:
+                m = re.match(r"- (\.\./)?([a-z0-9][a-z0-9-]*)(?::(\d+))?: ", line)
+                if not m:
+                    break
+                folder = "" if m[1] else "rules/"
+                refs.append(f"_ledger/{scope}/{folder}{m[2]}.md:{m[3] or 7}")
+        for ref in refs:
+            match = re.search(r"(?:^|/)_ledger/[^/]+/(?:rules/)?([a-z0-9][a-z0-9-]*)\.md:\d+$", ref)
+            if match:
+                decisions.append(match[1])
     return record_recall(
         source,
         store,
@@ -357,10 +383,12 @@ def record_from_answer(
         nonblocking=nonblocking,
         skip_rotate=skip_rotate,
         provider=provider,
+        session=session,
+        decisions=decisions,
     )
 
 
-def read_events(*, log_path=None, env=None, since_ts=None, store=None):
+def read_events(*, log_path=None, env=None, since_ts=None, store=None, include_empty=False):
     """Read valid local recall-usage events, optionally filtered by timestamp and store."""
     path = _resolve_log_path(log_path, env)
     try:
@@ -417,7 +445,7 @@ def read_events(*, log_path=None, env=None, since_ts=None, store=None):
             if not isinstance(ev_store, str) or os.path.abspath(ev_store) != store_norm:
                 continue
         clean_cites = [c for c in cites if isinstance(c, str) and c]
-        if not clean_cites:
+        if not clean_cites and not (include_empty and "session" in row):
             continue
         events.append({
             "ts": ev_ts,
@@ -425,6 +453,8 @@ def read_events(*, log_path=None, env=None, since_ts=None, store=None):
             "store": str(row.get("store", "")),
             "scope": str(row.get("scope", "")),
             "cites": clean_cites,
+            "session": row.get("session") if isinstance(row.get("session"), str) else "",
+            "decision_keys": row["decision_keys"] if isinstance(row.get("decision_keys"), list) else [],
         })
     return events
 
@@ -604,7 +634,50 @@ def run(args, *, out=None):
     return 0
 
 
+def used(args):
+    if not args.store:
+        raise ValueError("--store must name a store")
+    if args.last is not None and args.last < 1:
+        raise ValueError("--last must be positive")
+    events = [e for e in read_events(log_path=args.log, store=args.store, include_empty=True)
+              if e["scope"] == args.scope and e["source"] in
+              ("hook_UserPromptSubmit", "hook_SessionStart", "hook_PostCompact")]
+    if args.last is not None:
+        events = [e for e in events if e["source"] == "hook_UserPromptSubmit"][-args.last:]
+    elif events:
+        session = events[-1]["session"]
+        events = [e for e in events if e["session"] == session] if session else events[-1:]
+
+    def unique(field):
+        return list(dict.fromkeys(c for e in events for raw in e[field] if (c := _sanitize_cite(raw))))
+
+    cites, keys = unique("cites"), unique("decision_keys")
+    if args.format == "json":
+        print(json.dumps(dict(citations=cites, decision_keys=keys, events=len(events), logging_disabled=is_disabled())))
+    else:
+        print("Memories used (recorded hook injections)")
+        if is_disabled():
+            print("Logging is disabled. Showing previously recorded events only.")
+        if keys:
+            print("Decision keys: " + ", ".join(keys))
+        for ref in cites:
+            print(f"- {ref}")
+        if not keys and not cites:
+            print("No citations recorded.")
+    return 0
+
+
 def register(subparsers):
+    from .active_store import default_store
+
+    receipt = subparsers.add_parser("used", help="show citations and decision keys from the latest hook session")
+    receipt.add_argument("--store", default=str(default_store()))
+    receipt.add_argument("--scope", default="private")
+    receipt.add_argument("--log", help="explicit usage JSONL path")
+    receipt.add_argument("--last", type=int, metavar="N", help="last N prompt turns across sessions")
+    receipt.add_argument("--format", choices=("text", "json"), default="text")
+    receipt.set_defaults(run=used)
+
     sub = subparsers.add_parser(
         "usage",
         help="show local recall-usage receipt (which notes/decisions agents actually recalled)",
