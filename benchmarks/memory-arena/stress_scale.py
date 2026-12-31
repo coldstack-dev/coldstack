@@ -198,6 +198,15 @@ def markdown(report):
         "Clean rules require the latest rule with no superseded sentence from any chain. "
         "Leaks count distinct superseded sentences across **all** turns. Silence earns no recall or isolation.",
         "",
+        "ColdMemory's sibling-path filter uses the `notes/<project>/<filename>.md` layout and project names "
+        "in note titles to isolate projects. This single-store test covers neither unstructured notes nor "
+        "separate clients. ColdMemory's 100/100 isolation score applies only to the published workload. "
+        "A smaller two-project development trial had two retrieval misses.",
+        "",
+        "BM25 packs ranked windows up to its 4,000-token budget per turn. Any mention of a sibling project "
+        "anywhere in the returned text counts as a leak, so the published 0/100 isolation score does not "
+        "measure top-1 ranking accuracy.",
+        "",
         "## Retrieval cost per turn",
         "",
         "| System | Wall p50 / p95 / p99 (ms) | CPU p50 / p95 / p99 (ms) | Mean estimated tokens |",
@@ -212,14 +221,16 @@ def markdown(report):
         "One pass in shuffled order, including the first query. Nearest-rank percentiles pool fact and rule "
         "turns. Wall and process CPU clocks use nanoseconds. Setup, ingestion, explicit indexing and scoring "
         "are excluded. Lazy work during a query is included. Host load, caches, timer overhead and Python "
-        "version affect timings. Tokens use the arena estimate of one per four characters, rounded up per turn.",
+        "version affect timings. Tokens use the arena estimate of one per four characters, rounded up per turn. "
+        "ColdMemory's token count includes citation file paths, so it varies slightly with the length of "
+        "the temporary directory path.",
         "",
+        "As specified by Memory Arena, ColdMemory receives each probe's query type (`rule` or `note`) "
+        "and uses it to route the query. Flat and BM25 ignore this label. "
         "ColdMemory uses the disk MCP memory_ask handler in process (180 words) and the first-turn rule "
         "router (495 tokens). Each rule revision goes through the ledger and watcher. Flat auto-memory reads "
         "the last 25,000 UTF-8 bytes of an append-only log. Each round ends with rule writes, so the tail "
-        "favors current rules. BM25 packs indexed windows up to a 4,000-token "
-        "budget. Memory-off returns nothing. Budgets differ. This synthetic single-store test does not "
-        "establish isolation for unstructured notes or separate clients.",
+        "favors current rules. Memory-off returns nothing. Budgets differ.",
         "",
         "Run from the repository root with Python 3.11 or newer.",
         "",

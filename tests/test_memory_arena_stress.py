@@ -76,4 +76,9 @@ def test_published_report_matches_seeded_workload_and_json():
     folder = ARENA / "results" / "scale-stress-2026-12-31"
     result = json.loads((folder / "results.json").read_text(encoding="utf-8"))
     assert result["workload_sha256"] == stress.sha256(stress.canonical(stress.generate(result["seed"])))
-    assert (folder / "REPORT.md").read_text(encoding="utf-8") == stress.markdown(result)
+    report = stress.markdown(result)
+    assert (folder / "REPORT.md").read_text(encoding="utf-8") == report
+    assert "notes/<project>/<filename>.md" in report and "two retrieval misses" in report
+    assert "`rule` or `note`" in report and "Flat and BM25 ignore" in report
+    assert "citation file paths" in report and "temporary directory" in report
+    assert "4,000-token budget" in report and "top-1 ranking accuracy" in report
