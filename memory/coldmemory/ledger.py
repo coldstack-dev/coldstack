@@ -13,6 +13,7 @@ when a decision is in force; replacing or forgetting a decision closes its windo
 import contextlib
 import contextvars
 import fcntl
+import functools
 import json
 import os
 import re
@@ -50,6 +51,10 @@ SAME_TURN_SECONDS = 120
 STOP = set("a an and are as at be but by can did do does for from has have how i in is it its me my of on or our "
            "should so that the their them then there this to us was we were what when where which who why will "
            "with would you your now current currently".split())
+SHORT_PHRASE = 3
+_WORD = re.compile(r"[^\W_]+")
+_JOINS = frozenset("after always because before during except if instead never no not only since unless until while".split())
+_CLAUSE_END = re.compile(r"[.,;:!?)|\u2013\u2014](?:\W*\s)|\s[-(|\u2013\u2014]|\n")
 
 
 class Decision(namedtuple(
@@ -237,6 +242,51 @@ def history(folder, key):
     folder = Path(folder) / "history"
     found = [d for p in folder.glob(f"{key}@*.md") if (d := _read(p))] if folder.is_dir() else []
     return sorted(found, key=lambda d: d.decided, reverse=True)
+
+
+def _phrase(text):
+    return " " + " ".join(_WORD.findall(text.casefold())) + " "
+
+
+def _spans(phrase, said):
+    """(start, end) of every place the phrase stands in said; both come from _phrase."""
+    at = said.find(phrase)
+    while at >= 0:
+        yield at, at + len(phrase)
+        at = said.find(phrase, at + 1)
+
+
+def _ends_here(text, count):
+    """True when the clause ends after the first count words of text, or goes on with a joining word. In "use blue
+    storage labels", "use blue" does not end: the next word changes what is blue."""
+    found = list(_WORD.finditer(text.casefold()))[count - 1:count + 1]
+    if len(found) < 2 or found[1][0] in STOP or found[1][0] in _JOINS:
+        return True
+    return bool(_CLAUSE_END.search(text.casefold()[found[0].end():found[1].start()]))
+
+
+def out_of_force(folder):
+    """A test for text that repeats, word for word, a decision or rule that was replaced, withdrawn or has expired.
+    Words inside a quote of one still in force do not count, but the same words elsewhere in the text do. A phrase of
+    at most SHORT_PHRASE words counts only where its clause ends. The ledger is read on the first test, so making one
+    costs nothing."""
+    @functools.cache
+    def versions():
+        old, live = set(), set()
+        for part in (Path(folder), Path(folder) / "rules"):
+            live |= {_phrase(d.quote) for d in load(part)}
+            old |= {_phrase(d.quote) for where in (part, part / "history") for path in where.glob("*.md")
+                    if (d := _read(path))}
+        return {phrase for phrase in old - live if len(phrase.split()) > 1}, live
+
+    def test(text):
+        said, (old, live) = _phrase(text), versions()
+        repeated = [phrase for phrase in old if phrase in said]
+        current = [span for phrase in live for span in _spans(phrase, said)] if repeated else []
+        return any(not any(first <= start and end <= last for first, last in current)
+                   and (len(phrase.split()) > SHORT_PHRASE or _ends_here(text, len(said[:end].split())))
+                   for phrase in repeated for start, end in _spans(phrase, said))
+    return test
 
 
 def chain(folder, d):
