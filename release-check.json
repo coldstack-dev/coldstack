@@ -2610,8 +2610,8 @@
       "kind": "denylist",
       "path": "memory/coldmemory/verifier.py",
       "fingerprint": "cd9fb1e148ccd844",
-      "line": 2607,
-      "source_sha256": "77513d1352255ecd72020d7c847d3ecea247ca1448f7db654634e4fe3c1eb037",
+      "line": 2627,
+      "source_sha256": "8ce2a383d69a40ed8b5e8aa363d54285e09dfeea1220eb074d0f36f6aeb5a53d",
       "classification": "false-positive",
       "reason": "A stock example name in search examples and anonymization fixtures. These references use invented records."
     },
@@ -2621,7 +2621,7 @@
       "path": "memory/coldmemory/verifier.py",
       "fingerprint": "12ca17b49af22894",
       "line": 703,
-      "source_sha256": "77513d1352255ecd72020d7c847d3ecea247ca1448f7db654634e4fe3c1eb037",
+      "source_sha256": "8ce2a383d69a40ed8b5e8aa363d54285e09dfeea1220eb074d0f36f6aeb5a53d",
       "classification": "false-positive",
       "reason": "Loopback in local network handling. It always addresses the local machine and identifies no particular host."
     },
@@ -2631,7 +2631,7 @@
       "path": "memory/coldmemory/verifier.py",
       "fingerprint": "12ca17b49af22894",
       "line": 704,
-      "source_sha256": "77513d1352255ecd72020d7c847d3ecea247ca1448f7db654634e4fe3c1eb037",
+      "source_sha256": "8ce2a383d69a40ed8b5e8aa363d54285e09dfeea1220eb074d0f36f6aeb5a53d",
       "classification": "false-positive",
       "reason": "Loopback in local network handling. It always addresses the local machine and identifies no particular host."
     },
@@ -2641,7 +2641,7 @@
       "path": "memory/coldmemory/verifier.py",
       "fingerprint": "12ca17b49af22894",
       "line": 711,
-      "source_sha256": "77513d1352255ecd72020d7c847d3ecea247ca1448f7db654634e4fe3c1eb037",
+      "source_sha256": "8ce2a383d69a40ed8b5e8aa363d54285e09dfeea1220eb074d0f36f6aeb5a53d",
       "classification": "false-positive",
       "reason": "Loopback in local network handling. It always addresses the local machine and identifies no particular host."
     },
@@ -2651,7 +2651,7 @@
       "path": "memory/coldmemory/verifier.py",
       "fingerprint": "12ca17b49af22894",
       "line": 703,
-      "source_sha256": "77513d1352255ecd72020d7c847d3ecea247ca1448f7db654634e4fe3c1eb037",
+      "source_sha256": "8ce2a383d69a40ed8b5e8aa363d54285e09dfeea1220eb074d0f36f6aeb5a53d",
       "classification": "false-positive",
       "reason": "Loopback in local network handling. It always addresses the local machine and identifies no particular host."
     },
@@ -2661,7 +2661,7 @@
       "path": "memory/coldmemory/verifier.py",
       "fingerprint": "12ca17b49af22894",
       "line": 704,
-      "source_sha256": "77513d1352255ecd72020d7c847d3ecea247ca1448f7db654634e4fe3c1eb037",
+      "source_sha256": "8ce2a383d69a40ed8b5e8aa363d54285e09dfeea1220eb074d0f36f6aeb5a53d",
       "classification": "false-positive",
       "reason": "Loopback in local network handling. It always addresses the local machine and identifies no particular host."
     },
@@ -2671,7 +2671,7 @@
       "path": "memory/coldmemory/verifier.py",
       "fingerprint": "12ca17b49af22894",
       "line": 711,
-      "source_sha256": "77513d1352255ecd72020d7c847d3ecea247ca1448f7db654634e4fe3c1eb037",
+      "source_sha256": "8ce2a383d69a40ed8b5e8aa363d54285e09dfeea1220eb074d0f36f6aeb5a53d",
       "classification": "false-positive",
       "reason": "Loopback in local network handling. It always addresses the local machine and identifies no particular host."
     },

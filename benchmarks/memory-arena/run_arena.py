@@ -318,6 +318,15 @@ def report(board):
             ("- After-compaction rule questions are reported three ways: current rule kept (the probes whose rule "
              "is still live), dropped rule kept out (the probes whose rule was dropped), and all questions passed. "
              "Cold and warm answers are scored with the same list of old and dropped rules."),
+            ("- memory-off injects nothing. It passes questions about dropped rules by staying silent. "
+             "Look-alike resistance counts answers with no forbidden sentence, even if the requested fact is missing. "
+             "Read it alongside fact recall. These probes measure injected text, not model answer quality."),
+            ("- flat-auto-memory is a deterministic harness model. It appends every note write, rule and retraction "
+             "to one Markdown log. Replacements and file deletions leave earlier entries intact. Every turn gets "
+             "the last 25 KB (25,000 UTF-8 bytes, skipping any partial leading character). "
+             "Neither control runs Claude Code or Codex."),
+            ("- ColdMemory can distinguish parallel notes when a folder name appears in the query and note title. "
+             "It keeps explicit cross-references. This is a relevance filter, not a boundary between clients."),
             ("- Plain Markdown full dump keeps rules in an append-only `decisions.md` and puts every Markdown file "
              "into every turn."),
             ("- Naive BM25 RAG is the bench v1 baseline: 1,024-character chunks, best matches packed to 4,000 tokens. "
