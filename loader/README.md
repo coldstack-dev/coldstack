@@ -317,6 +317,39 @@ first failure. `--json` and `--markdown` change the output. `--revoked FILE` fai
 `--strict` also fails on MEDIUM and LOW scan findings and requires `--revoked`. It exits `0` for CONFORMANT, `1` for
 NON_CONFORMANT and `2` on bad usage.
 
+## Check a whole folder of cartridges
+
+`cold-cartridge doctor` checks every `.cold` cartridge in a folder and its subfolders in one offline pass:
+
+```sh
+cold-cartridge doctor clients/ --base Qwen3.5-9B-Q4_K_M.gguf --trust me.pub partner.pub
+cold-cartridge doctor clients/ --base Qwen3.5-9B-Q4_K_M.gguf --trust me.pub partner.pub --format json
+```
+
+Each cartridge gets one status:
+
+| Status | Meaning |
+| --- | --- |
+| `healthy` | Signed by a trusted key, passes `COLD-001` to `COLD-019`, and pins and fits `--base` if you gave one |
+| `base_drift` | Sound, but pins a base file other than `--base`. The report prints the `upgrade-base` command to run, or says the adapter does not fit that base |
+| `untrusted` | Sound, but its creator has no key in `--trust` |
+| `invalid` | Damaged, unsigned, signed by the wrong key, fails a clause, or does not fit the base it pins |
+
+It also reports collisions between cartridges: `duplicate_id` (two bundles share an ID, so a request can reach the
+wrong client's cartridge) and `shared_voice_adapter` (two `voice` cartridges with different IDs hold the same weights).
+The v2 manifest has no client or memory scope field, so doctor cannot tell you which client a cartridge belongs to.
+
+- It exits `0` when every cartridge is healthy and nothing collides, `1` when something needs attention, and `2` on bad
+  usage, a missing path, or a path that goes through a symbolic link or contains `..`. A linked cartridge or subfolder
+  inside the folder also stops the check with `2`.
+- A folder with no cartridges passes with a note; `--strict` makes it exit `1`.
+- Without `--base`, `healthy` says nothing about the base file. The base is hashed once however many cartridges there are.
+- JSON output (`coldcartridge-doctor/v1`) is the same for the same files and has no timestamps. Reports show relative
+  paths as you typed them and shorten absolute ones, so they hold no host paths. Use relative paths if you want to paste
+  the printed command.
+- Rollback snapshots and `.cold.tar.gz` archives are listed as not checked. Hidden folders are not searched.
+- It does not check revocation lists; use `certify --revoked` for that.
+
 ## Upgrade the base file, or roll back
 
 A provider can replace a GGUF under the same file name. The cartridge then stops loading, because its manifest pins

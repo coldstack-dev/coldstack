@@ -35,8 +35,8 @@ class _Lazy:
         return getattr(importlib.import_module(f".{self._name}", __package__), attr)
 
 
-bundle, conformance, registry, serve, upgrade_base, wrap = map(
-    _Lazy, ("bundle", "conformance", "registry", "serve", "upgrade_base", "wrap"))
+bundle, conformance, doctor, registry, serve, upgrade_base, wrap = map(
+    _Lazy, ("bundle", "conformance", "doctor", "registry", "serve", "upgrade_base", "wrap"))
 VERSION = f"cold-loader {__version__}"
 
 
@@ -805,6 +805,7 @@ def main(argv=None):
         "sign-receipt": (sign_receipt, "Sign a benchmark result so others can check it"),
         "verify-receipt": (verify_receipt, "Check the signature on a benchmark result"),
         "certify": (lambda rest: conformance.main(rest), "Grade a cartridge against every clause of the .cold spec"),
+        "doctor": (lambda rest: doctor.main(rest), "Check a whole folder of cartridges for damage, drift and collisions"),
         "upgrade-base": (upgrade_base_main, "Move a cartridge to a changed base file if your eval passes, or roll it back"),
     }
     if not args or args[0] in ("-h", "--help"):

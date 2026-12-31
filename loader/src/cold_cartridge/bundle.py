@@ -365,10 +365,12 @@ def default_trust_path():
     return path
 
 
-def load_trust(path):
+def load_trust(path, follow=True):
     """One `<creator> <64-hex ed25519 public key>` per line; # starts a comment."""
     trust = {}
-    for number, line in enumerate(Path(path).read_text("utf-8").splitlines(), 1):
+    text = (Path(path).read_text("utf-8") if follow else
+            _read_regular_fd_bounded(_open_regular(path), META_LIMIT, str(path)).decode("utf-8"))
+    for number, line in enumerate(text.splitlines(), 1):
         line = line.split("#", 1)[0].strip()
         if not line:
             continue
