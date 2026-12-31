@@ -35,7 +35,8 @@ class _Lazy:
         return getattr(importlib.import_module(f".{self._name}", __package__), attr)
 
 
-bundle, conformance, registry, serve, wrap = map(_Lazy, ("bundle", "conformance", "registry", "serve", "wrap"))
+bundle, conformance, registry, serve, upgrade_base, wrap = map(
+    _Lazy, ("bundle", "conformance", "registry", "serve", "upgrade_base", "wrap"))
 VERSION = f"cold-loader {__version__}"
 
 
@@ -780,6 +781,7 @@ run = _main(_run_parser, _run)
 serve_main = _main(_serve_parser, _serve)
 sign_receipt = _main(_sign_receipt_parser, _sign_receipt)
 wrap_main = _main(lambda: wrap.parser(), lambda a: wrap.run(a))
+upgrade_base_main = _main(lambda: upgrade_base.parser(), lambda a: upgrade_base.run(a))
 verify_receipt = _main(_verify_receipt_parser, _verify_receipt)
 pull_main = _main(_pull_parser, _pull)
 list_main = _main(_list_parser, _list)
@@ -803,6 +805,7 @@ def main(argv=None):
         "sign-receipt": (sign_receipt, "Sign a benchmark result so others can check it"),
         "verify-receipt": (verify_receipt, "Check the signature on a benchmark result"),
         "certify": (lambda rest: conformance.main(rest), "Grade a cartridge against every clause of the .cold spec"),
+        "upgrade-base": (upgrade_base_main, "Move a cartridge to a changed base file if your eval passes, or roll it back"),
     }
     if not args or args[0] in ("-h", "--help"):
         print("usage: cold-cartridge <command> [args...]\n\nCommands:")

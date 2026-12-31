@@ -195,6 +195,7 @@ Verification is offline by default and never contacts the network. `--check-revo
 | `cold-cartridge verify-receipt` | `status: PASS` | `status: FAIL` | invalid or missing `--certified-keys`, or usage error | |
 | `cold-cartridge scan` | clean | unreadable input | flagged | |
 | `cold-cartridge certify` | `CONFORMANT` | `NON_CONFORMANT` | usage error, unreadable `--trust` or `--revoked` | |
+| `cold-cartridge upgrade-base` | upgraded, rolled back, or `--dry-run` compared | refused or failed, bundle unchanged | usage error | interrupted |
 
 On parsed envelopes, `verify-receipt` prints its full JSON result (`status`, `schema_version`, `adapter_id`, `issuer`,
 `certification_level`, `key_id`, `revocation_url`, `files_verified`, `offline`, `errors`). On early parse or envelope
