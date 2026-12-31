@@ -324,3 +324,17 @@ def test_warm_socket_uses_stream_identity_until_first_control(tmp_path, monkeypa
     assert FACT not in ask()
     ledger.control(folder, "release", "orchid")
     assert FACT in ask()
+
+
+def test_a_later_event_that_repeats_a_forgotten_fact_is_not_stored(tmp_path):
+    folder = ledger.book(tmp_path)
+    ledger.capture(folder, TURN)
+    db = event_log.EventStore(tmp_path)
+    try:
+        db.checkpoint(dict(fid="chat"), [dict(eid="before", fid="chat", tier=2, text="Agent note: " + FACT + " as agreed.")])
+        ledger.control(folder, "forget", "orchid")
+        db.checkpoint(dict(fid="chat"), [dict(eid="after", fid="chat", tier=2, text="Once more: " + FACT + "."),
+                                         dict(eid="other", fid="chat", tier=2, text="Once more: " + OTHER + ".")])
+        assert [r[0] for r in db.db.execute("SELECT eid FROM event WHERE deleted=0 AND fid='chat'")] == ["other"]
+    finally:
+        db.close()

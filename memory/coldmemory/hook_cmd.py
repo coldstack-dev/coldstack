@@ -754,7 +754,7 @@ def _pending_ledger(folder, session):
     except FileNotFoundError:
         return bool(owner_memory.rules(folder))
     paths = [*folder.glob('*.md'), *owner_memory.rules_folder(folder).glob('*.md'),
-             owner_memory.card_path(folder), owner_memory.rules_folder(folder)]
+             owner_memory.card_path(folder), owner_memory.rules_folder(folder), folder / 'history']
     return any(path.exists() and path.stat().st_mtime_ns > marker for path in paths)
 
 

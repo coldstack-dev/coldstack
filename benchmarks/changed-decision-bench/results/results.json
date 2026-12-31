@@ -1,0 +1,1041 @@
+{
+  "bench": "changed-decision-bench-v1",
+  "checksums": {
+    "dataset_sha256": "09845a0f0cdbc2e2bb12f1bdf159d9857235aaf61c41711db182857d9b289a61",
+    "engine_sha256": "db5855d731eed5dcbdf218695c8fb538bec7c46e9d29272e4056a375a170288c",
+    "results_sha256": "064c720bb59e0e63cf60dd57eac876f02a2db9a4a989ec86e0ce04434e82151e",
+    "runner_sha256": "50782fa69115b71740a70414fd17ec3ce178e5527a4baf854185e4708ff6a0c8"
+  },
+  "details": {
+    "saved_again": {
+      "changes": [
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "job-queue",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "search-engine",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "deploy-day",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "mail-provider",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "orm-choice",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "rate-limit",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "css-approach",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "package-manager",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "python-version",
+          "new_before_old": false,
+          "new_first": false,
+          "new_in_top5": true,
+          "new_rank": 2,
+          "old_rank": 1,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "price-basic",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "video-host",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "analytics-tool",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "container-base",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "standup-time",
+          "new_before_old": false,
+          "new_first": false,
+          "new_in_top5": true,
+          "new_rank": 2,
+          "old_rank": 1,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "map-library",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "pdf-engine",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "staging-url",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "auth-provider",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "file-storage",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "translation-flow",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "mobile-stack",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "metrics-store",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "demo-length",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": true,
+          "id": "sms-vendor",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": true,
+          "old_shown_as_history": true
+        }
+      ]
+    },
+    "updated": {
+      "changes": [
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "job-queue",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "search-engine",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "deploy-day",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "mail-provider",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "orm-choice",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "rate-limit",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "css-approach",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "package-manager",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "python-version",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "price-basic",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "video-host",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "analytics-tool",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "container-base",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "standup-time",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "map-library",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "pdf-engine",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "staging-url",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "auth-provider",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "file-storage",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 3,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "translation-flow",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "mobile-stack",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "metrics-store",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "demo-length",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        },
+        {
+          "hook_new_shown": true,
+          "hook_old_shown": false,
+          "id": "sms-vendor",
+          "new_before_old": true,
+          "new_first": true,
+          "new_in_top5": true,
+          "new_rank": 1,
+          "old_rank": 2,
+          "old_shown_as_current": false,
+          "old_shown_as_history": true
+        }
+      ],
+      "controls": [
+        {
+          "both_first": true,
+          "both_in_top5": true,
+          "both_kept": true,
+          "id": "checkout-timeout / report-timeout"
+        },
+        {
+          "both_first": true,
+          "both_in_top5": true,
+          "both_kept": true,
+          "id": "ios-minimum / ipad-minimum"
+        },
+        {
+          "both_first": true,
+          "both_in_top5": true,
+          "both_kept": true,
+          "id": "prod-replicas / staging-replicas"
+        },
+        {
+          "both_first": true,
+          "both_in_top5": true,
+          "both_kept": true,
+          "id": "invoice-footer / receipt-footer"
+        },
+        {
+          "both_first": true,
+          "both_in_top5": true,
+          "both_kept": true,
+          "id": "oslo-manager / bergen-manager"
+        },
+        {
+          "both_first": true,
+          "both_in_top5": true,
+          "both_kept": true,
+          "id": "blog-cadence / newsletter-cadence"
+        },
+        {
+          "both_first": true,
+          "both_in_top5": true,
+          "both_kept": true,
+          "id": "admin-locale / shop-locale"
+        },
+        {
+          "both_first": true,
+          "both_in_top5": true,
+          "both_kept": true,
+          "id": "import-batch / export-batch"
+        }
+      ],
+      "recall": [
+        {
+          "first": true,
+          "hook_shown": true,
+          "id": "api-style",
+          "in_top5": true,
+          "rank": 1
+        },
+        {
+          "first": true,
+          "hook_shown": true,
+          "id": "error-format",
+          "in_top5": true,
+          "rank": 1
+        },
+        {
+          "first": false,
+          "hook_shown": true,
+          "id": "date-storage",
+          "in_top5": false,
+          "rank": null
+        },
+        {
+          "first": false,
+          "hook_shown": false,
+          "id": "money-type",
+          "in_top5": false,
+          "rank": null
+        },
+        {
+          "first": true,
+          "hook_shown": true,
+          "id": "id-format",
+          "in_top5": true,
+          "rank": 1
+        },
+        {
+          "first": true,
+          "hook_shown": true,
+          "id": "branch-names",
+          "in_top5": true,
+          "rank": 1
+        },
+        {
+          "first": true,
+          "hook_shown": true,
+          "id": "review-count",
+          "in_top5": true,
+          "rank": 1
+        },
+        {
+          "first": true,
+          "hook_shown": true,
+          "id": "test-runner",
+          "in_top5": true,
+          "rank": 1
+        },
+        {
+          "first": true,
+          "hook_shown": true,
+          "id": "e2e-tool",
+          "in_top5": true,
+          "rank": 1
+        },
+        {
+          "first": true,
+          "hook_shown": true,
+          "id": "log-format",
+          "in_top5": true,
+          "rank": 1
+        },
+        {
+          "first": true,
+          "hook_shown": true,
+          "id": "log-retention",
+          "in_top5": true,
+          "rank": 1
+        },
+        {
+          "first": true,
+          "hook_shown": true,
+          "id": "cache-ttl",
+          "in_top5": true,
+          "rank": 1
+        },
+        {
+          "first": false,
+          "hook_shown": true,
+          "id": "image-format",
+          "in_top5": false,
+          "rank": null
+        },
+        {
+          "first": true,
+          "hook_shown": true,
+          "id": "upload-limit",
+          "in_top5": true,
+          "rank": 1
+        },
+        {
+          "first": false,
+          "hook_shown": true,
+          "id": "password-rule",
+          "in_top5": false,
+          "rank": null
+        },
+        {
+          "first": false,
+          "hook_shown": true,
+          "id": "session-length",
+          "in_top5": false,
+          "rank": null
+        },
+        {
+          "first": false,
+          "hook_shown": true,
+          "id": "mfa-staff",
+          "in_top5": false,
+          "rank": null
+        },
+        {
+          "first": false,
+          "hook_shown": false,
+          "id": "support-hours",
+          "in_top5": false,
+          "rank": null
+        },
+        {
+          "first": true,
+          "hook_shown": true,
+          "id": "refund-window",
+          "in_top5": true,
+          "rank": 1
+        },
+        {
+          "first": true,
+          "hook_shown": true,
+          "id": "invoice-day",
+          "in_top5": true,
+          "rank": 1
+        },
+        {
+          "first": true,
+          "hook_shown": true,
+          "id": "trial-length",
+          "in_top5": true,
+          "rank": 1
+        },
+        {
+          "first": true,
+          "hook_shown": true,
+          "id": "seat-minimum",
+          "in_top5": true,
+          "rank": 1
+        },
+        {
+          "first": true,
+          "hook_shown": true,
+          "id": "brand-color",
+          "in_top5": true,
+          "rank": 1
+        },
+        {
+          "first": false,
+          "hook_shown": true,
+          "id": "button-text",
+          "in_top5": false,
+          "rank": null
+        },
+        {
+          "first": false,
+          "hook_shown": true,
+          "id": "font-choice",
+          "in_top5": false,
+          "rank": null
+        },
+        {
+          "first": true,
+          "hook_shown": true,
+          "id": "dark-mode",
+          "in_top5": true,
+          "rank": 1
+        },
+        {
+          "first": true,
+          "hook_shown": true,
+          "id": "min-browser",
+          "in_top5": true,
+          "rank": 1
+        },
+        {
+          "first": true,
+          "hook_shown": true,
+          "id": "feature-flags",
+          "in_top5": true,
+          "rank": 1
+        },
+        {
+          "first": true,
+          "hook_shown": true,
+          "id": "secrets-store",
+          "in_top5": true,
+          "rank": 1
+        },
+        {
+          "first": false,
+          "hook_shown": true,
+          "id": "oncall-rotation",
+          "in_top5": false,
+          "rank": null
+        },
+        {
+          "first": false,
+          "hook_shown": true,
+          "id": "incident-channel",
+          "in_top5": false,
+          "rank": null
+        },
+        {
+          "first": false,
+          "hook_shown": true,
+          "id": "postmortem-due",
+          "in_top5": false,
+          "rank": null
+        },
+        {
+          "first": false,
+          "hook_shown": true,
+          "id": "backup-check",
+          "in_top5": false,
+          "rank": null
+        },
+        {
+          "first": true,
+          "hook_shown": true,
+          "id": "data-region",
+          "in_top5": true,
+          "rank": 1
+        },
+        {
+          "first": false,
+          "hook_shown": true,
+          "id": "license-policy",
+          "in_top5": false,
+          "rank": null
+        },
+        {
+          "first": true,
+          "hook_shown": true,
+          "id": "dependency-bot",
+          "in_top5": true,
+          "rank": 1
+        }
+      ]
+    }
+  },
+  "environment": {
+    "cpus": 8,
+    "load_1m": 8.86,
+    "machine": "x86_64",
+    "os": "Linux",
+    "python": "3.14.4"
+  },
+  "generated_at": "2026-12-31T03:19:57+00:00",
+  "shape": {
+    "changed_pairs": 24,
+    "look_alike_pairs": 8,
+    "memories": 42,
+    "questions": 36
+  },
+  "source": "locally_reproduced",
+  "system": "ColdMemory 0.7.5",
+  "trials": {
+    "saved_again": {
+      "changed_decisions": {
+        "hook_new_shown": {
+          "hits": 24,
+          "n": 24
+        },
+        "hook_old_shown": {
+          "hits": 24,
+          "n": 24
+        },
+        "new_before_old": {
+          "hits": 22,
+          "n": 24
+        },
+        "new_first": {
+          "hits": 22,
+          "n": 24
+        },
+        "new_in_top5": {
+          "hits": 24,
+          "n": 24
+        },
+        "old_shown_as_current": {
+          "hits": 24,
+          "n": 24
+        },
+        "old_shown_as_history": {
+          "hits": 24,
+          "n": 24
+        }
+      },
+      "hook_process_ms": {
+        "n": 24,
+        "p50": 330.975,
+        "p95": 373.814
+      },
+      "mcp_server_memory": {
+        "peak_rss_mb": 29.2,
+        "pss_mb": 15.8,
+        "rss_mb": 29.2
+      },
+      "meaning": "the new decision is saved under its own key and nothing says what it replaces",
+      "memory_ask_ms": {
+        "n": 48,
+        "p50": 135.2,
+        "p95": 146.361
+      }
+    },
+    "updated": {
+      "changed_decisions": {
+        "hook_new_shown": {
+          "hits": 24,
+          "n": 24
+        },
+        "hook_old_shown": {
+          "hits": 0,
+          "n": 24
+        },
+        "new_before_old": {
+          "hits": 24,
+          "n": 24
+        },
+        "new_first": {
+          "hits": 24,
+          "n": 24
+        },
+        "new_in_top5": {
+          "hits": 24,
+          "n": 24
+        },
+        "old_shown_as_current": {
+          "hits": 0,
+          "n": 24
+        },
+        "old_shown_as_history": {
+          "hits": 24,
+          "n": 24
+        }
+      },
+      "hook_process_ms": {
+        "n": 76,
+        "p50": 285.262,
+        "p95": 334.272
+      },
+      "look_alike_controls": {
+        "both_first": {
+          "hits": 8,
+          "n": 8
+        },
+        "both_in_top5": {
+          "hits": 8,
+          "n": 8
+        },
+        "both_kept": {
+          "hits": 8,
+          "n": 8
+        }
+      },
+      "mcp_server_memory": {
+        "peak_rss_mb": 31.2,
+        "pss_mb": 17.7,
+        "rss_mb": 31.2
+      },
+      "meaning": "the new decision is saved under the same key",
+      "memory_ask_ms": {
+        "n": 152,
+        "p50": 118.985,
+        "p95": 141.85
+      },
+      "recall": {
+        "first": {
+          "hits": 22,
+          "n": 36
+        },
+        "hook_shown": {
+          "hits": 34,
+          "n": 36
+        },
+        "in_top5": {
+          "hits": 22,
+          "n": 36
+        }
+      }
+    }
+  }
+}

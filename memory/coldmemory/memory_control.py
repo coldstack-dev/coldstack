@@ -31,9 +31,15 @@ def _digests(text):
     return {_digest(text), _digest(visible)} if visible != text else {_digest(text)}
 
 
-def skip_capture(rules, text):
+def skip_capture(blocks, text):
     from .directives import incognito
-    return incognito(text) or blocked(rules, text)
+    return incognito(text) or blocks(text)
+
+
+def blocker(folder):
+    """A test for text a control hides: it names the key, is a known copy, or repeats the hidden words anywhere."""
+    rules, repeats = policy(folder), ledger.out_of_force(folder, controlled=True)
+    return lambda text: bool(rules and isinstance(text, str) and text) and (blocked(rules, text) or repeats(text))
 
 
 def blocked(rules, text):
@@ -55,7 +61,7 @@ def hidden(folder, key, source=""):
     return key in policy(folder) if folder.name == "private" else False
 
 
-def hidden_event(rules, event):
+def hidden_event(rules, event, blocks):
     if not rules:
         return False
     if event.get("provider") == "ledger":
@@ -64,7 +70,7 @@ def hidden_event(rules, event):
         if path.parent.name == "rules" or path.parent.parent.name == "rules":
             return key in rules or any(key in rule["rules"] for rule in rules.values())
         return key in rules
-    return blocked(rules, event.get("text"))
+    return blocks(event.get("text"))
 
 
 def _scope(folder, key, mode):
@@ -83,12 +89,15 @@ def _scope(folder, key, mode):
     sources = set()
     hashes = {_digest(d.quote) for d in decisions}
     match = {key: {"hashes": hashes}}
+    phrases = {p for d in decisions if ledger.telling(p := ledger._phrase(d.quote))}
     for row in ledger._turns(folder):
         source = f"turns.jsonl:{row['line']}"
         witnessed = any(quote in " ".join(ledger._visible(row["quote"]).split()) for quote in references.get(source, ()))
-        if witnessed or blocked(match, row["quote"]):
-            sources.add(source)
-            hashes.update(_digests(row["quote"]))
+        for text in filter(None, (row["quote"], row.get("context"))):
+            said = ledger._phrase(text)
+            if witnessed and text == row["quote"] or any(p in said for p in phrases) or blocked(match, text):
+                sources.add(source)
+                hashes.update(_digests(text))
     learned = [r.key for r in owner_memory.rules(folder) if r.source in sources or r.key == key]
     if mode == "incognito" and (decisions or sources or learned):
         raise ValueError("incognito must precede capture")
@@ -108,7 +117,8 @@ def _erase_turns(folder, rule):
         if 0 <= index < len(lines):
             # Preserve byte offsets and line citations of every other turn.
             row = lines[index]
-            if _digests(json.loads(row).get("quote", "")).isdisjoint(rule["hashes"]):
+            said = json.loads(row)
+            if (_digests(said.get("quote", "")) | _digests(said.get("context", ""))).isdisjoint(rule["hashes"]):
                 continue
             lines[index] = b'{"quote":""}'.ljust(len(row.rstrip(b"\n"))) + (b"\n" if row.endswith(b"\n") else b"")
     ledger._write(path, b"".join(lines).decode())
@@ -124,9 +134,10 @@ def _publish(folder, rules):
     try:
         with store.db:
             store.db.execute("BEGIN IMMEDIATE")
+            blocks = blocker(folder)
             # 1 belongs to source deletion. Only restore rows hidden by control (2).
             for row in store.db.execute("SELECT eid,provider,native_id,text,deleted FROM event WHERE deleted IN (0,2)"):
-                state = 2 if hidden_event(rules, dict(row)) else 0
+                state = 2 if hidden_event(rules, dict(row), blocks) else 0
                 if state != row["deleted"]:
                     store.db.execute("UPDATE event SET deleted=? WHERE eid=?", (state, row["eid"]))
         watch_cmd._sync_ledger_decisions(store, folder)
