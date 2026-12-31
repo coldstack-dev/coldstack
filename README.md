@@ -26,7 +26,7 @@ In [Memory Arena](benchmarks/memory-arena/results/baselines-2026-12-31/LEADERBOA
 <details>
 <summary>What the server reads and what the benchmarks measured</summary>
 
-**ColdMemory (`v0.7.6`)** turns plain Markdown notes and git repos into a verified MCP memory layer for Claude Code, Claude Desktop, Cursor, Windsurf, OpenCode, Codex, OpenBot, Hermes, and Grok CLI. Disk search checks cited lines against live files (`file:line`). A weak match may miss the answer. The Keyed Decision Ledger keeps the current decision for each key. A `public` server process never opens `private` bundle content files. It reads revision pointers and manifests, which may include source paths, to select bundles. Give each client a separate store and use separate OS accounts for an OS-level boundary.
+**ColdMemory (`v0.7.7`)** turns plain Markdown notes and git repos into a verified MCP memory layer for Claude Code, Claude Desktop, Cursor, Windsurf, OpenCode, Codex, OpenBot, Hermes, and Grok CLI. Disk search checks cited lines against live files (`file:line`). A weak match may miss the answer. The Keyed Decision Ledger keeps the current decision for each key. A `public` server process never opens `private` bundle content files. It reads revision pointers and manifests, which may include source paths, to select bundles. Give each client a separate store and use separate OS accounts for an OS-level boundary.
 
 ColdMemory uses the Python standard library and makes no model calls at ingest. Clients, readers and judges may charge separately. The five default MCP tools used 536 tokens in a compact JSON array. ColdCartridge loads signed `.cold` bundles and requires `cryptography`.
 
@@ -106,7 +106,7 @@ cold-cartridge --help
 
 ## What's new
 
-**ColdMemory 0.7.6** ([release notes](memory/CHANGELOG.md) · [setup](memory/README.md))
+**ColdMemory 0.7.7** ([release notes](memory/CHANGELOG.md) · [setup](memory/README.md))
 
 - **Stale rules stay out.** Versions 0.7.3 to 0.7.5 could quote an old note next to the rule that replaced it. In Memory Arena that showed an old rule on 88 of 500 questions after a context reset. With the fix included in 0.7.6, ColdMemory passed 500 of 500 (100%), with stale rules in 0 of 500. See the [2026-12-31 results](benchmarks/memory-arena/results/main-2026-12-31/LEADERBOARD.md).
 - **One writer, many readers.** Many agents can read one notes folder while one writer changes it. A read-only agent suggests a note with `memory_propose_note`, and nothing changes until the writer approves it with `coldmemory proposals`. Recognized credentials and email addresses are removed before a suggestion is saved. Other private facts are not recognized, so read each one first. See the [proposal inbox](memory/README.md#proposal-inbox).

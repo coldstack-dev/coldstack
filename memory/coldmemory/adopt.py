@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import hook_cmd, init_cmd, proposals
 from .cartridge_bridge import _open_dirfd, _open_regular_at
+from .redact import MARK
 
 _USER_HEADER = re.compile(r"(?:author|source):[ \t]*(?:user|human)", re.I)
 _CODEX = "In ~/.codex/config.toml set both keys under [memories]:\nuse_memories = false\ngenerate_memories = false"
@@ -38,6 +39,7 @@ def _read(folder, name, tool, rel):
     if any((ord(c) < 32 or 127 <= ord(c) <= 159) and c not in "\t\n" for c in body):
         raise ValueError("binary note")
     digest = hashlib.sha256(path.encode()).hexdigest()[:16]
+    original_path = path
     path = proposals._text(path)
     source = f"{tool}: {path} (mtime_ns: {info.st_mtime_ns})"
     unverified = not _has_user_source(body)
@@ -46,7 +48,9 @@ def _read(folder, name, tool, rel):
     title = f"{tool}: {Path(path).stem}"[:proposals.LIMITS["title"]]
     row = proposals._fields(title, body, f"Adopted/{tool}/{digest}.md", source)
     row["provenance"] = dict(tool=tool, relative_path=path, mtime_ns=info.st_mtime_ns, unverified_agent_note=unverified)
-    return row
+    redactions = max(0, path.count(MARK) - original_path.count(MARK))
+    redactions += max(0, row["body"].count(MARK) - body.count(MARK))
+    return row, redactions
 
 
 def _folders(tool, root, explicit):
@@ -68,7 +72,7 @@ def _folders(tool, root, explicit):
             os.close(fd)
 
 
-def _scan(tool, root, explicit):
+def _scan(tool, root, explicit, counts):
     root = root.expanduser()
     if ".." in root.parts:
         raise ValueError("source paths cannot contain '..'")
@@ -84,23 +88,22 @@ def _scan(tool, root, explicit):
         except FileNotFoundError:
             continue
         except (ValueError, OSError):
-            yield None
+            counts["skipped"] += 1
             continue
         try:
             for name in sorted(os.listdir(folder)):
                 if not name.endswith(".md"):
                     continue
+                counts["files_scanned"] += 1
                 try:
-                    row = _read(folder, name, tool, rel)
+                    yield _read(folder, name, tool, rel)
                 except (ValueError, OSError):
-                    yield None
-                    continue
-                yield row
+                    counts["skipped"] += 1
         finally:
             os.close(folder)
 
 
-def _disable(path):
+def _disable(path, *, dry_run):
     if ".." in path.parts:
         raise ValueError("settings path cannot contain '..'")
     hook_cmd._check_no_symlink_target(path)
@@ -114,6 +117,9 @@ def _disable(path):
         data["autoMemoryEnabled"] = False
         return json.dumps(data, indent=2, allow_nan=False) + "\n", True
 
+    if dry_run:
+        report, _, _ = init_cmd._preflight_file(path, merge)
+        return report["status"]
     return init_cmd._apply_file_cas(path, merge)["status"]
 
 
@@ -123,23 +129,41 @@ def run(args):
     explicit = any(path for _, path in roots)
     if not explicit:
         roots = [("claude-code", Path.home() / ".claude/projects"), ("codex", Path.home() / ".codex")]
-    ids, skipped = [], 0
+    preview = proposals._snapshot(args.store, scope) if args.dry_run else None
+    counts = dict(files_scanned=0, skipped=0, duplicates_skipped=0, redactions=0)
+    results = []
     for tool, root in roots:
         if root is None:
             continue
-        for row in _scan(tool, root, explicit):
-            if row is None:
-                skipped += 1
-                continue
-            saved = proposals._submit(args.store, scope, row, actor, args.id)
-            ids.append(saved["proposal_id"])
+        for row, redactions in _scan(tool, root, explicit, counts):
+            saved = proposals._submit(args.store, scope, row, actor, args.id, preview=preview)
+            if not args.dry_run:
+                results.append(saved["proposal_id"])
+            elif saved is row:
+                counts["redactions"] += redactions
+                results.append({key: value for key, value in row.items() if key != "timestamp"})
+            else:
+                counts["duplicates_skipped"] += 1
     settings = (args.settings_path or hook_cmd._claude_settings_path(env={})).expanduser()
-    status = _disable(settings) if args.disable_native else "dry run"
-    guidance = f'Claude Code ({status}) {settings}: "autoMemoryEnabled": false\nCodex (manual): {_CODEX}'
-    if args.json:
-        print(json.dumps(dict(proposals=ids, skipped=skipped, guidance=guidance)))
+    status = _disable(settings, dry_run=args.dry_run) if args.disable_native else "dry run"
+    guidance = f'Claude Code ({status}) {proposals._line(settings)}: "autoMemoryEnabled": false\nCodex (manual): {_CODEX}'
+    as_json = args.json or args.format == "json"
+    if args.dry_run:
+        counts["would_queue"] = len(results)
+        counts["native_settings_would_update"] = int(status in ("would update", "would create"))
+        if as_json:
+            print(json.dumps(dict(dry_run=True, **counts, proposals=results, guidance=guidance)))
+        else:
+            print("Dry run. No files written.")
+            print(", ".join(f"{key}={value}" for key, value in counts.items()))
+            for row in results:
+                print(f"\n{row['proposal_id']} {row['title']} -> {row['cartridge']}/{row['target_path']}")
+                print(f"  source: {row['source']}\n{row['body']}")
+            print(guidance)
+    elif as_json:
+        print(json.dumps(dict(proposals=results, skipped=counts["skipped"], guidance=guidance)))
     else:
-        print(f"{len(ids)} notes matched proposals (including existing), {skipped} skipped. "
+        print(f"{len(results)} notes matched proposals (including existing), {counts['skipped']} skipped. "
               "Review with coldmemory proposals list.")
         print(guidance)
     return 0
