@@ -77,7 +77,7 @@ After a session with ColdMemory hooks enabled, run `coldmemory used` to see the 
 
 ### Memory Arena
 
-The [2026-12-31 benchmark](../benchmarks/memory-arena/results/baselines-2026-12-31/LEADERBOARD.md) scored the text supplied to an agent after 500 context resets and on 30 fact questions. It ran no model. The flat log supplies the last 25,000 bytes of an append-only Markdown file. Neither control runs Claude Code or Codex.
+The [2026-12-31 benchmark](https://github.com/coldstack-dev/coldstack/blob/main/benchmarks/memory-arena/results/baselines-2026-12-31/LEADERBOARD.md) scored the text supplied to an agent after 500 context resets and on 30 fact questions. It ran no model. The flat log supplies the last 25,000 bytes of an append-only Markdown file. Neither control runs Claude Code or Codex.
 
 | Measure | ColdMemory | Flat auto-memory | Memory off |
 | --- | ---: | ---: | ---: |
