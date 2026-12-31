@@ -5,6 +5,7 @@ scan is bounded by time and bytes, reads newest files first, and returns file:li
 
 import math
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -17,6 +18,25 @@ MAX_BYTES = 8 << 20
 MAX_LINE = 4096
 MAX_FILES = 2000
 QUOTE_CHARS = 300
+_ESCAPE = re.compile(r'\\(?:u([0-9a-fA-F]{4})|(.))|"')
+
+
+def _unescape(text):
+    """text with one level of JSON string escapes read; a quote mark ends a string, so it becomes a line break."""
+    def plain(found):
+        if found[1]:
+            return chr(int(found[1], 16))
+        return "\n" if found[2] is None or found[2] in "nrtbf" else found[2]
+    return _ESCAPE.sub(plain, text).encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+
+
+def _repeats(test, text):
+    """True when the text fails the test as written or after reading its escapes, also JSON kept inside JSON."""
+    while not test(text):
+        text, before = _unescape(text), text
+        if text == before:
+            return False
+    return True
 
 
 def _files(root, deadline):
@@ -44,9 +64,11 @@ def _files(root, deadline):
 
 def search(store, query, *, limit=3, budget_ms=SAFETY_MS, max_bytes=MAX_BYTES):
     """Up to limit {"ref", "quote"} hits whose line holds most of the query's terms, best first."""
+    from . import ledger
     from .redact import scrub
     from .verifier import terms
 
+    outdated = ledger.out_of_force(ledger.book(Path(store).expanduser(), "private"))
     wanted = sorted(set(terms(query)))
     root = Path(store).expanduser().absolute() / FOLDER
     if not wanted or not root.is_dir():
@@ -66,7 +88,7 @@ def search(store, query, *, limit=3, budget_ms=SAFETY_MS, max_bytes=MAX_BYTES):
                     whole = not skipping and (ended or len(raw) < MAX_LINE)
                     line = raw.decode("utf-8", "replace").lower() if whole else ""
                     score = sum(word in line for word in wanted)
-                    if score >= need:
+                    if score >= need and not _repeats(outdated, scrub(raw.decode("utf-8", "replace"))):
                         hits.append((score, -len(hits), path, number, raw))
                     skipping, number = not ended, number + ended
         except OSError:

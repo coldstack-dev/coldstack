@@ -17,21 +17,31 @@ coldmemory control forget shipping --store "$STORE"
   marked turns at capture, including replay, and refuses direct decisions
   for the key. Do not put the private value in the key or in shell history.
 * **Withhold** hides a known key across current and historical decisions,
-  matching owner turns, learned rules with turn citations, events, and the
-  streams, cards and archive built from them. New keyed writes are blocked.
+  owner turns that repeat a complete quote of it, learned rules with turn
+  citations, events, and the streams, cards and archive built from them.
+  New keyed writes are blocked.
 * **Release** removes one hold. Normal validity windows, source deletions
   and expiry still apply. Other controls stay in effect.
 * **Forget** permanently retracts a key and blanks linked raw turn records
   in place, preserving other citations. It also works on a withheld key.
   The older `coldmemory forget` command retires a decision into history
-  and leaves saved turns searchable. Use `control forget` for this broader
-  operation.
+  and leaves saved turns searchable, labelled as history. Use `control
+  forget` for this broader operation.
 
 ## Scope
 
 This interface requires the private ledger. Matching uses the explicit key,
-turn references and digests of normalized complete quotes. The whole turn
-is the unit of suppression. Keep unrelated information in separate turns.
+turn references, digests of normalized complete quotes and the same words
+inside a longer turn, whether it was saved before or arrives later. That
+includes a single word such as a codename: after `control forget`, every
+saved turn with that whole word is blanked, and a new one is not saved.
+Everyday short quotes ("yes", "do it") and single words of one or two
+letters only match a turn that is that quote. Another decision still in
+force keeps its own words. The whole turn is the unit of suppression. Keep
+unrelated information in separate turns. While a key is withheld, new turns
+that repeat it are not saved either, and `release` does not bring those back.
+A vault note that repeats a controlled quote word for word stays in your
+vault, but `memory_ask` and the prompt hook leave that passage out.
 A durable local policy controls retrieval. Decision files and immutable
 audit evidence can remain on disk. This is a retraction, not secure erasure.
 A failed publication needs attention before relying on the change.

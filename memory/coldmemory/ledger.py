@@ -19,6 +19,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 from collections import namedtuple
 from datetime import datetime, timezone
 from pathlib import Path
@@ -152,8 +153,9 @@ def _rule_line(body):
     return next((row for row, text in zip(said, plain) if not META_LABEL.match(text)), said[0])
 
 
-def _read(path):
-    """Parse one decision file; None for anything that is not a private regular file in the expected shape."""
+def _read(path, controlled=False):
+    """Parse one decision file; None for anything that is not a private regular file in the expected shape. A file
+    hidden by a memory control is None too, unless controlled."""
     try:
         _check_private(path)
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -167,7 +169,7 @@ def _read(path):
     if not body or not KEY.fullmatch(meta.get("key", "")):
         return None
     from .memory_control import hidden
-    if hidden(path.parent, meta["key"], meta.get("source", "")):
+    if not controlled and hidden(path.parent, meta["key"], meta.get("source", "")):
         return None
     rejected = [(n, text[len(WHY_NOT_LINE):]) for n, text in body[1:] if text.startswith(WHY_NOT_LINE)]
     line, quote = _rule_line(body)
@@ -244,8 +246,21 @@ def history(folder, key):
     return sorted(found, key=lambda d: d.decided, reverse=True)
 
 
+def _plain(text):
+    return text.lower() if text.isascii() else unicodedata.normalize("NFC", _visible(text)).casefold()
+
+
 def _phrase(text):
-    return " " + " ".join(_WORD.findall(text.casefold())) + " "
+    return " " + " ".join(_WORD.findall(_plain(text))) + " "
+
+
+def telling(phrase):
+    """True when the words of a hidden fact are worth hiding wherever they stand. "Yes", "do it" or a single word of
+    one or two letters is not: it would hide text that has nothing to do with the fact."""
+    found = phrase.split()
+    return len(found) > SHORT_PHRASE or not CONFIRM.fullmatch(phrase.strip()) and any(
+        word not in STOP and word not in _JOINS and not CONFIRM.fullmatch(word) and (len(found) > 1 or len(word) > 2)
+        for word in found)
 
 
 def _spans(phrase, said):
@@ -259,32 +274,51 @@ def _spans(phrase, said):
 def _ends_here(text, count):
     """True when the clause ends after the first count words of text, or goes on with a joining word. In "use blue
     storage labels", "use blue" does not end: the next word changes what is blue."""
-    found = list(_WORD.finditer(text.casefold()))[count - 1:count + 1]
+    text = _plain(text)
+    found = list(_WORD.finditer(text))[count - 1:count + 1]
     if len(found) < 2 or found[1][0] in STOP or found[1][0] in _JOINS:
         return True
-    return bool(_CLAUSE_END.search(text.casefold()[found[0].end():found[1].start()]))
+    return bool(_CLAUSE_END.search(text[found[0].end():found[1].start()]))
 
 
-def out_of_force(folder):
-    """A test for text that repeats, word for word, a decision or rule that was replaced, withdrawn or has expired.
+def out_of_force(folder, *, controlled=False):
+    """A test for text that repeats, word for word, a decision or rule that was replaced, withdrawn, hidden by a memory
+    control or has expired; with controlled, only one hidden by a memory control.
     Words inside a quote of one still in force do not count, but the same words elsewhere in the text do. A phrase of
-    at most SHORT_PHRASE words counts only where its clause ends. The ledger is read on the first test, so making one
-    costs nothing."""
+    at most SHORT_PHRASE words counts only where its clause ends, and a single word never, unless a memory control hides
+    it: then a telling one counts wherever it stands. The ledger is read on the first test, so making one costs
+    nothing."""
+    parts = Path(folder), Path(folder) / "rules"
+
+    @functools.cache
+    def live():
+        return {_phrase(d.quote) for part in parts for d in load(part)}
+
     @functools.cache
     def versions():
-        old, live = set(), set()
-        for part in (Path(folder), Path(folder) / "rules"):
-            live |= {_phrase(d.quote) for d in load(part)}
-            old |= {_phrase(d.quote) for where in (part, part / "history") for path in where.glob("*.md")
-                    if (d := _read(path))}
-        return {phrase for phrase in old - live if len(phrase.split()) > 1}, live
+        from .memory_control import policy
+        old, firm, rules = set(), set(), policy(folder) if controlled else {}
+        if controlled and not rules:
+            return old, firm
+        for part in parts:
+            for path in (path for where in (part, part / "history") for path in where.glob("*.md")):
+                if controlled and part is parts[0] and path.stem.partition("@")[0] not in rules:
+                    continue
+                shown = _read(path)
+                if shown and not controlled:
+                    old.add(_phrase(shown.quote))
+                elif not shown and (d := _read(path, controlled=True)):
+                    if telling(phrase := _phrase(d.quote)):
+                        old.add(phrase)
+                        firm.add(phrase)
+        return {phrase for phrase in old if phrase in firm or len(phrase.split()) > 1}, firm
 
     def test(text):
-        said, (old, live) = _phrase(text), versions()
+        said, (old, firm) = _phrase(text), versions()
         repeated = [phrase for phrase in old if phrase in said]
-        current = [span for phrase in live for span in _spans(phrase, said)] if repeated else []
+        current = [span for phrase in live() for span in _spans(phrase, said)] if repeated else []
         return any(not any(first <= start and end <= last for first, last in current)
-                   and (len(phrase.split()) > SHORT_PHRASE or _ends_here(text, len(said[:end].split())))
+                   and (phrase in firm or len(phrase.split()) > SHORT_PHRASE or _ends_here(text, len(said[:end].split())))
                    for phrase in repeated for start, end in _spans(phrase, said))
     return test
 
@@ -550,12 +584,12 @@ def _turns(folder, last=None):
     except (OSError, ValueError):
         return []
     rows = []
-    from .memory_control import blocked, policy
-    rules = policy(folder)
+    from .memory_control import blocker
+    blocked = blocker(folder)
     for number, line in enumerate(lines, first):
         try:
             row = dict(json.loads(line), line=number)
-            if row.get("quote") and not blocked(rules, row["quote"]) and not blocked(rules, row.get("context")):
+            if row.get("quote") and not blocked(row["quote"]) and not blocked(row.get("context")):
                 rows.append(row)
         except (ValueError, TypeError):
             continue
@@ -622,9 +656,9 @@ def _remember_turn(folder, text, source, previous, when):
             row["context"] = _one_line(previous[-400:], 400)
     same, at, words_of = ("quote", "source", "context"), _seconds(row["when"]), lambda q: " ".join(str(q).lower().split())
     with _locked(folder):
-        from .memory_control import blocked, policy, skip_capture
-        rules = policy(folder)
-        if skip_capture(rules, text) or blocked(rules, row.get("context")):
+        from .memory_control import blocker, skip_capture
+        blocked = blocker(folder)
+        if skip_capture(blocked, text) or blocked(row.get("context")):
             return "controlled"
         near = [r for r in _turns(folder, last=65536) if abs(_seconds(r.get("when")) - at) <= SAME_TURN_SECONDS]
         if any(all(r.get(k) == row.get(k) for k in same) for r in near):

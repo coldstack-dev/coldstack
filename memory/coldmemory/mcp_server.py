@@ -345,13 +345,25 @@ def ledger_answer(store, scopes, query, answer, read_only=(), max_words=None):
     An archive excerpt that shares words (two, or all of a shorter excerpt) with a decision or with any version it
     replaced, besides a name both give, is labelled archive and that decision is listed, so an older rule in another
     file is never shown as current. When only a lower excerpt restates a decision the query did not match, that
-    excerpt is an older line on another subject: it is left out instead of listing that decision first."""
+    excerpt is an older line on another subject: it is left out instead of listing that decision first.
+    An archive excerpt or owner message that repeats a decision no longer in force is labelled so; one that repeats a
+    decision hidden by a memory control is left out."""
     from . import ledger
 
+    names = [scope for scope in dict.fromkeys(scopes) if scope != "public"]
+    books = [ledger.book(store, scope) for scope in names]
+    outdated = [ledger.out_of_force(folder) for folder in books]
+    hidden = [ledger.out_of_force(folder, controlled=True) for folder in books]
+
+    def repeats(tests, text):
+        return any(test(text) for test in tests)
+
+    if not answer.startswith(NO_MATCH):
+        shown = _CITED_BLOCK.sub(lambda m: "" if repeats(hidden, m[0]) else m[0], answer)
+        answer = shown if shown == answer or _CURRENT.search(shown) else NO_MATCH
     excerpts = [] if answer.startswith(NO_MATCH) else [(n, part, _subject(m[3]))
                                                        for n, m in enumerate(_CURRENT.finditer(answer))
                                                        for part in _turns(m[3])]
-    names = [scope for scope in dict.fromkeys(scopes) if scope != "public"]
     loaded, commits = [], []
     for scope in names:
         folder = ledger.book(store, scope)
@@ -400,7 +412,8 @@ def ledger_answer(store, scopes, query, answer, read_only=(), max_words=None):
             entries.append((heading, "\n".join(lines)))
     asked, client = set(terms(query)) - {"not"}, [n.lower() for n in names_in(query)]
     for scope, folder, _ in loaded:
-        rows = ledger.search_turns(folder, query, limit=None)
+        rows = [row for row in ledger.search_turns(folder, query, limit=None)
+                if not repeats(hidden, f"{row['quote']}\n{row.get('context', '')}")]
         if query.rstrip().endswith("?"):
             rows = [row for row in rows if row.get("context") or row["quote"] != query.strip()]
         keep = keep_named(query, [f"\n{row['quote']}\n{row.get('context', '')}" for row in rows])
@@ -433,19 +446,27 @@ def ledger_answer(store, scopes, query, answer, read_only=(), max_words=None):
                 key = key.strip().lower()
                 if words.strip() and ledger.KEY.fullmatch(key) and key not in winner:
                     old += f", historical only, no decision in force for {key} in the searched ledger"
+            if not old and repeats(outdated, row["quote"]):
+                old = "; historical only, repeats a decision no longer in force"
             lines = [f"- {folder.relative_to(ledger.store_of(folder))}/turns.jsonl:{row['line']} "
                      f"[{row['when'][:16].replace('T', ' ')}{old}]", f'  "{visible}"']
             if context:
                 lines.append(f'  replying to: "{context}"')
             entries.append((f"The owner said in {scope} (newest first)", "\n".join(lines)))
     entries.extend(commits)
+
+    def retired(item):
+        return (f"{item[1]} [archive; repeats a decision no longer in force]\n{item[2]}"
+                if repeats(outdated, item[3]) else item[0])
+
     if not entries:
-        return answer
+        found = _CURRENT.sub(retired, answer)
+        return answer if found == answer else found if max_words is None else _fit(found, max_words)
 
     def label(item):
         named = _subject(item[3])
         stale = any(_overlaps(part, family, named, theirs) for part in _turns(item[3]) for family, theirs in families)
-        return f"{item[1]} [archive; the ledger decision above is in force]\n{item[2]}" if stale else item[0]
+        return f"{item[1]} [archive; the ledger decision above is in force]\n{item[2]}" if stale else retired(item)
 
     archive = "" if answer.startswith(NO_MATCH) else _CURRENT.sub(label, answer)
     base = f"Paths starting _ledger/ are relative to {Path(store).expanduser().absolute()}"

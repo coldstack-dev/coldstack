@@ -1,0 +1,587 @@
+{
+ "changes": [
+  {
+   "ask": "What do background jobs run on?",
+   "new": "Background jobs run on NATS JetStream; Redis Streams lost messages in the load test.",
+   "new_key": "broker-choice",
+   "old": "Background jobs run on Redis Streams.",
+   "old_key": "job-queue"
+  },
+  {
+   "ask": "What powers site search?",
+   "new": "Site search is powered by Typesense.",
+   "new_key": "site-search-backend",
+   "old": "Site search is powered by Elasticsearch.",
+   "old_key": "search-engine"
+  },
+  {
+   "ask": "When does the web app ship to production?",
+   "new": "The web app ships to production every day after the smoke tests pass.",
+   "new_key": "web-release-schedule",
+   "old": "The web app ships to production every Tuesday.",
+   "old_key": "deploy-day"
+  },
+  {
+   "ask": "Who sends our transactional email?",
+   "new": "Transactional email moved off Postmark and goes out through Amazon SES.",
+   "new_key": "email-vendor",
+   "old": "Transactional email goes out through Postmark.",
+   "old_key": "mail-provider"
+  },
+  {
+   "ask": "What does the backend use to talk to Postgres?",
+   "new": "The backend talks to Postgres through Drizzle.",
+   "new_key": "database-layer",
+   "old": "The backend talks to Postgres through Prisma.",
+   "old_key": "orm-choice"
+  },
+  {
+   "ask": "How many API requests a minute do anonymous clients get?",
+   "new": "Anonymous clients get 20 API requests a minute, down from 60.",
+   "new_key": "anonymous-throttle",
+   "old": "Anonymous clients get 60 API requests a minute.",
+   "old_key": "rate-limit"
+  },
+  {
+   "ask": "How are styles written?",
+   "new": "Styles are written in Tailwind.",
+   "new_key": "styling-tool",
+   "old": "Styles are written in CSS modules.",
+   "old_key": "css-approach"
+  },
+  {
+   "ask": "What installs our JavaScript packages?",
+   "new": "JavaScript packages are installed with pnpm because Yarn broke the monorepo cache.",
+   "new_key": "install-tool",
+   "old": "JavaScript packages are installed with Yarn.",
+   "old_key": "package-manager"
+  },
+  {
+   "ask": "Which Python version do data jobs target?",
+   "new": "Data jobs target Python 3.13.",
+   "new_key": "data-runtime",
+   "old": "Data jobs target Python 3.11.",
+   "old_key": "python-version"
+  },
+  {
+   "ask": "How much does the basic plan cost a month?",
+   "new": "The basic plan costs 15 dollars a month instead of 12.",
+   "new_key": "basic-plan-price",
+   "old": "The basic plan costs 12 dollars a month.",
+   "old_key": "price-basic"
+  },
+  {
+   "ask": "Where are product videos hosted?",
+   "new": "Product videos are hosted on Bunny Stream.",
+   "new_key": "video-platform",
+   "old": "Product videos are hosted on Vimeo.",
+   "old_key": "video-host"
+  },
+  {
+   "ask": "Where do page analytics come from?",
+   "new": "Page analytics come from Plausible; Matomo is switched off.",
+   "new_key": "traffic-stats",
+   "old": "Page analytics come from Matomo.",
+   "old_key": "analytics-tool"
+  },
+  {
+   "ask": "What are service images built on?",
+   "new": "Service images are built on distroless.",
+   "new_key": "base-image",
+   "old": "Service images are built on Debian slim.",
+   "old_key": "container-base"
+  },
+  {
+   "ask": "What time does the daily standup start?",
+   "new": "The daily standup starts at 11:00, no longer at 09:30.",
+   "new_key": "standup-slot",
+   "old": "The daily standup starts at 09:30.",
+   "old_key": "standup-time"
+  },
+  {
+   "ask": "What does the store locator map use?",
+   "new": "The store locator map uses MapLibre.",
+   "new_key": "locator-map",
+   "old": "The store locator map uses Leaflet.",
+   "old_key": "map-library"
+  },
+  {
+   "ask": "What renders contracts to PDF?",
+   "new": "Contracts are rendered to PDF with Typst, replacing wkhtmltopdf.",
+   "new_key": "contract-renderer",
+   "old": "Contracts are rendered to PDF with wkhtmltopdf.",
+   "old_key": "pdf-engine"
+  },
+  {
+   "ask": "What address does the staging site live at?",
+   "new": "The staging site lives at preview.fernwood.example.",
+   "new_key": "staging-address",
+   "old": "The staging site lives at staging.fernwood.example.",
+   "old_key": "staging-url"
+  },
+  {
+   "ask": "What handles customer login?",
+   "new": "Customer login is handled by Keycloak now that the Auth0 contract ended.",
+   "new_key": "login-service",
+   "old": "Customer login is handled by Auth0.",
+   "old_key": "auth-provider"
+  },
+  {
+   "ask": "Which bucket stores customer files?",
+   "new": "Customer files are stored in the Backblaze bucket.",
+   "new_key": "customer-files",
+   "old": "Customer files are stored in the Hetzner bucket.",
+   "old_key": "file-storage"
+  },
+  {
+   "ask": "Who does the interface translations?",
+   "new": "Interface translations are done in-house, not by the Lokalise agency.",
+   "new_key": "localization",
+   "old": "Interface translations are done by the Lokalise agency.",
+   "old_key": "translation-flow"
+  },
+  {
+   "ask": "What is the mobile app built with?",
+   "new": "The mobile app is built with Flutter.",
+   "new_key": "app-framework",
+   "old": "The mobile app is built with React Native.",
+   "old_key": "mobile-stack"
+  },
+  {
+   "ask": "Where are service metrics kept?",
+   "new": "Service metrics are kept in VictoriaMetrics.",
+   "new_key": "metrics-database",
+   "old": "Service metrics are kept in InfluxDB.",
+   "old_key": "metrics-store"
+  },
+  {
+   "ask": "How long do sales demos last?",
+   "new": "Sales demos last 25 minutes.",
+   "new_key": "demo-slot",
+   "old": "Sales demos last 45 minutes.",
+   "old_key": "demo-length"
+  },
+  {
+   "ask": "Who sends the delivery text messages?",
+   "new": "Delivery text messages are sent by Vonage after Twilio raised prices.",
+   "new_key": "delivery-sms",
+   "old": "Delivery text messages are sent by Twilio.",
+   "old_key": "sms-vendor"
+  }
+ ],
+ "controls": [
+  [
+   {
+    "ask": "What is the timeout for a checkout request?",
+    "key": "checkout-timeout",
+    "text": "The checkout request times out after 8 seconds."
+   },
+   {
+    "ask": "What is the timeout for a report request?",
+    "key": "report-timeout",
+    "text": "The report request times out after 90 seconds."
+   }
+  ],
+  [
+   {
+    "ask": "What iOS version does the iPhone app need?",
+    "key": "ios-minimum",
+    "text": "The iPhone app needs iOS 17 or newer."
+   },
+   {
+    "ask": "What iOS version does the iPad app need?",
+    "key": "ipad-minimum",
+    "text": "The iPad app needs iOS 18 or newer."
+   }
+  ],
+  [
+   {
+    "ask": "How many replicas does the production database have?",
+    "key": "prod-replicas",
+    "text": "The production database has three replicas."
+   },
+   {
+    "ask": "How many replicas does the staging database have?",
+    "key": "staging-replicas",
+    "text": "The staging database has one replica."
+   }
+  ],
+  [
+   {
+    "ask": "What does the invoice footer show?",
+    "key": "invoice-footer",
+    "text": "The invoice footer shows the VAT number."
+   },
+   {
+    "ask": "What does the receipt footer show?",
+    "key": "receipt-footer",
+    "text": "The receipt footer shows the return address."
+   }
+  ],
+  [
+   {
+    "ask": "Who manages the Oslo warehouse?",
+    "key": "oslo-manager",
+    "text": "The Oslo warehouse is managed by Ingrid."
+   },
+   {
+    "ask": "Who manages the Bergen warehouse?",
+    "key": "bergen-manager",
+    "text": "The Bergen warehouse is managed by Tomas."
+   }
+  ],
+  [
+   {
+    "ask": "How often does the company blog publish?",
+    "key": "blog-cadence",
+    "text": "The company blog publishes every second Thursday."
+   },
+   {
+    "ask": "How often does the company newsletter publish?",
+    "key": "newsletter-cadence",
+    "text": "The company newsletter publishes on the first of the month."
+   }
+  ],
+  [
+   {
+    "ask": "What languages is the admin panel available in?",
+    "key": "admin-locale",
+    "text": "The admin panel is available in English only."
+   },
+   {
+    "ask": "What languages is the shop panel available in?",
+    "key": "shop-locale",
+    "text": "The shop panel is available in English, French and Dutch."
+   }
+  ],
+  [
+   {
+    "ask": "What batch size does the customer import use?",
+    "key": "import-batch",
+    "text": "The customer import runs in batches of 500 rows."
+   },
+   {
+    "ask": "What batch size does the customer export use?",
+    "key": "export-batch",
+    "text": "The customer export runs in batches of 2000 rows."
+   }
+  ]
+ ],
+ "memories": [
+  {
+   "key": "api-style",
+   "text": "The public API speaks REST with JSON bodies, not GraphQL."
+  },
+  {
+   "key": "error-format",
+   "text": "Every API error returns a problem+json body with a trace id."
+  },
+  {
+   "key": "date-storage",
+   "text": "Store all timestamps in UTC and convert them only in the browser."
+  },
+  {
+   "key": "money-type",
+   "text": "Amounts of money are integers in cents, never floating point."
+  },
+  {
+   "key": "id-format",
+   "text": "New tables use UUIDv7 primary keys."
+  },
+  {
+   "key": "branch-names",
+   "text": "Feature branches start with the ticket number, such as 412-export."
+  },
+  {
+   "key": "review-count",
+   "text": "A pull request needs two approvals before it merges."
+  },
+  {
+   "key": "test-runner",
+   "text": "Frontend unit tests run on Vitest."
+  },
+  {
+   "key": "e2e-tool",
+   "text": "Browser tests are written in Playwright and run nightly."
+  },
+  {
+   "key": "log-format",
+   "text": "Services log one JSON object per line to standard output."
+  },
+  {
+   "key": "log-retention",
+   "text": "Application logs are kept for 45 days."
+  },
+  {
+   "key": "cache-ttl",
+   "text": "Product pages are cached for ten minutes at the edge."
+  },
+  {
+   "key": "image-format",
+   "text": "Uploaded photos are converted to WebP at quality 82."
+  },
+  {
+   "key": "upload-limit",
+   "text": "A single file upload may not exceed 25 MB."
+  },
+  {
+   "key": "password-rule",
+   "text": "Passwords need at least 14 characters and no composition rules."
+  },
+  {
+   "key": "session-length",
+   "text": "A signed-in session ends after 12 hours without activity."
+  },
+  {
+   "key": "mfa-staff",
+   "text": "Every staff account must use a hardware security key."
+  },
+  {
+   "key": "support-hours",
+   "text": "Support answers tickets from 08:00 to 18:00 Lisbon time on weekdays."
+  },
+  {
+   "key": "refund-window",
+   "text": "Customers can ask for a refund within 30 days of purchase."
+  },
+  {
+   "key": "invoice-day",
+   "text": "Invoices go out on the third business day of the month."
+  },
+  {
+   "key": "trial-length",
+   "text": "The free trial lasts 21 days and needs no card."
+  },
+  {
+   "key": "seat-minimum",
+   "text": "The team plan starts at five seats."
+  },
+  {
+   "key": "brand-color",
+   "text": "The primary brand color is #1F6F5C."
+  },
+  {
+   "key": "button-text",
+   "text": "Buttons use sentence case and start with a verb."
+  },
+  {
+   "key": "font-choice",
+   "text": "Headings are set in Fraunces and body text in Inter."
+  },
+  {
+   "key": "dark-mode",
+   "text": "Dark mode follows the operating system setting by default."
+  },
+  {
+   "key": "min-browser",
+   "text": "We support the last two versions of Safari, Chrome, Firefox and Edge."
+  },
+  {
+   "key": "feature-flags",
+   "text": "Feature flags live in flags.toml and are removed within 60 days."
+  },
+  {
+   "key": "secrets-store",
+   "text": "Production secrets are kept in the Vaultline manager, never in env files."
+  },
+  {
+   "key": "oncall-rotation",
+   "text": "The on-call rotation changes every Wednesday at noon."
+  },
+  {
+   "key": "incident-channel",
+   "text": "Incidents are run in the war-room channel with one named lead."
+  },
+  {
+   "key": "postmortem-due",
+   "text": "A postmortem is due within five working days of an incident."
+  },
+  {
+   "key": "backup-check",
+   "text": "A restored backup is tested on the first Monday of each quarter."
+  },
+  {
+   "key": "data-region",
+   "text": "European customer data stays in the Dublin region."
+  },
+  {
+   "key": "license-policy",
+   "text": "New dependencies must be MIT, BSD or Apache licensed."
+  },
+  {
+   "key": "dependency-bot",
+   "text": "Dependency updates are grouped into one pull request every Friday."
+  },
+  {
+   "key": "changelog-style",
+   "text": "The changelog lists user-visible changes only."
+  },
+  {
+   "key": "meeting-day",
+   "text": "No meetings are booked on Thursdays."
+  },
+  {
+   "key": "hiring-task",
+   "text": "The hiring exercise is paid and capped at three hours."
+  },
+  {
+   "key": "office-wifi",
+   "text": "The guest wifi in the Porto office is called Harborlight."
+  },
+  {
+   "key": "mascot-name",
+   "text": "The mascot is a heron named Pilot."
+  },
+  {
+   "key": "snack-order",
+   "text": "The snack order for the studio is placed on Mondays."
+  }
+ ],
+ "questions": [
+  {
+   "ask": "What protocol style does our public API use?",
+   "expect": "api-style"
+  },
+  {
+   "ask": "What should an API error response look like?",
+   "expect": "error-format"
+  },
+  {
+   "ask": "Which timezone do we save timestamps in?",
+   "expect": "date-storage"
+  },
+  {
+   "ask": "How are currency values represented in code?",
+   "expect": "money-type"
+  },
+  {
+   "ask": "What kind of primary key should a new table have?",
+   "expect": "id-format"
+  },
+  {
+   "ask": "How do I name a feature branch?",
+   "expect": "branch-names"
+  },
+  {
+   "ask": "How many approvals does a pull request need?",
+   "expect": "review-count"
+  },
+  {
+   "ask": "What do we run frontend unit tests with?",
+   "expect": "test-runner"
+  },
+  {
+   "ask": "When do the browser tests run?",
+   "expect": "e2e-tool"
+  },
+  {
+   "ask": "Where do services write their logs?",
+   "expect": "log-format"
+  },
+  {
+   "ask": "How long are application logs kept?",
+   "expect": "log-retention"
+  },
+  {
+   "ask": "How long is a product page cached?",
+   "expect": "cache-ttl"
+  },
+  {
+   "ask": "What happens to a photo after somebody uploads it?",
+   "expect": "image-format"
+  },
+  {
+   "ask": "What is the largest file a user can upload?",
+   "expect": "upload-limit"
+  },
+  {
+   "ask": "What are the requirements for a password?",
+   "expect": "password-rule"
+  },
+  {
+   "ask": "When does an idle user get signed out?",
+   "expect": "session-length"
+  },
+  {
+   "ask": "What second factor do employees need?",
+   "expect": "mfa-staff"
+  },
+  {
+   "ask": "When is the support team available?",
+   "expect": "support-hours"
+  },
+  {
+   "ask": "How long do customers have to ask for a refund?",
+   "expect": "refund-window"
+  },
+  {
+   "ask": "What day are invoices sent?",
+   "expect": "invoice-day"
+  },
+  {
+   "ask": "Do people need a credit card to start the trial?",
+   "expect": "trial-length"
+  },
+  {
+   "ask": "What is the smallest number of seats on the team plan?",
+   "expect": "seat-minimum"
+  },
+  {
+   "ask": "What is our primary brand color?",
+   "expect": "brand-color"
+  },
+  {
+   "ask": "How should I write the label on a button?",
+   "expect": "button-text"
+  },
+  {
+   "ask": "Which typeface do headings use?",
+   "expect": "font-choice"
+  },
+  {
+   "ask": "How does the app decide whether to show dark mode?",
+   "expect": "dark-mode"
+  },
+  {
+   "ask": "Which browsers do we support?",
+   "expect": "min-browser"
+  },
+  {
+   "ask": "Where are feature flags defined?",
+   "expect": "feature-flags"
+  },
+  {
+   "ask": "Where do production secrets live?",
+   "expect": "secrets-store"
+  },
+  {
+   "ask": "When does on-call hand over?",
+   "expect": "oncall-rotation"
+  },
+  {
+   "ask": "Where do we coordinate an incident?",
+   "expect": "incident-channel"
+  },
+  {
+   "ask": "How soon must a postmortem be finished?",
+   "expect": "postmortem-due"
+  },
+  {
+   "ask": "How often do we test restoring a backup?",
+   "expect": "backup-check"
+  },
+  {
+   "ask": "Where is European customer data stored?",
+   "expect": "data-region"
+  },
+  {
+   "ask": "Can I add a GPL library?",
+   "expect": "license-policy"
+  },
+  {
+   "ask": "When do dependency updates arrive?",
+   "expect": "dependency-bot"
+  }
+ ],
+ "version": "changed-decision-bench-v1"
+}
