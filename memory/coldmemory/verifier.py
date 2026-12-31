@@ -2575,7 +2575,27 @@ class Engine:
         def text(key):
             note = self.corpus.notes[key] if self.corpus.has(key) else None
             return "\n".join([note.title or "", *note.lines]) if note else ""
-        keep = keep_named(query, [text(h.key) for h in hits], [text(key) for key in stale])
+        texts = [text(h.key) for h in hits]
+        keep = keep_named(query, texts, [text(key) for key in stale])
+        # Parallel paths identify competing notes only when each title confirms its folder name.
+        asked = set(_WORD.findall(query.casefold()))
+        groups = defaultdict(dict)
+        for i, hit in enumerate(hits):
+            if not keep[i] or not texts[i]:
+                continue
+            note = self.corpus.notes[hit.key]
+            parts = note.rel.split("/")
+            title = set(_WORD.findall((note.title or "").casefold()))
+            for j, folder in enumerate(parts[:-1]):
+                name = folder.casefold()
+                if name in title:
+                    groups[note.source, tuple(parts[:j]), tuple(parts[j + 1:])][i] = name
+        for group in groups.values():
+            named = asked.intersection(group.values())
+            if named:
+                for i, name in group.items():
+                    if name not in named and named.isdisjoint(_WORD.findall(texts[i].casefold())):
+                        keep[i] = False
         return [h for h, kept in zip(hits, keep) if kept]
 
     def _subjects(self, query):

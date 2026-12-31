@@ -83,3 +83,26 @@ def test_notes_naming_the_asked_client_outrank_look_alike_clients(tmp_path):
     assert "Harbor Legal was discontinued" in answer, answer
     assert "Clients/Harbor Legal.md may be out of date" in answer, answer
     assert "weekly sync" in sources(answer)[0], answer
+
+
+def test_parallel_project_notes_respect_the_named_folder(tmp_path):
+    engine = build(tmp_path, {
+        "accounts/cedar/billing/cycle.md": "# Cedar billing cycle\n\nCedar invoices are due on Mondays.",
+        "accounts/flint/billing/cycle.md": "# Flint billing cycle\n\nFlint invoices are due on Fridays.",
+    })
+    answer = engine.ask("When are cedar invoices due?")
+    assert "Mondays" in answer and "Fridays" not in answer, answer
+    answer = engine.ask("When are Flint invoices due?")
+    assert "Fridays" in answer and "Mondays" not in answer, answer
+    for prompt in ("Compare Cedar and Flint invoices", "When are invoices due?"):
+        answer = engine.ask(prompt)
+        assert "Mondays" in answer and "Fridays" in answer, answer
+
+
+def test_parallel_project_notes_keep_cross_references(tmp_path):
+    engine = build(tmp_path, {
+        "cedar/renewal.md": "# Cedar renewal\n\nCedar renews in April.",
+        "flint/renewal.md": "# Flint renewal\n\nFlint shares the Cedar renewal deadline in April.",
+    })
+    answer = engine.ask("When is the Cedar renewal?")
+    assert "shares" in answer and "renews" in answer, answer
