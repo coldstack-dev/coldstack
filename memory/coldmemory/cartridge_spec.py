@@ -733,9 +733,9 @@ def _torn(fd):
     return bool(size) and os.pread(fd, 1, size - 1) != b"\n"
 
 
-def _append(home, row):
-    with open(os.open(home / "queue.jsonl", os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600), "ab") as out:
-        _check_private(home / "queue.jsonl")
+def _append(home, row, name="queue.jsonl"):
+    with open(os.open(home / name, os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600), "ab") as out:
+        _check_private(home / name)
         out.write((b"\n" if _torn(out.fileno()) else b"") + encode(row) + b"\n")
         out.flush()
         os.fsync(out.fileno())

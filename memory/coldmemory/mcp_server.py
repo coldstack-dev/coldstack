@@ -109,6 +109,13 @@ SCHEMAS = {tool["name"]: tool["inputSchema"] for tool in TOOLS}
 REMEMBER = _tool("memory_remember", "Save a fact to the owner's local notes now. The next memory_ask finds it with a "
                  "file:line quote; deleting the file forgets it. Secrets are redacted.", ["text"], read_only=False,
                  text=_text(4000), title={"type": "string", "minLength": 0, "maxLength": 200, "default": ""})
+PROPOSE = _tool("memory_propose_note", "Suggest a note for a writer to review. Works on read-only scopes. The notes do "
+                "not change until a writer approves it. Secrets are redacted.", ["title", "body", "target_path"],
+                read_only=False, title=_text(200), body=_text(8000),
+                target_path={**_text(300), "description": "Relative .md path inside the notes folder"},
+                source={"type": "string", "minLength": 0, "maxLength": 1000, "default": "",
+                        "description": "Where the fact comes from, such as file:line or a link"},
+                cartridge={**_text(64), "default": "auto"})
 RECORD_TOOLS = [
     _tool("memory_brief", "Quote current rules and locked decisions.", max_tokens=_number(1, 4000, BRIEF_TOKENS)),
     _tool("memory_query", "Count and list records that meet every condition, with a file:line per item. Reads the "
@@ -610,7 +617,8 @@ def resolve_unsigned(store, scopes, trust_keys=(), local_unsigned=False, require
 def _with_scope(tool, names):
     """A copy of a search tool that takes a scope, offered only when a server mounts more than one scope."""
     schema = tool["inputSchema"]
-    scope = {**_text(64), "description": "Search only this mounted scope: " + ", ".join(names)}
+    scope = {**_text(64), "description": ("Add to" if tool is PROPOSE else "Search only") + " this mounted scope: "
+             + ", ".join(names)}
     return {**tool, "inputSchema": {**schema, "properties": {**schema["properties"], "scope": scope}}}
 
 
@@ -637,9 +645,12 @@ class Server:
         self.allowed_scopes = None if allowed_scopes is None else frozenset(allowed_scopes)
         self.stack = parse_stack(scopes or ("private",))
         self.store, self.scopes = store, tuple(s.name for s in self.stack)
+        self.actor = role or "mcp"
         offered = (TOOLS + [REMEMBER] if auto_save else TOOLS) + [t for t in RECORD_TOOLS if t["name"] in (tools or ())]
         if tools is not None and COMPACT["name"] in tools:
             offered = offered + [COMPACT]
+        if tools and PROPOSE["name"] in tools:
+            offered = offered + [PROPOSE]
         if tools and DECIDE["name"] in tools:
             if not local_unsigned or self.allowed_scopes is not None:
                 raise ValueError("memory_decide needs an unrestricted local unsigned private store")
@@ -649,7 +660,7 @@ class Server:
             raise ValueError(f"unknown tools: {', '.join(sorted(unknown))}"
                              + (" (memory_remember needs --auto-save)" if "memory_remember" in unknown else ""))
         stacked = len(self.stack) > 1 or self.stack[0].mode != "auto"
-        self.tools = [_with_scope(tool, self.scopes) if stacked and tool["name"] in ("memory_ask", "memory_locate", "memory_query", "memory_resolve")
+        self.tools = [_with_scope(tool, self.scopes) if stacked and tool["name"] in ("memory_ask", "memory_locate", "memory_query", "memory_resolve", "memory_propose_note")
                       else tool for tool in offered if tools is None or tool["name"] in tools]
         self.schemas = {tool["name"]: tool["inputSchema"] for tool in self.tools}
         if local_unsigned and (trust_keys or self.scopes != ("private",)):
@@ -1037,6 +1048,14 @@ class Server:
         folder = ledger.book(self.store, "private")
         return json.dumps(ledger.as_dict(ledger.decide(folder, key, text, author="mcp"), folder))
 
+    def memory_propose_note(self, title, body, target_path, source="", cartridge="auto", scope=None):
+        from .proposals import propose
+
+        scope = self._tiers(scope or self.scopes[0])[0][0]
+        row = propose(self.store, scope, title, body, target_path, source, actor=self.actor, cartridge=cartridge)
+        return (f"Proposal {row['proposal_id']} for {row['target_path']} in {scope} is {row['status']}. "
+                "memory_ask finds it only after a writer approves it.")
+
     def memory_remember(self, text, title=""):
         from .auto_save import remember
         return remember(self.store, text, title)
@@ -1356,8 +1375,8 @@ def main(argv=None):
                              "trust key and no signed bundle in the store)")
     parser.add_argument("--require-signed", "--signed", action="store_true",
                         help="never fall back to the unsigned private default")
-    parser.add_argument("--tools", type=lambda text: text.split(","), help="comma-separated tools to serve (default: all except coldmemory_compact_session, "
-                                                                     "which is served only when named)")
+    parser.add_argument("--tools", type=lambda text: text.split(","), help="comma-separated tools to serve (default: all except coldmemory_compact_session and memory_propose_note, "
+                                                                     "which are served only when named)")
     parser.add_argument("--role", help="serve only the scopes this role may read, writable only where it may write")
     parser.add_argument("--rbac", metavar="POLICY", help="access policy file (default: STORE/_ledger/rbac.json)")
     parser.add_argument("--auto-save", action="store_true",
