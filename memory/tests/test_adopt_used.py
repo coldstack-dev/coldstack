@@ -37,6 +37,77 @@ def note(root, rel, text):
     return path
 
 
+def snapshot(root):
+    return {p: (p.stat().st_ino, p.stat().st_mtime_ns, p.stat().st_ctime_ns, p.read_bytes() if p.is_file() else None)
+            for p in root.rglob("*")}
+
+
+def test_adopt_dry_run_matches_inbox_without_writing(tmp_path, store, capsys):
+    address = "nobody" + "@" + "invalid.example"
+    secret = "ghp_" + "A1b2C3d4E5" * 3
+    note(tmp_path, ".claude/projects/one/memory/launch.md", f"Launch on Tuesday.\n{address}\n{secret}")
+    note(tmp_path, f".codex/memory/{address}.md", "source: user\nKeep [REDACTED] in place.")
+    note(tmp_path, ".codex/memories/empty.md", " ")
+    note(tmp_path, ".codex/memories/ignore.txt", "Ignored")
+    settings = note(tmp_path, ".claude/settings.json", '{"autoMemoryEnabled": true, "other": "private value"}')
+    note(tmp_path, ".codex/config.toml", "[memories]\nuse_memories = true\n")
+    before = snapshot(tmp_path)
+    plain = cli(capsys, "adopt", "--dry-run")
+    assert "would_queue=2" in plain and "native_settings_would_update=0" in plain
+    assert snapshot(tmp_path) == before
+    args = ["adopt", "--dry-run", "--disable-native"]
+    text = cli(capsys, *args, "--format", "text")
+    raw = cli(capsys, *args, "--format", "json")
+    assert snapshot(tmp_path) == before
+    assert all(word not in plain + text + raw for word in (secret, address, "private value"))
+    report = json.loads(raw)
+    assert report["dry_run"] and report["would_queue"] == 2 and report["duplicates_skipped"] == 0
+    assert report["files_scanned"] == 3 and report["skipped"] == 1 and report["redactions"] == 3
+    assert report["native_settings_would_update"] == 1
+    assert report["guidance"] in text and "would update" in text and "Codex (manual)" in text
+    for row in report["proposals"]:
+        assert all(row[k] in text for k in ("proposal_id", "title", "target_path", "source", "body"))
+    real = json.loads(cli(capsys, "adopt", "--disable-native", "--format", "json"))
+    rows = proposals.listing(store, "private")
+    assert real["proposals"] == [r["proposal_id"] for r in rows]
+    assert report["proposals"] == [{k: v for k, v in r.items() if k != "timestamp"} for r in rows]
+    assert json.loads(settings.read_text())["autoMemoryEnabled"] is False
+    before = snapshot(tmp_path)
+    again = json.loads(cli(capsys, *args, "--json"))
+    assert again["duplicates_skipped"] == 2 and again["proposals"] == []
+    assert again["would_queue"] == again["redactions"] == again["native_settings_would_update"] == 0
+    assert snapshot(tmp_path) == before
+
+
+def test_adopt_dry_run_skips_settled_notes_and_previews_edits(tmp_path, store, capsys):
+    path = note(tmp_path, "native/a.md", "Original")
+    args = ["adopt", "--claude-dir", tmp_path / "native", "--json"]
+    ident, = json.loads(cli(capsys, *args))["proposals"]
+    cli(capsys, "proposals", "reject", ident)
+    os.utime(path, (1, 1))
+    dry = [*args, "--dry-run", "--disable-native"]
+    before = snapshot(tmp_path)
+    result = json.loads(cli(capsys, *dry))
+    assert result["duplicates_skipped"] == 1 and result["would_queue"] == 0
+    assert "would create" in result["guidance"] and result["native_settings_would_update"] == 1
+    assert snapshot(tmp_path) == before
+    path.write_text("Edited", encoding="utf-8")
+    before = snapshot(tmp_path)
+    updated = json.loads(cli(capsys, *dry))
+    assert updated["would_queue"] == 1 and updated["proposals"][0]["body"] == "Edited"
+    assert snapshot(tmp_path) == before
+
+
+def test_adopt_dry_run_honors_pending_limit(tmp_path, store, monkeypatch):
+    monkeypatch.setattr(proposals, "MAX_PENDING", 1)
+    note(tmp_path, ".codex/memory/a.md", "First")
+    note(tmp_path, ".codex/memory/b.md", "Second")
+    before = snapshot(tmp_path)
+    with pytest.raises(SystemExit, match="waiting for review"):
+        main(["adopt", "--dry-run", "--disable-native"])
+    assert snapshot(tmp_path) == before
+
+
 def test_adopt_defaults_provenance_redaction_and_approval(tmp_path, store, capsys):
     secret = "ghp_" + "A1b2C3d4E5" * 3
     address = "nobody" + "@" + "invalid.example"
@@ -113,6 +184,10 @@ def test_adopt_honors_access_policy(tmp_path, store, capsys):
     args = ["adopt", "--codex-dir", str(tmp_path / "inbox")]
     with pytest.raises(SystemExit, match="role"):
         main(args)
+    with pytest.raises(SystemExit, match="role"):
+        main([*args, "--dry-run"])
+    preview = json.loads(cli(capsys, *args, "--dry-run", "--json", "--role", "reader"))
+    assert preview["proposals"][0]["actor"] == "reader"
     assert not (store / "_proposals").exists()
     cli(capsys, *args, "--role", "reader")
     assert proposals.listing(store, "private")[0]["actor"] == "reader"
@@ -145,6 +220,8 @@ def test_disable_only_explicit_atomic_and_idempotent(tmp_path, store, capsys):
 @pytest.mark.parametrize("bad", ["{", "[]", "", "null", '{"size":NaN}'])
 def test_settings_bad_json_is_preserved(tmp_path, store, bad):
     path = note(tmp_path, "conf/settings.json", bad)
+    with pytest.raises(SystemExit):
+        main(["adopt", "--settings-path", str(path), "--disable-native", "--dry-run"])
     with pytest.raises(SystemExit):
         main(["adopt", "--settings-path", str(path), "--disable-native"])
     assert path.read_text() == bad and list(path.parent.iterdir()) == [path]

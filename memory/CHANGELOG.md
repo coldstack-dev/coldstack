@@ -1,5 +1,11 @@
 # ColdMemory release notes
 
+## 0.7.7 (unreleased)
+
+- **Preview native memory imports.** `coldmemory adopt` queues Claude Code and Codex Markdown notes in the Proposal Inbox for review. Run `coldmemory adopt --dry-run` to see the redacted proposals and duplicate counts without writing files. Add `--disable-native` to preview the Claude Code settings change. Codex settings remain manual. Both text and JSON output are available.
+- **Inspect session citations.** `coldmemory used` lists the decision keys and file and line citations supplied to the latest recorded hook session. Use `--last 5 --format json` for the last five prompt turns. The receipt shows what the agent received and cannot establish what influenced its answer.
+- **Separate similar projects.** In Memory Arena, the share of answers free of cross-project look-alikes rose from 12/30 (40%) to 30/30 (100%). ColdMemory retrieved all 30 requested facts, passed 500/500 rule checks after context resets and surfaced stale rules in 0/500 checks.
+
 ## 0.7.6 (2026-12-31)
 
 - **Stale rules.** The prompt hook now checks “Related prior notes”, archive quotes and earlier messages for replaced or withdrawn rules, including rules in headings and filename stems. In Memory Arena, ColdMemory passed 500/500 after context resets (100%), with stale rules in 0/500 answers (0%).

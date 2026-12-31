@@ -1,4 +1,4 @@
-"""v0.7.6 release hygiene: package/registry/plugin versions stay in sync and README documents OS-user scope boundary."""
+"""v0.7.7 release hygiene: package/registry/plugin versions stay in sync and README documents OS-user scope boundary."""
 
 import json
 from pathlib import Path
@@ -9,13 +9,13 @@ ROOT = Path(__file__).resolve().parent.parent
 def test_versions_are_in_sync():
     import coldmemory
 
-    assert coldmemory.__version__ == "0.7.6"
+    assert coldmemory.__version__ == "0.7.7"
     manifest = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
-    assert manifest["version"] == "0.7.6"
-    assert [pkg["version"] for pkg in manifest["packages"]] == ["0.7.6"]
+    assert manifest["version"] == "0.7.7"
+    assert [pkg["version"] for pkg in manifest["packages"]] == ["0.7.7"]
     assert "local-first" not in manifest["description"].lower()
     plugin = (ROOT / "integrations/hermes/coldmemory/plugin.yaml").read_text(encoding="utf-8")
-    assert "version: 0.7.6" in plugin
+    assert "version: 0.7.7" in plugin
 
 
 def test_readme_documents_wsl_and_os_user_scope_boundary():

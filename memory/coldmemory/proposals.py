@@ -29,12 +29,13 @@ MAX_PENDING = 500
 UNHASHED = ("proposal_id", "timestamp", "status", "decision")
 
 
-def _inbox(store, scope):
+def _inbox(store, scope, *, create=True):
     home = Path(store).expanduser().absolute()
     spec._check_private(home, directory=True)
     for part in (FOLDER, spec.slug(scope)):
         home = home / part
-        home.mkdir(mode=0o700, exist_ok=True)
+        if create:
+            home.mkdir(mode=0o700, exist_ok=True)
         spec._check_private(home, directory=True)
     return home
 
@@ -158,25 +159,41 @@ def propose(store, scope, title, body, target_path, source="", *, actor, cartrid
     return _submit(store, scope, row, actor, cartridge)
 
 
-def _submit(store, scope, row, actor, cartridge):
+def _snapshot(store, scope):
+    """Read the append-only inbox without creating folders or a lock file."""
+    try:
+        return _read(_inbox(store, scope, create=False))
+    except FileNotFoundError:
+        return {}
+
+
+def _stage(entries, row):
+    if known := entries.get(row["proposal_id"]):
+        return known
+    if "provenance" in row:
+        for old in entries.values():
+            if (old.get("provenance") and all(old.get(k) == row[k] for k in ("cartridge", "target_path", "body"))
+                    and _sound(old, row["scope"])):
+                return old
+    if sum(e["status"] == "pending" for e in entries.values()) >= MAX_PENDING:
+        raise ValueError(f"{MAX_PENDING} proposals are waiting for review; settle some first")
+    entries[row["proposal_id"]] = row
+    return row
+
+
+def _submit(store, scope, row, actor, cartridge, *, preview=None):
     bundle = _bundle(store, scope, cartridge)
     row |= {"actor": _line(actor), "scope": scope, "cartridge": bundle.id,
             "base_sha256": _sha(_current(_vault(bundle), row["target_path"]))}
     row |= {"proposal_id": _id(row), "timestamp": ledger.now_iso(), "status": "pending"}
+    if preview is not None:
+        return _stage(preview, row)
     home = _inbox(store, scope)
     with spec._locked(home):
-        entries = _read(home)
-        if known := entries.get(row["proposal_id"]):
-            return known
-        if "provenance" in row:
-            for old in entries.values():
-                if (old.get("provenance") and all(old.get(k) == row[k] for k in ("cartridge", "target_path", "body"))
-                        and _sound(old, scope)):
-                    return old
-        if sum(e["status"] == "pending" for e in entries.values()) >= MAX_PENDING:
-            raise ValueError(f"{MAX_PENDING} proposals are waiting for review; settle some first")
-        spec._append(home, row, FILE)
-    return row
+        saved = _stage(_read(home), row)
+        if saved is row:
+            spec._append(home, row, FILE)
+        return saved
 
 
 def listing(store, scope):
@@ -383,9 +400,11 @@ def register(commands):
     from . import adopt
     sub = common(commands.add_parser("adopt", help="queue native agent notes for review, preview settings changes",
                                      allow_abbrev=False, description=(
-        "Queue Claude Code and Codex Markdown notes as proposals. The settings change is a dry run unless "
-        "you pass --disable-native. Review each note with coldmemory proposals show before approving it.")))
+        "Queue Claude Code and Codex Markdown notes as proposals. Preview the import with --dry-run. "
+        "Only --disable-native changes Claude Code settings. Codex settings are always manual.")))
     sub.set_defaults(run=adopt.run)
+    sub.add_argument("--dry-run", action="store_true", help="show redacted proposals and settings without writing files")
+    sub.add_argument("--format", choices=("text", "json"), default="text")
     sub.add_argument("--id", default="auto", help="destination cartridge")
     sub.add_argument("--claude-dir", type=Path, help="Claude projects or memory folder (scan only explicit roots)")
     sub.add_argument("--codex-dir", type=Path, help="Codex home or memory folder (scan only explicit roots)")

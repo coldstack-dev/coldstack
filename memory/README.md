@@ -58,7 +58,17 @@ coldmemory doctor                         # verifies Python, git, 0700 store, bu
 
 ### Review auto-memory
 
-After indexing your notes folder, run these commands. If your installed CLI lacks `adopt` or `used`, use the source checkout instructions below.
+After indexing your notes folder, preview the import with `coldmemory adopt --dry-run`. If your installed CLI lacks `--dry-run`, `adopt` or `used`, use the source checkout instructions below.
+
+The preview shows each new proposal with recognized secrets and email addresses redacted. Other private details can remain. It counts Markdown files scanned, duplicates skipped and new redactions in the proposed bodies and source paths. Use `--format json` for machine-readable output or `--format text` for the default display. A dry run writes no files, even with `--disable-native`.
+
+```bash
+coldmemory adopt --dry-run --disable-native --format json
+```
+
+The settings count is one if Claude Code settings would be created or updated, and zero if they are already disabled or you omit `--disable-native`. Codex settings are always manual.
+
+When you're ready to queue the proposals, run the following commands.
 
 ```bash
 coldmemory adopt
@@ -69,7 +79,7 @@ coldmemory proposals approve ID
 
 Replace `ID` with an ID from the list. Read each note before approving it. To skip a note, use `coldmemory proposals reject ID`.
 
-By default, `adopt` reads Markdown files from `~/.claude/projects/*/memory/`, `~/.codex/memories/` and `~/.codex/memory/`. To import just one project, pass its memory folder with `--claude-dir` or `--codex-dir`. ColdMemory redacts recognized secrets and email addresses before saving suggestions in the [Proposal Inbox](#proposal-inbox). Other private details can remain. The original files stay in place and only approved notes enter your vault.
+By default, `adopt` reads Markdown files from `~/.claude/projects/*/memory/`, `~/.codex/memories/` and `~/.codex/memory/`. To import just one project, pass its memory folder with `--claude-dir` or `--codex-dir`. ColdMemory saves the redacted suggestions in the [Proposal Inbox](#proposal-inbox). The original files stay in place and only approved notes enter your vault.
 
 **Turning off native memory is optional.** A plain `adopt` queues proposals and previews settings changes. `coldmemory adopt --disable-native` backs up existing Claude Code settings before setting `autoMemoryEnabled` to `false`. For Codex, follow the printed instructions to change the settings manually.
 
@@ -458,7 +468,7 @@ The server also answers MCP `resources/list` and `resources/read` for three read
 
 ### Optional CPU hybrid retrieval
 
-Search is pure Python by default and needs no extra packages. To add a local dense index, install the optional extra from `coldstack/memory` with `pip install ".[hybrid]"` (for the 0.7.6 package use `pip install "coldmemory[hybrid]==0.7.6"`, which includes the `tokenizers<1` constraint), download an ONNX embedding model with its `tokenizer.json`, and set these variables in the server environment:
+Search is pure Python by default and needs no extra packages. To add a local dense index, install the optional extra from `coldstack/memory` with `pip install ".[hybrid]"` (once 0.7.7 is published, use `pip install "coldmemory[hybrid]==0.7.7"`, which includes the `tokenizers<1` constraint), download an ONNX embedding model with its `tokenizer.json`, and set these variables in the server environment:
 
 | Variable | Effect |
 |---|---|
