@@ -6,7 +6,7 @@ import struct
 import threading
 import urllib.error
 import urllib.parse
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
@@ -279,19 +279,24 @@ def file_server():
             self.send_response(206)
             self.send_header("Content-Range", f"bytes {start}-{start + len(body) - 1}/{len(data)}")
             self.send_header("Content-Length", str(len(body)))
+            # The client can finish reading before write() returns.
+            srv.sent += body
             self.end_headers()
             self.wfile.write(body)
-            srv.sent += body
 
         def log_message(self, *args):
             pass
 
-    server = ThreadingHTTPServer(("localhost", 0), Handler)
+    server = HTTPServer(("localhost", 0), Handler)
     server.ranges, server.sent = [], bytearray()
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield server
-    server.shutdown()
-    server.server_close()
+    thread = threading.Thread(target=server.serve_forever)
+    thread.start()
+    try:
+        yield server
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
 
 
 def scan_served(server, data):

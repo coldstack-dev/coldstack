@@ -4,6 +4,7 @@ Every test here keeps parsed files at once instead of after two seconds, the har
 counted, not timed, so a busy machine cannot fail these."""
 import gc
 import json
+import multiprocessing
 import os
 import random
 import subprocess
@@ -313,8 +314,17 @@ def test_opening_hundreds_of_vaults_keeps_only_the_latest_few(folder, tmp_path):
     assert len(ledger._vaults) == 32
 
 
-def test_the_bytes_kept_for_all_vaults_together_stay_under_one_limit(folder, tmp_path, monkeypatch):
-    monkeypatch.setattr(ledger, "KEPT_BYTES", 1 << 19, raising=False)
+def test_the_bytes_kept_for_all_vaults_together_stay_under_one_limit(folder, tmp_path):
+    # Interning vault paths can resize the entire test process's string table during tracing.
+    process = multiprocessing.get_context("spawn").Process(target=_check_vault_memory, args=(tmp_path, ledger.SETTLED_NS))
+    process.start()
+    process.join()
+    assert process.exitcode == 0
+
+
+def _check_vault_memory(tmp_path, settled_ns):
+    ledger.SETTLED_NS = settled_ns
+    ledger.KEPT_BYTES = 1 << 19
     tracemalloc.start()
     try:
         for number in open_vaults(tmp_path, 120, "word " * 2_000):
