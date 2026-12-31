@@ -4,6 +4,8 @@
 
 When a new chat starts, your agent can forget a decision or repeat an old rule. ColdMemory gives it the latest decision you recorded and quotes the lines that support an answer. It reads your notes and code from disk so you can check the current text at the cited file and line. A weak match can miss the answer. If there is no verified match, check the source directly.
 
+**Switching from Claude Code or Codex auto-memory?** [Review notes with `coldmemory adopt` and inspect the last session with `coldmemory used`](#review-auto-memory). See [how ColdMemory compared with a flat log and memory off](#memory-arena).
+
 - **It works today without a GPU.** Disk search and live `file:line` verification are the default.
 - **This public package has no training code.** It indexes, searches, and serves notes from disk using pure Python stdlib, and it can load a pre-built cartridge you already have. Cartridge training lives in the private factory build only and is not included in the public PyPI package.
 - **It needs** Linux, macOS, or Windows (via WSL), Python 3.11 or newer (tested on 3.14.4), `git`, and `openssl` for signing. The package uses only the Python standard library (`dependencies = []`). On Windows, run ColdMemory inside WSL (native `cmd.exe`/PowerShell exits cleanly because ColdMemory enforces POSIX `0700`/`0600` store permissions).
@@ -53,6 +55,38 @@ coldmemory sync-links                     # opt-in: saved links -> local cited n
 coldmemory snapshot create --out backup.cmbackup.tar.gz   # SHA-256-checked store backup; snapshot verify FILE checks every byte; snapshot restore FILE --target DIR (--force keeps the old store until the new one verifies)
 coldmemory doctor                         # verifies Python, git, 0700 store, bundles, llm-wiki freshness, and live memory_ask
 ```
+
+### Review auto-memory
+
+After indexing your notes folder, run these commands. If your installed CLI lacks `adopt` or `used`, use the source checkout instructions below.
+
+```bash
+coldmemory adopt
+coldmemory proposals list
+coldmemory proposals show ID
+coldmemory proposals approve ID
+```
+
+Replace `ID` with an ID from the list. Read each note before approving it. To skip a note, use `coldmemory proposals reject ID`.
+
+By default, `adopt` reads Markdown files from `~/.claude/projects/*/memory/`, `~/.codex/memories/` and `~/.codex/memory/`. To import just one project, pass its memory folder with `--claude-dir` or `--codex-dir`. ColdMemory redacts recognized secrets and email addresses before saving suggestions in the [Proposal Inbox](#proposal-inbox). Other private details can remain. The original files stay in place and only approved notes enter your vault.
+
+**Turning off native memory is optional.** A plain `adopt` queues proposals and previews settings changes. `coldmemory adopt --disable-native` backs up existing Claude Code settings before setting `autoMemoryEnabled` to `false`. For Codex, follow the printed instructions to change the settings manually.
+
+After a session with ColdMemory hooks enabled, run `coldmemory used` to see the decision keys and exact `file:line` citations injected in the latest recorded session for this store and scope. The receipt shows what the agent received. It cannot tell you which memories influenced the answer. Use `coldmemory used --last 5 --format json` for the last five prompt turns across sessions.
+
+### Memory Arena
+
+The [2026-12-31 benchmark](https://github.com/coldstack-dev/coldstack/blob/main/benchmarks/memory-arena/results/baselines-2026-12-31/LEADERBOARD.md) scored the text supplied to an agent after 500 context resets and on 30 fact questions. It ran no model. The flat log supplies the last 25,000 bytes of an append-only Markdown file. Neither control runs Claude Code or Codex.
+
+| Measure | ColdMemory | Flat auto-memory | Memory off |
+| --- | ---: | ---: | ---: |
+| Rule checks passed after reset | 500/500 (100%) | 112/500 (22.4%) | 40/500 (8%) |
+| Resets showing stale rules | 0/500 | 388/500 | 0/500 |
+| Requested facts found | 30/30 | 0/30 | 0/30 |
+| Answers free of cross-project look-alikes | 30/30 (100%) | 30/30 (100%) | 30/30 (100%) |
+
+With memory off, the agent receives nothing. That passes all 40 checks for dropped rules and excludes every look-alike, even though the agent gets none of the requested facts. Keep each client's notes in a separate store.
 
 ### Upgrade or uninstall in a virtual environment
 
@@ -420,7 +454,7 @@ Pass `--tools memory_ask` (a comma-separated list) to serve only some tools. The
 
 The server also answers MCP `resources/list` and `resources/read` for three read-only resources, without adding any tool: `coldmemory://rules` (standing rules in force now), `coldmemory://decisions` (ledger decisions in force now, each with the versions it replaced) and `coldmemory://projects/<stream>` (one live card). For rules and decisions the auto scopes decide first, in stack order, as in `memory_ask`; a fallback scope fills in only a key no auto scope holds, and an explicit scope is never read, so even a locked decision there never replaces an auto one. Project resources are served only by a local unsigned server, started with `--local-unsigned` or by the zero-flag default for an eligible private store (one `private` scope, no `--trust-key`, no `--require-signed`); a signed server never lists or serves them. A project resource shows only quotes whose file:line was checked against disk at that moment; a note with no source file to check is left out, and the header says how many were left out. Each read comes from disk at that moment, keeps only the scopes the server or its `--role` may read, and removes secrets; a card whose id holds a secret is never listed. A missing or non-text `uri` gets error -32602 (invalid params); any unknown, forbidden or malformed URI text gets the same -32002 `resource not found` error.
 
-`coldmemory mcp` takes the same arguments as `python3 -m coldmemory.mcp_server`. The server uses stdio, so it opens no port. It connects to nothing unless you choose `--backend llama-server`, which accepts only `http://127.0.0.1:PORT`.
+`coldmemory mcp` takes the same arguments as `python3 -m coldmemory.mcp_server`. The server uses stdio, so it opens no port. Only `--backend llama-server` makes a connection. It requires an HTTP URL with the numeric IPv4 loopback address and an explicit port. Run `coldmemory mcp --help` for the exact `--url` format.
 
 ### Optional CPU hybrid retrieval
 
@@ -479,7 +513,7 @@ The public PyPI/open-core package does not include cartridge training code (trai
 coldmemory activate --store ~/.local/share/coldmemory --id obsidian --revision "${REVISION:?Set REVISION to your signed revision ID}"
 ```
 
-Add `--backend llama-server --url http://127.0.0.1:8090` to the client's server arguments when serving that cartridge. If a previous revision exists, run `coldmemory activate --store ~/.local/share/coldmemory --id obsidian` to return to it.
+Add `--backend llama-server --url URL` to the client's server arguments. Replace `URL` with the loopback URL shown by `coldmemory mcp --help`, using your server's port. If a previous revision exists, run `coldmemory activate --store ~/.local/share/coldmemory --id obsidian` to return to it.
 
 ## Refreshing your index
 
