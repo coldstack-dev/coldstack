@@ -16,6 +16,7 @@ FOLDER = "_events"
 SUFFIXES = (".jsonl", ".log", ".md", ".txt")
 MAX_BYTES = 8 << 20
 MAX_LINE = 4096
+BLOCK = 1 << 18
 MAX_FILES = 2000
 QUOTE_CHARS = 300
 _ESCAPE = re.compile(r'\\(?:u([0-9a-fA-F]{4})|(.))|"')
@@ -62,12 +63,45 @@ def _files(root, deadline):
     return [path for _, path in sorted(found, reverse=True)]
 
 
+def _blocks(path, room):
+    """(bytes read so far, whole lines) for each block of a file, up to room bytes. A line cut off by room is left out."""
+    read = 0
+    with open(path, "rb") as handle:
+        while read <= room and (block := handle.read(min(BLOCK, room - read + 1))):
+            if not block.endswith(b"\n"):
+                block += handle.readline(max(room - read - len(block) + 1, 0))
+            read += len(block)
+            if read > room:
+                block = block[:len(block) - (read - room)]
+                block = block[:block.rfind(b"\n") + 1]
+            yield read, block
+
+
+def _matches(block, wanted, need):
+    """(score, line index, line) for each line of the block that holds at least need of the wanted words and is not
+    longer than MAX_LINE."""
+    text = block.decode("utf-8", "replace").lower()
+    held = [word for word in wanted if word in text]
+    if len(held) < need:
+        return
+    lines = block.split(b"\n")
+    last = len(lines) - 1
+    for index, line in enumerate(text.split("\n")):
+        score = 0
+        for word in held:
+            score += word in line
+        if score >= need and len(lines[index]) < MAX_LINE:
+            yield score, index, lines[index] + (b"\n" if index < last else b"")
+
+
 def search(store, query, *, limit=3, budget_ms=SAFETY_MS, max_bytes=MAX_BYTES):
     """Up to limit {"ref", "quote"} hits whose line holds most of the query's terms, best first."""
     from . import ledger
     from .redact import scrub
     from .verifier import terms
 
+    if limit <= 0:
+        return []
     outdated = ledger.out_of_force(ledger.book(Path(store).expanduser(), "private"))
     wanted = sorted(set(terms(query)))
     root = Path(store).expanduser().absolute() / FOLDER
@@ -75,32 +109,31 @@ def search(store, query, *, limit=3, budget_ms=SAFETY_MS, max_bytes=MAX_BYTES):
         return []
     need = max(min(2, len(wanted)), math.ceil(len(wanted) * 0.6))
     deadline = time.perf_counter() + budget_ms / 1000
-    read, hits = 0, []
+    read, seen, best = 0, 0, []
     for path in _files(root, deadline):
+        number, done = 1, 0
         try:
-            with open(path, "rb") as handle:
-                number, skipping = 1, False
-                while raw := handle.readline(MAX_LINE):
-                    read += len(raw)
-                    if read > max_bytes or time.perf_counter() > deadline:
+            for done, block in _blocks(path, max_bytes - read):
+                for score, index, raw in _matches(block, wanted, need):
+                    if time.perf_counter() > deadline:
                         break
-                    ended = raw.endswith(b"\n")
-                    whole = not skipping and (ended or len(raw) < MAX_LINE)
-                    line = raw.decode("utf-8", "replace").lower() if whole else ""
-                    score = sum(word in line for word in wanted)
-                    if score >= need and not _repeats(outdated, scrub(raw.decode("utf-8", "replace"))):
-                        hits.append((score, -len(hits), path, number, raw))
-                    skipping, number = not ended, number + ended
+                    seen += 1
+                    if (len(best) < limit or score > best[-1][0]) and not _repeats(
+                            outdated, scrub(raw.decode("utf-8", "replace"))):
+                        best = sorted([*best, (score, -seen, path, number + index, raw)], reverse=True)[:limit]
+                if time.perf_counter() > deadline:
+                    break
+                number += block.count(b"\n")
         except OSError:
-            continue
+            pass
+        read += done
         if read > max_bytes or time.perf_counter() > deadline:
             break
     if time.perf_counter() > deadline:
         print(NOTICE, file=sys.stderr)
-    hits.sort(reverse=True)
     return [{"ref": f"{path.relative_to(root.parent)}:{number}",
              "quote": scrub(" ".join(raw.decode("utf-8", "replace").split()))[:QUOTE_CHARS]}
-            for _, _, path, number, raw in hits[:limit]]
+            for _, _, path, number, raw in best]
 
 
 def render(hits):

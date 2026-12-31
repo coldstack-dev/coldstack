@@ -1,4 +1,5 @@
 """Owner-only controls for explicit private ledger keys and their witnessed copies."""
+import copy
 import hashlib
 import json
 from pathlib import Path
@@ -9,12 +10,15 @@ STATE = "memory-controls.json"
 
 
 def policy(folder):
-    path = Path(folder) / STATE
+    """The controls of one ledger folder. Callers must not change them."""
     try:
-        ledger._check_private(path)
+        return ledger._kept(Path(folder) / STATE, _load)
     except FileNotFoundError:
         return {}
-    rules = json.loads(path.read_text(encoding="utf-8"))
+
+
+def _load(_, text):
+    rules = json.loads(text)
     if not isinstance(rules, dict) or any(not ledger.KEY.fullmatch(k) or not isinstance(v, dict)
                                           or v.get("mode") not in ("incognito", "forget", "withhold")
                                           for k, v in rules.items()):
@@ -37,28 +41,45 @@ def skip_capture(blocks, text):
 
 
 def blocker(folder):
-    """A test for text a control hides: it names the key, is a known copy, or repeats the hidden words anywhere."""
+    """A test for text a control hides: it names the key, is a known copy, or repeats the hidden words anywhere.
+    Two tests with an equal basis() answer alike."""
     rules, repeats = policy(folder), ledger.out_of_force(folder, controlled=True)
-    return lambda text: bool(rules and isinstance(text, str) and text) and (blocked(rules, text) or repeats(text))
+    hashes = _hashes(rules)
+
+    def test(text):
+        return bool(rules and isinstance(text, str) and text) and (blocked(rules, text, hashes) or repeats(text))
+    test.basis = lambda: (rules, repeats.basis()) if rules else ()
+    return test
 
 
-def blocked(rules, text):
+def _hashes(rules):
+    return {digest for rule in rules.values() for digest in rule["hashes"]}
+
+
+def blocked(rules, text, hashes=None):
     if not rules or not isinstance(text, str) or not text:
         return False
     if any(item.partition(":")[0].strip().lower() in rules for item, _ in ledger.marked(text)):
         return True
-    digests = _digests(text)
-    return any(not digests.isdisjoint(rule["hashes"]) for rule in rules.values())
+    return not _digests(text).isdisjoint(_hashes(rules) if hashes is None else hashes)
 
 
-def hidden(folder, key, source=""):
+def hides(folder):
+    """A test for the (key, source) of a decision in this folder that a control hides, from one read of the controls."""
     folder = Path(folder)
     if folder.name == "history":
         folder = folder.parent
     if folder.name == "rules" and folder.parent.name == "private":
         rules = policy(folder.parent)
-        return key in rules or any(key in rule["rules"] or source in rule["sources"] for rule in rules.values())
-    return key in policy(folder) if folder.name == "private" else False
+        keys = {*rules, *(key for rule in rules.values() for key in rule["rules"])}
+        sources = {source for rule in rules.values() for source in rule["sources"]}
+        return lambda key, source="": key in keys or source in sources
+    rules = policy(folder) if folder.name == "private" else {}
+    return lambda key, source="": key in rules
+
+
+def hidden(folder, key, source=""):
+    return hides(folder)(key, source)
 
 
 def hidden_event(rules, event, blocks):
@@ -161,7 +182,7 @@ def apply(folder, action, key):
         raise ValueError("unknown memory control")
     ledger._mkdir(folder)
     with ledger._locked(folder / ".publication"), ledger._locked(folder):
-        rules = policy(folder)
+        rules = copy.deepcopy(policy(folder))
         old = rules.get(key)
         if action == "release":
             if not old or old["mode"] != "withhold":

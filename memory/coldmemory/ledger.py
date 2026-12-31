@@ -18,9 +18,10 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 import unicodedata
-from collections import namedtuple
+from collections import Counter, OrderedDict, namedtuple
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -53,7 +54,12 @@ STOP = set("a an and are as at be but by can did do does for from has have how i
            "should so that the their them then there this to us was we were what when where which who why will "
            "with would you your now current currently".split())
 SHORT_PHRASE = 3
+SETTLED_NS = 2_000_000_000
+KEPT_VAULTS = 32
+KEPT_BYTES = 64 << 20
+_vaults, _sizes, _vaults_lock = OrderedDict(), {}, threading.Lock()
 _WORD = re.compile(r"[^\W_]+")
+_TOKEN = re.compile(r"[a-z0-9]+(?:\.[0-9]+)?")
 _JOINS = frozenset("after always because before during except if instead never no not only since unless until while".split())
 _CLAUSE_END = re.compile(r"[.,;:!?)|\u2013\u2014](?:\W*\s)|\s[-(|\u2013\u2014]|\n")
 
@@ -133,7 +139,7 @@ def _visible(text):
     """text without bidi controls, zero-width and tag characters or runs of variation selectors, which can hide or
     reorder what a reader sees. A zero-width joiner stays, since emoji sequences need it, and so does the one
     selector an emoji, keycap or ideograph takes."""
-    return INVISIBLE.sub("", text)
+    return text if text.isascii() else INVISIBLE.sub("", text)
 
 
 def _one_line(text, limit=1500):
@@ -153,23 +159,124 @@ def _rule_line(body):
     return next((row for row, text in zip(said, plain) if not META_LABEL.match(text)), said[0])
 
 
+def _identity(info):
+    return info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def _vault(name):
+    """The ledger folder a file is kept with: its own, or the one above rules/ and history/."""
+    folder = os.path.dirname(name)
+    while os.path.basename(folder) in ("rules", "history"):
+        folder = os.path.dirname(folder)
+    return folder
+
+
+def _held(name):
+    """What is kept for this file, or None."""
+    vault = _vault(name)
+    with _vaults_lock:
+        if vault not in _vaults:
+            return None
+        _vaults.move_to_end(vault)
+        return _vaults[vault].get(name, (None,))[0]
+
+
+def _keep(name, value, size):
+    """Keep value for this file. All that is kept for one ledger folder is dropped together: the least recently used
+    folder first, while there are more than KEPT_VAULTS or they take more than KEPT_BYTES. A value over KEPT_BYTES on
+    its own is not kept."""
+    vault = _vault(name)
+    with _vaults_lock:
+        entries = _vaults.setdefault(vault, {})
+        _vaults.move_to_end(vault)
+        _sizes[vault] = _sizes.get(vault, 0) - entries.pop(name, (None, 0))[1]
+        if size <= KEPT_BYTES:
+            if _sizes[vault] + size > KEPT_BYTES:
+                entries.clear()
+                _sizes[vault] = 0
+            entries[name] = value, size
+            _sizes[vault] += size
+        while len(_vaults) > KEPT_VAULTS or sum(_sizes.values()) > KEPT_BYTES:
+            del _sizes[_vaults.popitem(last=False)[0]]
+
+
+def _size(value):
+    """The bytes a parsed value takes in memory; what two parts share is counted twice."""
+    size, rest = 0, [value]
+    while rest:
+        value = rest.pop()
+        size += sys.getsizeof(value)
+        if isinstance(value, dict):
+            rest += [*value, *value.values()]
+        elif isinstance(value, (tuple, list, set, frozenset)):
+            rest += value
+    return size
+
+
+def _kept(path, parse):
+    """parse(path, text) for a private file, kept until lstat shows any change to it. The file is checked on every
+    call. One changed in the last two seconds is never kept: a second write in the same clock tick could leave its
+    times equal."""
+    info = _check_private(path)
+    name, seen = os.fspath(path), _identity(info)
+    held = _held(name)
+    if held and held[0] == seen:
+        return held[1]
+    with open(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), encoding="utf-8") as stream:
+        value = parse(Path(path), stream.read())
+        same = _identity(os.fstat(stream.fileno())) == seen
+    if same and time.time_ns() - info.st_ctime_ns > SETTLED_NS:
+        _keep(name, (seen, value), _size((name, seen, value)) + 1024)
+    return value
+
+
 def _read(path, controlled=False):
     """Parse one decision file; None for anything that is not a private regular file in the expected shape. A file
     hidden by a memory control is None too, unless controlled."""
+    from .memory_control import hidden
     try:
-        _check_private(path)
-        lines = path.read_text(encoding="utf-8").splitlines()
+        d = _kept(path, _parse)
     except (OSError, ValueError, UnicodeDecodeError):
         return None
+    return None if d is None or not controlled and hidden(Path(path).parent, d.key, d.source) else d
+
+
+def _names(folder):
+    """The path of every .md file directly in folder; none when there is no such folder."""
+    try:
+        with os.scandir(folder) as entries:
+            return [entry.path for entry in entries if entry.name.endswith(".md")]
+    except OSError:
+        return []
+
+
+def _stem(name):
+    return os.path.basename(name)[:-3]
+
+
+def _read_all(names, folder):
+    """(name, decision, hidden by a memory control) for each readable decision file of one folder. The controls are
+    read once, before the files."""
+    from .memory_control import hides
+    hidden, found = hides(folder), []
+    for name in names:
+        try:
+            d = _kept(name, _parse)
+        except (OSError, ValueError, UnicodeDecodeError):
+            continue
+        if d is not None:
+            found.append((name, d, hidden(d.key, d.source)))
+    return found
+
+
+def _parse(path, text):
+    lines = text.splitlines()
     if not lines or lines[0] != "---" or "---" not in lines[1:]:
         return None
     end = lines.index("---", 1)
     meta = dict(line.partition(": ")[::2] for line in lines[1:end])
     body = [(n, text) for n, text in enumerate(lines[end + 1:], end + 2) if text.strip() and not HEADING.match(text)]
     if not body or not KEY.fullmatch(meta.get("key", "")):
-        return None
-    from .memory_control import hidden
-    if not controlled and hidden(path.parent, meta["key"], meta.get("source", "")):
         return None
     rejected = [(n, text[len(WHY_NOT_LINE):]) for n, text in body[1:] if text.startswith(WHY_NOT_LINE)]
     line, quote = _rule_line(body)
@@ -212,12 +319,12 @@ def load(folder, as_of=None):
         return []
     at = datetime.now(timezone.utc) if as_of is None else claim_admission.utc(as_of)
     since = as_of is not None
-    current = [d for p in folder.glob("*.md") if (d := _read(p)) and d.key == p.stem]
+    current = [d for name, d, hidden in _read_all(_names(folder), folder) if not hidden and d.key == _stem(name)]
     found = {d.key: d for d in current if in_force(d, at, since_decided=since)}
     waiting = {d.key for d in current if d.key not in found and d.valid_from}
-    if (since or waiting) and (folder / "history").is_dir():
-        past = [d for p in (folder / "history").glob("*.md")
-                if (since or p.stem.partition("@")[0] in waiting) and (d := _read(p)) and d.key == p.stem.partition("@")[0]]
+    if since or waiting:
+        past = [d for key, found_past in past_versions(folder, None if since else waiting).items()
+                for d in found_past if d.key == key]
         ended = _ends((*current, *past))
         for d in past:
             if not d.valid_until and _seconds(ended.get(d.path.stem, "")) <= at.timestamp():
@@ -238,12 +345,23 @@ def active_at(folder, as_of=None):
     return {d.key: d for d in load(folder, as_of)}
 
 
-def history(folder, key):
+def past_versions(folder, keys=None):
+    """{key: the decisions in the history/ files named after it that no control hides}, for these keys or all."""
+    names = [name for name in _names(os.path.join(folder, "history"))
+             if keys is None or _stem(name).partition("@")[0] in keys]
+    found = {}
+    for name, d, hidden in _read_all(names, folder) if names else ():
+        if not hidden:
+            found.setdefault(_stem(name).partition("@")[0], []).append(d)
+    return found
+
+
+def history(folder, key, past=None):
+    """Earlier versions of key, newest first. A caller asking about many keys passes past_versions(folder) as past."""
     if not KEY.fullmatch(key):
         raise ValueError("no such decision key")
-    folder = Path(folder) / "history"
-    found = [d for p in folder.glob(f"{key}@*.md") if (d := _read(p))] if folder.is_dir() else []
-    return sorted(found, key=lambda d: d.decided, reverse=True)
+    found = (past_versions(folder, (key,)) if past is None else past).get(key, ())
+    return sorted((d for d in found if "@" in d.path.name), key=lambda d: d.decided, reverse=True)
 
 
 def _plain(text):
@@ -271,6 +389,20 @@ def _spans(phrase, said):
         at = said.find(phrase, at + 1)
 
 
+def _finder(phrases):
+    """A function giving the phrases that stand in said. Each is filed under its rarest word, so a text is compared
+    only with phrases it shares that word with."""
+    common, filed = Counter(word for phrase in phrases for word in phrase.split()), {}
+    for phrase in phrases:
+        if found := phrase.split():
+            filed.setdefault(min(found, key=common.__getitem__), []).append(phrase)
+
+    def find(said):
+        return [phrase for word in filed.keys() & said.split() for phrase in filed[word] if phrase in said]
+    find.phrases = phrases
+    return find
+
+
 def _ends_here(text, count):
     """True when the clause ends after the first count words of text, or goes on with a joining word. In "use blue
     storage labels", "use blue" does not end: the next word changes what is blue."""
@@ -292,34 +424,39 @@ def out_of_force(folder, *, controlled=False):
 
     @functools.cache
     def live():
-        return {_phrase(d.quote) for part in parts for d in load(part)}
+        return _finder({_phrase(d.quote) for part in parts for d in load(part)})
 
     @functools.cache
     def versions():
         from .memory_control import policy
         old, firm, rules = set(), set(), policy(folder) if controlled else {}
         if controlled and not rules:
-            return old, firm
+            return None, firm
         for part in parts:
-            for path in (path for where in (part, part / "history") for path in where.glob("*.md")):
-                if controlled and part is parts[0] and path.stem.partition("@")[0] not in rules:
-                    continue
-                shown = _read(path)
-                if shown and not controlled:
-                    old.add(_phrase(shown.quote))
-                elif not shown and (d := _read(path, controlled=True)):
-                    if telling(phrase := _phrase(d.quote)):
-                        old.add(phrase)
-                        firm.add(phrase)
-        return {phrase for phrase in old if phrase in firm or len(phrase.split()) > 1}, firm
+            names = [name for where in (part, part / "history") for name in _names(where)
+                     if not controlled or part is not parts[0] or _stem(name).partition("@")[0] in rules]
+            for _, d, hidden in _read_all(names, part):
+                if not hidden and not controlled:
+                    old.add(_phrase(d.quote))
+                elif hidden and telling(phrase := _phrase(d.quote)):
+                    old.add(phrase)
+                    firm.add(phrase)
+        return _finder({phrase for phrase in old if phrase in firm or len(phrase.split()) > 1}), firm
 
     def test(text):
-        said, (old, firm) = _phrase(text), versions()
-        repeated = [phrase for phrase in old if phrase in said]
-        current = [span for phrase in live() for span in _spans(phrase, said)] if repeated else []
+        find, firm = versions()
+        repeated = find(said := _phrase(text)) if find else ()
+        if not repeated:
+            return False
+        current = [span for phrase in live()(said) for span in _spans(phrase, said)]
         return any(not any(first <= start and end <= last for first, last in current)
                    and (phrase in firm or len(phrase.split()) > SHORT_PHRASE or _ends_here(text, len(said[:end].split())))
                    for phrase in repeated for start, end in _spans(phrase, said))
+
+    def basis():
+        find, firm = versions()
+        return (find.phrases, firm, live().phrases) if find else ()
+    test.basis = basis
     return test
 
 
@@ -539,16 +676,13 @@ def _forget(folder, key, when):
 
 
 def words(text):
-    found = set()
-    for word in re.findall(r"[a-z0-9]+(?:\.[0-9]+)?", text.lower()):
-        if word not in STOP:
-            found.add(word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word)
-    return found
+    return {word[:-1] if word[-1] == "s" and len(word) > 3 and word[-2] != "s" else word
+            for word in set(_TOKEN.findall(text.lower())) - STOP}
 
 
-def family(folder, d):
+def family(folder, d, past=None):
     """The content words of a decision and of every version it replaced; a retracted one was not replaced."""
-    return words(" ".join([d.key.replace("-", " "), d.quote, *(old.quote for old in history(folder, d.key)
+    return words(" ".join([d.key.replace("-", " "), d.quote, *(old.quote for old in history(folder, d.key, past)
                                                                 if not old.retracted)]))
 
 
@@ -563,37 +697,110 @@ def match(folder, decisions, query, limit=3):
         return []
     named = words(" ".join(names_in(query)))
     topic = asked - named
-    scored = []
+    scored, past = [], past_versions(folder)
     for i, d in enumerate(decisions):
-        said = family(folder, d) | words(" ".join(d.why_not))
+        said = family(folder, d, past) | words(" ".join(d.why_not))
         if not named or (named & said or not names_in(d.quote)) and len(topic & said) >= min(2, len(topic)):
             scored.append((len(asked & said), i, d))
     need = min(2, len(asked))
     return [d for score, _, d in sorted(scored, key=lambda s: (-s[0], s[1])) if score >= need][:limit]
 
 
-def _turns(folder, last=None):
-    """Rows of turns.jsonl with their line numbers; with last, only rows in the final `last` bytes, numbered 0."""
+class _Turn(dict):
+    """One row of turns.jsonl. said holds its content words between spaces once a search needed them; judged holds
+    (the _token of the memory controls, whether they hide the row) from the last time it was tested; corrects holds
+    whether its words correct something once records asked."""
+    __slots__ = "said", "judged", "corrects"
+
+    def shared(self, asked):
+        """How many of these content words the row holds."""
+        if self.said is None:
+            text = (self["quote"] + " " + self.get("context", "")).lower()
+            if not any(word in text for word in asked):
+                return 0
+            self.said = f" {' '.join(words(text))} "
+        return sum(f" {word} " in self.said for word in asked)
+
+    def copy(self):
+        return _turn(self, self.said, self.judged)
+
+
+def _turn(row, said=None, judged=None):
+    turn = _Turn(row)
+    turn.said, turn.judged, turn.corrects = said, judged, None
+    return turn
+
+
+def _parse_turns(data, first):
+    lines, rows = data.decode("utf-8", "ignore").splitlines(), []
+    for number, line in enumerate(lines, first):
+        try:
+            row = _turn(dict(json.loads(line), line=number))
+        except (ValueError, TypeError):
+            continue
+        if row.get("quote"):
+            rows.append(row)
+    return rows, len(lines)
+
+
+def _all_turns(path):
+    """Every row of turns.jsonl. The whole file is read each time and only the bytes after the ones already parsed are
+    parsed, so rows of an edited, erased or replaced file are never reused. Callers must not change the rows."""
+    data, name = path.read_bytes(), f"{path}#turns"
+    held, rows, count, size = _held(name) or (b"", [], 0, 0)
+    if data == held:
+        return rows
+    if not held.endswith(b"\n") or not data.startswith(held):
+        held, rows, count, size = b"", [], 0, 0
+    fresh, more = _parse_turns(data[len(held):], count + 1)
+    rows = rows + fresh
+    size += sum(map(_row_size, fresh))
+    _keep(name, (data, rows, count + more, size), size + len(data) + 1024)
+    return rows
+
+
+def _row_size(row):
+    """The bytes a row takes, with room for what a search and the memory controls add to it later."""
+    return _size(row) + _size(row["quote"]) + _size(row.get("context")) + 256
+
+
+def _token(name, basis):
+    """An object that stands for this basis for as long as it stays equal, so a verdict on a row keeps no copy of it."""
+    held = _held(name)
+    if held is None or held[0] != basis:
+        held = basis, object()
+        _keep(name, held, _size(basis) + 1024)
+    return held[1]
+
+
+def _turns(folder, last=None, wanted=None):
+    """Rows of turns.jsonl with their line numbers; with last, only rows in the final `last` bytes, numbered 0 on.
+    wanted is a test for the rows a caller needs, run before the slower test for turns a memory control hides."""
     path = Path(folder) / "turns.jsonl"
     try:
         _check_private(path)
-        with path.open("rb") as stream:
-            stream.seek(max(os.fstat(stream.fileno()).st_size - last, 0) if last else 0)
-            first = 0 if last else 1
-            lines = stream.read().decode("utf-8", "ignore").splitlines()
+        if last:
+            with path.open("rb") as stream:
+                stream.seek(max(os.fstat(stream.fileno()).st_size - last, 0))
+                rows = _parse_turns(stream.read(), 0)[0]
+        else:
+            rows = _all_turns(path)
     except (OSError, ValueError):
         return []
-    rows = []
     from .memory_control import blocker
-    blocked = blocker(folder)
-    for number, line in enumerate(lines, first):
+    blocked, token, found = blocker(folder), None, []
+    for row in rows:
         try:
-            row = dict(json.loads(line), line=number)
-            if row.get("quote") and not blocked(row["quote"]) and not blocked(row.get("context")):
-                rows.append(row)
+            if wanted is None or wanted(row):
+                if token is None:
+                    token = _token(f"{path}#basis", blocked.basis())
+                if row.judged is None or row.judged[0] is not token:
+                    row.judged = token, blocked(row["quote"]) or blocked(row.get("context"))
+                if not row.judged[1]:
+                    found.append(row.copy())
         except (ValueError, TypeError):
             continue
-    return rows
+    return found
 
 
 def recent(folder, seconds=RECENT_SECONDS):
@@ -608,8 +815,7 @@ def search_turns(folder, query, limit=3):
     are excluded before ranking."""
     asked = words(query)
     need = min(2, len(asked))
-    found = [r for r in _turns(folder)[::-1] if asked and len(asked & words(r["quote"] + " " + r.get("context", ""))) >= need]
-    return best_turns(found, query, limit)
+    return best_turns(_turns(folder, wanted=lambda row: row.shared(asked) >= need)[::-1] if asked else [], query, limit)
 
 
 def best_turns(rows, query, limit=3, names=()):
@@ -620,7 +826,7 @@ def best_turns(rows, query, limit=3, names=()):
         return rows
     ranked = sorted(range(len(rows)), key=lambda i: (
         not any(n in rows[i]["quote"].lower() for n in names),
-        -len(asked & words(rows[i]["quote"] + " " + rows[i].get("context", ""))), i))
+        -rows[i].shared(asked), i))
     return [rows[i] for i in sorted(ranked[:limit])]
 
 
@@ -660,7 +866,7 @@ def _remember_turn(folder, text, source, previous, when):
         blocked = blocker(folder)
         if skip_capture(blocked, text) or blocked(row.get("context")):
             return "controlled"
-        near = [r for r in _turns(folder, last=65536) if abs(_seconds(r.get("when")) - at) <= SAME_TURN_SECONDS]
+        near = _turns(folder, last=65536, wanted=lambda r: abs(_seconds(r.get("when")) - at) <= SAME_TURN_SECONDS)
         if any(all(r.get(k) == row.get(k) for k in same) for r in near):
             return "seen"
         if any(str(r.get("key", "")).startswith("t3:") and words_of(r.get("quote")) == words_of(row["quote"])
