@@ -4,6 +4,7 @@
 
 - Read-only agents can suggest a note with `memory_propose_note` (served only when named in `--tools`) or `coldmemory propose`. Suggestions wait in an inbox apart from the notes, with recognized credentials and email addresses removed.
 - A writer reviews them with `coldmemory proposals list`, `show`, `approve` and `reject`. Only an approval changes the notes and the index.
+- Recall stays quick over a large ledger. Unchanged decision files and owner messages are no longer parsed again for every question, and a check for replaced or forgotten words compares a text only with phrases it could contain. An edit, a `forget` or a memory control still takes effect on the next read. `tools/bench_ledger_scale.py` measures it.
 
 ## 0.7.5
 

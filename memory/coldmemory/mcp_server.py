@@ -1,5 +1,6 @@
 """Local MCP server over stdio. It opens no port. Its only possible connection is 127.0.0.1."""
 
+import functools
 import collections
 import heapq
 import itertools
@@ -364,9 +365,15 @@ def ledger_answer(store, scopes, query, answer, read_only=(), max_words=None):
     excerpts = [] if answer.startswith(NO_MATCH) else [(n, part, _subject(m[3]))
                                                        for n, m in enumerate(_CURRENT.finditer(answer))
                                                        for part in _turns(m[3])]
-    loaded, commits = [], []
+    loaded, commits, past = [], [], {}
+
+    @functools.cache
+    def family_of(folder, d):
+        return ledger.family(folder, d, past[folder])
+
     for scope in names:
         folder = ledger.book(store, scope)
+        past[folder] = ledger.past_versions(folder)
         rows = ledger.load(folder)
         decisions = [d for d in rows if not d.from_git]
         loaded.append((scope, folder, decisions))
@@ -382,7 +389,7 @@ def ledger_answer(store, scopes, query, answer, read_only=(), max_words=None):
         for d in everything if excerpts else ():
             if d in matched:
                 continue
-            family, theirs = ledger.family(folder, d), _subject(d.quote)
+            family, theirs = family_of(folder, d), _subject(d.quote)
             restated = [n for n, e, named in excerpts if _overlaps(e, family, named, theirs)]
             if restated and restated[0] == 0:
                 matched.append(d)
@@ -395,7 +402,7 @@ def ledger_answer(store, scopes, query, answer, read_only=(), max_words=None):
                                                       for part in _turns(m[3]) for family, theirs in aside) else m[0],
                                   answer)
     entries = []
-    families = [(ledger.family(folder, d), _subject(d.quote)) for _, folder, everything in loaded for d in everything
+    families = [(family_of(folder, d), _subject(d.quote)) for _, folder, everything in loaded for d in everything
                 if d.key in picked]
     for locked, scope in itertools.product((True, False), names):
         found = [d for at, _, d in picked.values() if at == scope and d.locked == locked]
@@ -412,8 +419,9 @@ def ledger_answer(store, scopes, query, answer, read_only=(), max_words=None):
             entries.append((heading, "\n".join(lines)))
     asked, client = set(terms(query)) - {"not"}, [n.lower() for n in names_in(query)]
     for scope, folder, _ in loaded:
+        others = [test for at, test in zip(books, hidden) if at != folder]  # search_turns applied this folder's own
         rows = [row for row in ledger.search_turns(folder, query, limit=None)
-                if not repeats(hidden, f"{row['quote']}\n{row.get('context', '')}")]
+                if not repeats(hidden if row.get("context") else others, f"{row['quote']}\n{row.get('context', '')}")]
         if query.rstrip().endswith("?"):
             rows = [row for row in rows if row.get("context") or row["quote"] != query.strip()]
         keep = keep_named(query, [f"\n{row['quote']}\n{row.get('context', '')}" for row in rows])

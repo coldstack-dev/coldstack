@@ -166,6 +166,7 @@ def _check_private(path, directory=False):
     kind, mode = (stat.S_ISDIR, 0o700) if directory else (stat.S_ISREG, 0o600)
     if not kind(info.st_mode) or stat.S_IMODE(info.st_mode) != mode or info.st_uid != os.getuid():
         raise NotPrivate(f"{Path(path).name} must be your own {'0700 folder' if directory else '0600 file'}")
+    return info
 
 
 def store_problem(path, error):

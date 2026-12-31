@@ -584,7 +584,8 @@ def _local_owner_witness(store, decision):
                  actor_kind='owner', provider='ledger', kind='message', event_time=decision.decided,
                  native_locator=native, text=text,
                  ref=dict(stream_id=decision.key, local_owner_file=True))
-    store.checkpoint(dict(fid='owner-ledger', adapter='ledger', scope='private'), [event], [span])
+    if not store.db.execute('SELECT 1 FROM span JOIN event USING(eid) WHERE sid=? AND eid=?', (eid, eid)).fetchone():
+        store.checkpoint(dict(fid='owner-ledger', adapter='ledger', scope='private'), [event], [span])
     return dict(event, ref_json=json.dumps(event['ref'])), text
 
 
