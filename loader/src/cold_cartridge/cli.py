@@ -35,8 +35,8 @@ class _Lazy:
         return getattr(importlib.import_module(f".{self._name}", __package__), attr)
 
 
-bundle, conformance, doctor, registry, serve, upgrade_base, wrap = map(
-    _Lazy, ("bundle", "conformance", "doctor", "registry", "serve", "upgrade_base", "wrap"))
+bundle, conformance, doctor, eval_safety, registry, serve, upgrade_base, wrap = map(
+    _Lazy, ("bundle", "conformance", "doctor", "eval_safety", "registry", "serve", "upgrade_base", "wrap"))
 VERSION = f"cold-loader {__version__}"
 
 
@@ -828,6 +828,7 @@ verify = _main(_verify_parser, _verify)
 run = _main(_run_parser, _run)
 serve_main = _main(_serve_parser, _serve)
 sign_receipt = _main(_sign_receipt_parser, _sign_receipt)
+eval_safety_main = _main(lambda: eval_safety.parser(), lambda a: eval_safety.run(a))
 wrap_main = _main(lambda: wrap.parser(), lambda a: wrap.run(a))
 upgrade_base_main = _main(lambda: upgrade_base.parser(), lambda a: upgrade_base.run(a))
 verify_receipt = _main(_verify_receipt_parser, _verify_receipt)
@@ -860,14 +861,17 @@ def main(argv=None):
         print("usage: cold-cartridge <command> [args...]\n\nCommands:")
         for name, (_, about) in commands.items():
             print(f"  {name:<16}{about}")
-        print("\nRun cold-cartridge <command> --help for the options of one command.")
+        print("\nCompare safety and off-task answers with the base model using cold-cartridge eval-safety.")
+        print("Run cold-cartridge <command> --help for the options of one command.")
         return 0
     if args[0] == "--version":
         print(VERSION)
         return 0
     cmd, rest = args[0], args[1:]
+    if cmd == "eval-safety":
+        return eval_safety_main(rest)
     if cmd not in commands:
-        print(f"FAIL: unknown command {cmd!r}; expected one of {', '.join(commands)} "
+        print(f"FAIL: unknown command {cmd!r}; expected one of {', '.join(commands)}, eval-safety "
               "(try 'cold-cartridge --help')", file=sys.stderr)
         return 1
     return commands[cmd][0](rest)
