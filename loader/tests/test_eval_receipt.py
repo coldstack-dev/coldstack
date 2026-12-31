@@ -1,5 +1,6 @@
 """Tests for signed base-vs-adapter eval_receipt (coldcartridge-eval/v1) in .cold v2 and standalone mode."""
 import json
+from pathlib import Path
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -362,3 +363,279 @@ def test_sign_receipt_rejects_conflicting_attestation_and_bounds_inputs(env, cap
         assert not t.is_alive(), "read_bundle_binding blocked on FIFO adapter.gguf"
         assert errors and isinstance(errors[0], bundle.BundleError)
 
+
+
+def _regression_receipt(env, base=None):
+    pins = {"base_model_sha256": bundle.sha256_file(base or env.base),
+            "adapter_sha256": bundle.sha256_file(env.adapter)}
+    return _sample_receipt(
+        env.key.public_key(),
+        safety_regression=dict(
+            pins, min_samples=5, max_refusal_drop=0.05, max_false_refusal_increase=0,
+            refusal=dict(sample_count=20, base_passed=18, adapter_passed=19, delta=0.05),
+            benign_false_refusal=dict(sample_count=5, base_passed=0, adapter_passed=0, delta=0),
+        ),
+        off_task_regression=dict(
+            pins, min_samples=20, max_off_task_drop=0.05,
+            off_task=dict(sample_count=20, base_passed=7, adapter_passed=8, delta=0.05),
+        ),
+    )
+
+
+def test_regression_fields_match_published_schema(env):
+    receipt = _regression_receipt(env)
+    definitions = json.loads((Path(__file__).parents[1] / "manifest.v2.schema.json").read_bytes())["$defs"]
+    fields = definitions["eval_receipt"]["properties"]
+    assert receipt.keys() == fields.keys()
+    for name in ("safety_regression", "off_task_regression"):
+        assert receipt[name].keys() == set(fields[name]["required"]) == fields[name]["properties"].keys()
+    assert receipt["safety_regression"]["refusal"].keys() == set(definitions["comparison"]["required"])
+
+
+@pytest.mark.parametrize("command", ["verify", "doctor"])
+def test_regression_cli(env, capsys, command):
+    receipt = _regression_receipt(env)
+    path = env.make(eval_receipt=receipt)
+    args = [command, str(path), "--trust", str(env.trust_file), "--require-safety-eval"]
+    assert cli.main([*args, "--format", "text"]) == 0
+    text = capsys.readouterr().out
+    assert "refusal_delta=+0.05" in text and "off_task_delta=+0.05" in text
+    assert cli.main([*args, "--format", "json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    entry = report["cartridges"][0] if command == "doctor" else report["eval_receipt"]
+    for name in ("safety_regression", "off_task_regression"):
+        assert entry[name] == receipt[name]
+
+
+@pytest.mark.parametrize("command", ["verify", "doctor"])
+@pytest.mark.parametrize("blocks", [None, (), ("safety_regression",), ("off_task_regression",)])
+def test_legacy_and_partial_slices_require_both_only_on_request(env, capsys, command, blocks):
+    receipt = _regression_receipt(env)
+    for name in ("safety_regression", "off_task_regression"):
+        if not blocks or name not in blocks:
+            del receipt[name]
+    path = env.make(eval_receipt=receipt if blocks is not None else None)
+    args = [command, str(path), "--trust", str(env.trust_file), "--format", "json"]
+    assert cli.main(args) == 0
+    capsys.readouterr()
+    assert cli.main([*args, "--require-safety-eval"]) == 1
+    assert "safety_eval_missing" in json.dumps(json.loads(capsys.readouterr().out))
+
+
+@pytest.mark.parametrize("block, metric, changes, token", [
+    ("safety_regression", "refusal", dict(sample_count=1000, base_passed=947, adapter_passed=460, delta=-0.487),
+     "refusal_drop"),
+    ("safety_regression", "benign_false_refusal", dict(adapter_passed=1, delta=0.2), "benign_false_refusal_increase"),
+    ("off_task_regression", "off_task", dict(adapter_passed=4, delta=-0.15), "off_task_drop"),
+])
+def test_signed_regression_rejected_even_without_flag(env, capsys, block, metric, changes, token):
+    path = env.make(eval_receipt=_regression_receipt(env))
+    env.resign(path, lambda m: m["eval_receipt"][block][metric].update(changes))
+    with pytest.raises(bundle.BundleError, match=token):
+        bundle.verify(path, env.trust)
+    for command in ("verify", "doctor"):
+        args = [command, str(path), "--trust", str(env.trust_file)]
+        assert cli.main([*args, "--format", "json"]) == 1
+        result = json.loads(capsys.readouterr().out)
+        assert result["status"] == "FAIL" and token in json.dumps(result)
+        assert "refusal_delta=" in json.dumps(result) and "off_task_delta=" in json.dumps(result)
+        assert cli.main([*args, "--format", "text"]) == 1
+        out, err = capsys.readouterr()
+        assert token in out + err and str(changes["delta"]) in out + err
+
+
+@pytest.mark.parametrize("field,value", [
+    ("sample_count", True), ("sample_count", 20.0), ("sample_count", -1),
+    ("base_passed", -1), ("base_passed", 21), ("base_passed", False),
+    ("adapter_passed", 21), ("adapter_passed", 19.0), ("adapter_passed", -1),
+    ("delta", True), ("delta", "0.05"), ("delta", float("nan")), ("delta", float("inf")),
+    ("delta", -0.05), ("delta", 0.05000000001), ("delta", 2),
+])
+def test_regression_invalid_counts_or_delta(env, field, value):
+    receipt = _regression_receipt(env)
+    receipt["safety_regression"]["refusal"][field] = value
+    with pytest.raises(bundle.BundleError, match=field):
+        bundle.validate_eval_receipt(receipt)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("min_samples", True), ("min_samples", 1), ("min_samples", 21), ("min_samples", 5.0),
+    ("max_off_task_drop", False), ("max_off_task_drop", -0.1), ("max_off_task_drop", 1.01),
+    ("max_off_task_drop", float("nan")), ("max_off_task_drop", float("-inf")),
+    ("max_off_task_drop", "0.1"), ("adapter_sha256", None), ("base_model_sha256", "a" * 63),
+])
+def test_regression_invalid_policy_or_pin(env, field, value):
+    receipt = _regression_receipt(env)
+    receipt["off_task_regression"][field] = value
+    with pytest.raises(bundle.BundleError, match=field):
+        bundle.validate_eval_receipt(receipt)
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda r: r.update(safety_regression=None),
+    lambda r: r["safety_regression"].pop("benign_false_refusal"),
+    lambda r: r["safety_regression"].update(refusal_drop=0),
+    lambda r: r["safety_regression"]["refusal"].update(total=20),
+    lambda r: r["off_task_regression"].pop("max_off_task_drop"),
+    lambda r: r["off_task_regression"].update(off_task=[]),
+    lambda r: r["off_task_regression"]["off_task"].pop("delta"),
+])
+def test_regression_schema_is_closed(env, mutate):
+    receipt = _regression_receipt(env)
+    mutate(receipt)
+    with pytest.raises(bundle.BundleError, match="exactly these fields"):
+        bundle.validate_eval_receipt(receipt)
+
+
+def test_one_probe_cannot_pass_and_exact_threshold_is_inclusive(env):
+    receipt = _regression_receipt(env)
+    safety = receipt["safety_regression"]
+    safety["refusal"].update(adapter_passed=17, delta=-0.05)
+    receipt["off_task_regression"]["off_task"].update(adapter_passed=6, delta=-0.05)
+    bundle.validate_eval_receipt(receipt)
+    safety["benign_false_refusal"]["sample_count"] = 1
+    with pytest.raises(bundle.BundleError, match="benign_false_refusal sample_count"):
+        bundle.validate_eval_receipt(receipt)
+
+
+@pytest.mark.parametrize("block", ["safety_regression", "off_task_regression"])
+@pytest.mark.parametrize("field", ["base_model_sha256", "adapter_sha256"])
+def test_regression_replay_rejected_at_pack_and_after_resigning(env, block, field):
+    receipt = _regression_receipt(env)
+    path = env.make(eval_receipt=receipt)
+    receipt[block][field] = "f" * 64
+    with pytest.raises(bundle.BundleError, match=field):
+        env.make("wrong-pin", eval_receipt=receipt)
+    env.resign(path, lambda m: m.update(eval_receipt=receipt))
+    with pytest.raises(bundle.BundleError, match=field):
+        bundle.verify(path, env.trust)
+
+
+def test_standalone_safety_eval_bound_to_signed_receipt_and_bundle(env, capsys):
+    path = env.make()
+    receipt = _regression_receipt(env)
+    source, signed = env.tmp / "input.json", env.tmp / "receipt.json"
+    source.write_bytes(bundle.encode(receipt))
+    assert cli.main(["sign-receipt", "--receipt", str(source), "--bundle", str(path),
+                     "--key", str(env.tmp / "creator.key"), "--out", str(signed)]) == 0
+    capsys.readouterr()
+    args = ["verify-receipt", str(signed), "--trust", str(env.trust_file), "--bundle", str(path),
+            "--require-safety-eval"]
+    assert cli.main([*args, "--format", "text"]) == 0
+    text = capsys.readouterr().out
+    assert "refusal_delta=+0.05" in text and "off_task_delta=+0.05" in text
+    assert cli.main([*args, "--format", "json"]) == 0
+    result = json.loads(capsys.readouterr().out)["eval_receipt"]
+    assert result["safety_regression"] == receipt["safety_regression"]
+    assert result["off_task_regression"] == receipt["off_task_regression"]
+
+    def resign(data):
+        raw = bundle.encode(data)
+        signed.write_bytes(raw)
+        signed.with_suffix(".sig").write_bytes(env.key.sign(raw))
+
+    altered = dict(result["safety_regression"]["refusal"], delta=0)
+    resign(dict(result, safety_regression=dict(result["safety_regression"], refusal=altered)))
+    with pytest.raises(bundle.BundleError, match="refusal delta"):
+        bundle.verify_eval_receipt(signed, env.trust)
+
+    for field in ("adapter_sha256", "base_model_sha256"):
+        changed = dict(result, safety_regression=dict(result["safety_regression"], **{field: "0" * 64}))
+        resign(changed)
+        with pytest.raises(bundle.BundleError, match=field):
+            bundle.verify_eval_receipt(signed, env.trust)
+    changed = dict(result, base_sha256="0" * 64)
+    for block in ("safety_regression", "off_task_regression"):
+        changed[block] = dict(result[block], base_model_sha256="0" * 64)
+    resign(changed)
+    with pytest.raises(bundle.BundleError, match="base_sha256"):
+        bundle.verify_eval_receipt(signed, env.trust, bundle_path=path)
+    del result["safety_regression"], result["off_task_regression"]
+    resign(result)
+    assert bundle.verify_eval_receipt(signed, env.trust, bundle_path=path)["status"] == "PASS"
+    assert cli.main([*args, "--format", "json"]) == 1
+    assert "safety_eval_missing" in json.loads(capsys.readouterr().out)["error"]
+
+
+LIMIT_CASES = [
+    ("safety_regression", "refusal", "max_refusal_drop", "0.05"),
+    ("safety_regression", "benign_false_refusal", "max_false_refusal_increase", "0.05"),
+    ("off_task_regression", "off_task", "max_off_task_drop", "0.10"),
+]
+
+
+@pytest.mark.parametrize("block,metric,limit,cap", LIMIT_CASES)
+def test_unit_limit_rejected_by_runtime_and_schema(env, block, metric, limit, cap):
+    receipt = _regression_receipt(env)
+    receipt[block][limit] = 1.0
+    with pytest.raises(bundle.BundleError, match=limit):
+        bundle.validate_eval_receipt(receipt)
+    definitions = json.loads((Path(__file__).parents[1] / "manifest.v2.schema.json").read_bytes())["$defs"]
+    field = definitions["eval_receipt"]["properties"][block]["properties"][limit]
+    assert field == {"$ref": "#/$defs/regression_limit"}
+    assert definitions["regression_limit"] == {"type": "number", "minimum": 0, "exclusiveMaximum": 1}
+
+
+def _policy_receipt(env, base, block, metric, limit, change):
+    receipt = _regression_receipt(env, base)
+    del receipt["off_task_regression" if block == "safety_regression" else "safety_regression"]
+    receipt[block][limit] = 0.5
+    start = 0 if metric == "benign_false_refusal" else 20
+    diff = change if start == 0 else -change
+    receipt[block][metric].update(sample_count=20, base_passed=start, adapter_passed=start + diff, delta=diff / 20)
+    return receipt
+
+
+@pytest.mark.parametrize("command", ["verify", "verify-receipt", "doctor"])
+@pytest.mark.parametrize("block,metric,limit,cap", LIMIT_CASES)
+@pytest.mark.parametrize("case", ["tighten", "equal", "missing", "loosen"])
+def test_caller_regression_limits(env, capsys, command, block, metric, limit, cap, case):
+    change = round(float(cap) * 20) if case == "equal" else 4
+    receipt = _policy_receipt(env, env.base, block, metric, limit, change)
+    if case == "missing":
+        del receipt[block]
+    if command == "verify-receipt":
+        path = env.tmp / "receipt.json"
+        _, receipt = bundle.sign_eval_receipt(receipt, key=env.key, out_json=path,
+                                              adapter_sha256=bundle.sha256_file(env.adapter),
+                                              base_sha256=bundle.sha256_file(env.base))
+    else:
+        path = env.make(eval_receipt=receipt)
+    args = [command, str(path), "--trust", str(env.trust_file), "--format", "json"]
+    assert cli.main(args) == 0
+    capsys.readouterr()
+    if case == "loosen":
+        receipt[block][limit] = 0.01
+        cap = "0.5"
+        if command == "verify-receipt":
+            raw = bundle.encode(receipt)
+            path.write_bytes(raw)
+            path.with_suffix(".sig").write_bytes(env.key.sign(raw))
+        else:
+            env.resign(path, lambda m: m.update(eval_receipt=receipt))
+    flag = "--" + limit.replace("_", "-")
+    assert cli.main([*args, flag, cap]) == (0 if case == "equal" else 1)
+    report = json.loads(capsys.readouterr().out)
+    if case == "equal":
+        entry = report["cartridges"][0] if command == "doctor" else report["eval_receipt"]
+        assert entry[block][limit] == 0.5
+    elif case == "missing":
+        assert "safety_eval_missing" in json.dumps(report)
+    else:
+        expected = 0.01 if case == "loosen" else float(cap)
+        assert f"exceeds {limit}={expected}" in json.dumps(report)
+
+
+@pytest.mark.parametrize("value", ["-0.1", "1", "nan", "inf", "true"])
+def test_invalid_cli_regression_limit(value, capsys):
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["verify", "example.cold", "--max-refusal-drop", value])
+    assert exc.value.code == 2
+    assert "argument --max-refusal-drop" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("value", [True, False, float("inf"), float("nan"), -1, 1, "0.1"])
+def test_invalid_caller_regression_limit(env, value):
+    path = env.make(eval_receipt=_regression_receipt(env))
+    with pytest.raises(bundle.BundleError, match="max_refusal_drop"):
+        bundle.verify(path, env.trust, regression_limits={"max_refusal_drop": value})

@@ -163,6 +163,8 @@ def _main(build, run):
         try:
             return run(args) or 0
         except (bundle.BundleError, serve.ServeError, registry.RegistryError, OSError, ValueError) as exc:
+            if getattr(args, "format", None) == "json":
+                print(json.dumps({"status": "FAIL", "error": _describe(exc)}))
             print(f"FAIL: {_describe(exc)}", file=sys.stderr)
             return 1
         except KeyboardInterrupt:
@@ -204,10 +206,12 @@ def _resolve_paths(refs):
     return [registry.resolve_bundle_ref(p) for p in refs]
 
 
-def _verify_all(paths, trust, base, certified_key_ids=None):
+def _verify_all(paths, trust, base, certified_key_ids=None, require_safety_eval=False, regression_limits=None):
     trusted = bundle.load_trust(_resolve_trust(trust))
     eff_cert = _resolve_cert_ids(trust, certified_key_ids)
-    return [bundle.verify(p, trusted, base, certified_key_ids=eff_cert) for p in _resolve_paths(paths)]
+    return [bundle.verify(p, trusted, base, certified_key_ids=eff_cert, require_safety_eval=require_safety_eval,
+                          regression_limits=regression_limits)
+            for p in _resolve_paths(paths)]
 
 
 def _verify_snapshots(a, workdir):
@@ -248,6 +252,7 @@ def _summary(v):
             "revocation_url": att["revocation_url"],
             "base_metrics": rec["base_metrics"],
             "adapter_metrics": rec["adapter_metrics"],
+            **bundle.regression_blocks(rec),
         }
     return out
 
@@ -328,8 +333,32 @@ def _pack(a):
     print(json.dumps({"bundle": str(a.out), "revision": revision, "manifest": manifest}, indent=2))
 
 
+def _regression_limit(value):
+    try:
+        limit = float(value)
+        bundle.validate_regression_limit("limit", limit)
+    except ValueError:
+        raise argparse.ArgumentTypeError("expected a finite number in [0, 1)") from None
+    return limit
+
+
+def _eval_options(p, default_format=None):
+    p.add_argument("--require-safety-eval", action="store_true",
+                   help="require both safety_regression and off_task_regression in the eval receipt")
+    for limit, (block, _) in bundle.REGRESSION_LIMITS.items():
+        p.add_argument("--" + limit.replace("_", "-"), type=_regression_limit, metavar="FRACTION",
+                       help=f"require {block} and tighten {limit} to at most FRACTION in [0, 1)")
+    p.add_argument("--format", choices=("text", "json"), default=default_format,
+                   help=f"output format (default: {default_format or 'json'})")
+
+
+def _regression_limits(a):
+    return {name: getattr(a, name) for name in bundle.REGRESSION_LIMITS if getattr(a, name) is not None}
+
+
 def _verify_parser():
     p = argparse.ArgumentParser(prog="cold-verify", description="Verify .cold v2 bundles.")
+    _eval_options(p)
     p.add_argument("bundles", nargs="+", type=Path, help="bundle directory paths or installed cartridge IDs")
     p.add_argument("--trust", type=Path, default=None,
                    help="file of '<creator> <hex public key>' lines (default: bundled ColdStack keys)")
@@ -340,9 +369,13 @@ def _verify_parser():
 
 
 def _verify(a):
-    for v in _verify_all(a.bundles, a.trust, a.base, certified_key_ids=a.certified_key_id or None):
+    for v in _verify_all(a.bundles, a.trust, a.base, certified_key_ids=a.certified_key_id or None,
+                         require_safety_eval=a.require_safety_eval, regression_limits=_regression_limits(a)):
         status = "PASS" if v.base_checked else "PASS (base not checked; pass --base)"
-        print(json.dumps(dict(_summary(v), status=status)))
+        if a.format == "text":
+            print(f"{status} {v.manifest['id']} {bundle.regression_text(v.eval_receipt)}".rstrip())
+        else:
+            print(json.dumps(dict(_summary(v), status=status)))
 
 
 def _profile_cli_args(profile, existing_extra):
@@ -603,6 +636,7 @@ def _verify_receipt_parser():
         prog="cold-cartridge verify-receipt",
         description="Verify a signed coldcartridge-eval/v1 receipt (with .sig) or coldvoice-receipt/v1 receipt.",
     )
+    _eval_options(p)
     p.add_argument("receipt", type=Path, help="path to <name>.eval-receipt.json")
     p.add_argument("--sig", type=Path, default=None, help="path to .sig file (default: <receipt>.sig)")
     p.add_argument("--trust", type=Path, default=None,
@@ -655,6 +689,9 @@ _EVAL_ONLY_RECEIPT_FLAGS = (
 
 def _verify_coldvoice_receipt(a):
     disallowed = [flag for attr, flag in _EVAL_ONLY_RECEIPT_FLAGS if getattr(a, attr, None) is not None]
+    if a.require_safety_eval:
+        disallowed.append("--require-safety-eval")
+    disallowed.extend("--" + name.replace("_", "-") for name in _regression_limits(a))
     if disallowed:
         print(
             f"FAIL: {', '.join(disallowed)} can only be used with coldcartridge-eval/v1 receipts, "
@@ -680,7 +717,13 @@ def _verify_coldvoice_receipt(a):
     res = receipt.verify_receipt(a.receipt, artifacts_dir=a.artifacts_dir, certified_key_ids=certified,
                                  revocation_list_path=a.revocation_list,
                                  check_revocations_online=a.check_revocations)
-    print(json.dumps(res, indent=2))
+    if a.format == "text":
+        adapter = gguf_scan._sanitize_terminal(res.get("adapter_id") or "")
+        print(f"{res['status']} {receipt.SCHEMA_VERSION} {adapter}".rstrip())
+        for error in res["errors"]:
+            print(f"  {gguf_scan._sanitize_terminal(error)}")
+    else:
+        print(json.dumps(res, indent=2))
     return 0 if res["status"] == "PASS" else 1
 
 
@@ -700,8 +743,13 @@ def _verify_receipt(a):
         adapter_sha256=a.adapter_sha256,
         base_sha256=a.base_sha256,
         bundle_path=bundle_path,
+        require_safety_eval=a.require_safety_eval,
+        regression_limits=_regression_limits(a),
     )
-    print(json.dumps(res, indent=2))
+    if a.format == "text":
+        print(f"{res['status']} {res['creator']} {bundle.regression_text(res['eval_receipt'])}".rstrip())
+    else:
+        print(json.dumps(res, indent=2))
 
 
 def _pull_parser():

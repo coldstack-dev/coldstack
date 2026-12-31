@@ -8,7 +8,7 @@ import shlex
 import sys
 from pathlib import Path
 
-from . import bundle, conformance, gguf, registry, scan, upgrade_base
+from . import bundle, cli, conformance, gguf, registry, scan, upgrade_base
 
 SCHEMA = "coldcartridge-doctor/v1"
 STATUSES = ("healthy", "base_drift", "untrusted", "invalid")
@@ -176,7 +176,8 @@ def _check_base(index, pinned, base):
     return failures
 
 
-def examine(path, shown, trust, *, base=None, certified_key_ids=None):
+def examine(path, shown, trust, *, base=None, certified_key_ids=None, require_safety_eval=False,
+            regression_limits=None):
     """Audit one cartridge. Returns (report entry, signed adapter SHA-256 or None, signer public key bytes or None)."""
     b = conformance.Bundle(path, trust=trust, certified_key_ids=certified_key_ids or ())
     clauses = conformance.run(b)
@@ -202,6 +203,14 @@ def examine(path, shown, trust, *, base=None, certified_key_ids=None):
         status = "untrusted"
     else:
         status = "base_drift" if codes else "healthy"
+    receipt = manifest.get("eval_receipt") if not failed else None
+    if not failed:
+        try:
+            bundle.check_regression_policy(receipt, require_safety_eval, regression_limits)
+        except bundle.BundleError as exc:
+            status = "invalid"
+            code = "safety_eval_missing" if str(exc).startswith("safety_eval_missing:") else "regression_limit"
+            failures.append({"code": code, "details": [str(exc)]})
 
     def known(name, pattern):
         value = manifest.get(name)
@@ -211,7 +220,8 @@ def examine(path, shown, trust, *, base=None, certified_key_ids=None):
              "release": known("release", bundle.RELEASE), "kind": known("kind", "voice|expert"),
              "status": status, "signature": signature,
              "base_sha256": pinned if bundle.matches(pinned, bundle.HEX) else None,
-             "failures": failures + base_failures, "recommendation": ADVICE.get(status)},
+             "failures": failures + base_failures, "recommendation": ADVICE.get(status),
+             **bundle.regression_blocks(receipt)},
             adapter if bundle.matches(adapter, bundle.HEX) else None,
             signer_pub.public_bytes_raw() if signer_pub is not None else None)
 
@@ -237,13 +247,15 @@ def _collisions(entries, adapters):
             if len(group) > 1 and (code == "duplicate_id" or len({e["id"] for e in group}) > 1)]
 
 
-def audit(targets, *, base=None, trust_paths=(), certified_key_ids=(), strict=False):
+def audit(targets, *, base=None, trust_paths=(), certified_key_ids=(), strict=False, require_safety_eval=False,
+          regression_limits=None):
     """Audit every cartridge under targets and return the report. Raises on a refused or unreadable input path."""
     found, skipped, empty = discover(targets)
     trust, sources = load_trust(trust_paths)
     certified = registry._effective_certified_key_ids(trust_paths or None, certified_key_ids)
     base_info = read_base(Path(base)) if base is not None else None
-    results = [examine(path, shown, trust, base=base_info, certified_key_ids=certified)
+    results = [examine(path, shown, trust, base=base_info, certified_key_ids=certified,
+                       require_safety_eval=require_safety_eval, regression_limits=regression_limits)
                for path, shown in sorted(found.items(), key=lambda item: item[1])]
     entries = [entry for entry, _, _ in results]
     for entry, _, signer_key in results:
@@ -273,6 +285,8 @@ def format_text(report):
         lines += ["", table[0]]
         for line, entry in zip(table[1:], report["cartridges"]):
             lines.append(line)
+            if deltas := bundle.regression_text(entry):
+                lines.append(f"    {deltas}")
             lines += [f"    {f['code']}: {clean('; '.join(f['details']))}" for f in entry["failures"]]
             if entry["recommendation"]:
                 lines.append(f"    -> {clean(entry['recommendation'])}")
@@ -301,7 +315,7 @@ def _parser():
                    help="files of '<creator> <hex public key>' lines (default: bundled ColdStack keys)")
     p.add_argument("--certified-key-id", action="append", default=[], metavar="HEX",
                    help="64-hex key_id trusted for coldstack-certified eval_receipts (repeatable)")
-    p.add_argument("--format", choices=("text", "json"), default="text")
+    cli._eval_options(p, default_format="text")
     p.add_argument("--strict", action="store_true", help="also fail when a folder holds no cartridges")
     return p
 
@@ -314,7 +328,8 @@ def main(argv=None):
         return exc.code
     try:
         report = audit(a.paths, base=a.base, trust_paths=a.trust, certified_key_ids=a.certified_key_id,
-                       strict=a.strict)
+                       strict=a.strict, require_safety_eval=a.require_safety_eval,
+                       regression_limits=cli._regression_limits(a))
     except (OSError, ValueError) as exc:
         print(f"FAIL: {scan._sanitize_terminal(exc)}", file=sys.stderr)
         return 2

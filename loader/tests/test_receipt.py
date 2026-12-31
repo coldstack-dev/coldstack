@@ -497,6 +497,10 @@ def test_cli_invalid_certified_key_id_exit_2(capsys):
         ["--revision", "0" * 64],
         ["--adapter-sha256", "0" * 64],
         ["--base-sha256", "0" * 64],
+        ["--require-safety-eval"],
+        ["--max-refusal-drop", "0"],
+        ["--max-false-refusal-increase", "0.05"],
+        ["--max-off-task-drop", "0.10"],
         ["--trust", "DOES-NOT-EXIST", "--artifacts-dir", "."],
     ],
 )
@@ -505,3 +509,21 @@ def test_cli_rejects_eval_only_constraints_on_coldvoice_receipt(extra_args, caps
     assert rc == 2
     err = capsys.readouterr().err
     assert "coldcartridge-eval/v1" in err
+
+
+def test_coldvoice_receipt_output_formats(capsys):
+    args = ["verify-receipt", str(FIXTURE)]
+    assert cli.main(args) == 0
+    original = capsys.readouterr().out
+    assert cli.main([*args, "--format", "json"]) == 0
+    assert capsys.readouterr().out == original
+    assert cli.main([*args, "--format", "text"]) == 0
+    text = capsys.readouterr().out
+    assert text.startswith("PASS ") and json.loads(original)["adapter_id"] in text
+
+
+def test_coldvoice_receipt_text_includes_failure_reason(tmp_path, key, capsys):
+    path = _write(tmp_path, _sign(dict(_payload(key), schema_version="other/v1"), key))
+    assert cli.main(["verify-receipt", str(path), "--format", "text"]) == 1
+    text = capsys.readouterr().out
+    assert text.startswith("FAIL ") and "UNSUPPORTED_SCHEMA" in text
