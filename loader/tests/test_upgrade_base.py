@@ -9,7 +9,7 @@ import pytest
 
 from cold_cartridge import bundle, cli, conformance, upgrade_base
 from conftest import TARGET, _string, write_gguf
-from test_eval_receipt import _sample_receipt
+from test_eval_receipt import LIMIT_CASES, _policy_receipt, _regression_receipt, _sample_receipt
 
 OTHER = "blk.0.attn_k.weight"
 SHAPES = [(TARGET, (5, 7)), (OTHER, (5, 3))]
@@ -495,3 +495,78 @@ def test_rollback_refuses_another_cartridge(up, capsys):
     assert cli.main(["upgrade-base", str(beta), "--rollback", str(up.snapshot),
                      "--trust", str(up.env.trust_file)]) == 1
     assert "not beta.cold" in capsys.readouterr().err and contents(beta) == before
+
+
+@pytest.mark.parametrize("fmt", ["text", "json"])
+def test_upgrade_requires_regressions_for_new_base_only(up, capsys, fmt):
+    receipt = _regression_receipt(up.env, up.new)
+    receipt["base_sha256"] = bundle.sha256_file(up.new)
+    assert up.main("--require-safety-eval", "--format", fmt, command=write_receipt(receipt)) == 0
+    out = capsys.readouterr().out
+    if fmt == "json":
+        report = json.loads(out)
+        assert report["safety_regression"] == receipt["safety_regression"]
+        assert report["off_task_regression"] == receipt["off_task_regression"]
+    else:
+        assert "refusal_delta=+0.05" in out and "off_task_delta=+0.05" in out
+    bundle.verify(up.path, up.env.trust, up.new, require_safety_eval=True)
+
+
+@pytest.mark.parametrize("failure", ["no_receipt", "missing_block", "base_model_sha256", "adapter_sha256", "off_task_drop"])
+def test_passing_eval_cannot_install_failed_regression(up, capsys, failure):
+    receipt = _regression_receipt(up.env, up.new)
+    receipt["base_sha256"] = bundle.sha256_file(up.new)
+    if failure == "missing_block":
+        del receipt["off_task_regression"]
+    elif failure == "base_model_sha256":
+        receipt["safety_regression"][failure] = bundle.sha256_file(up.env.base)
+    elif failure == "adapter_sha256":
+        receipt["off_task_regression"][failure] = "0" * 64
+    elif failure == "off_task_drop":
+        receipt["off_task_regression"]["off_task"].update(adapter_passed=4, delta=-0.15)
+    required = failure in ("no_receipt", "missing_block")
+    args = ["--require-safety-eval"] if required else []
+    command = PASS if failure == "no_receipt" else write_receipt(receipt)
+    assert up.main("--format", "json", *args, command=command) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["status"] == "FAILED" and report["eval"]["exit_code"] == 0
+    assert ("safety_eval_missing" if required else failure) in report["error"]
+    assert_untouched(up)
+
+
+@pytest.mark.parametrize("block,metric,limit,cap", LIMIT_CASES)
+@pytest.mark.parametrize("case", ["tighten", "equal", "missing", "loosen"])
+def test_upgrade_regression_limits(up, capsys, block, metric, limit, cap, case):
+    change = round(float(cap) * 20) if case == "equal" else 4
+    receipt = _policy_receipt(up.env, up.new, block, metric, limit, change)
+    receipt["base_sha256"] = bundle.sha256_file(up.new)
+    if case == "missing":
+        del receipt[block]
+    elif case == "loosen":
+        receipt[block][limit] = 0.01
+        cap = "0.5"
+    flag = "--" + limit.replace("_", "-")
+    assert up.main(flag, cap, command=write_receipt(receipt)) == (0 if case == "equal" else 1)
+    report = json.loads(capsys.readouterr().out)
+    if case == "equal":
+        assert bundle.verify(up.path, up.env.trust, up.new).eval_receipt[block][limit] == 0.5
+    else:
+        assert report["eval"]["exit_code"] == 0
+        assert ("safety_eval_missing" if case == "missing" else f"exceeds {limit}=") in report["error"]
+        assert_untouched(up)
+
+
+@pytest.mark.parametrize("flag", ["--max-refusal-drop", "--max-false-refusal-increase", "--max-off-task-drop"])
+def test_rollback_rejects_caller_limits(up, capsys, flag):
+    assert cli.main(["upgrade-base", str(up.path), "--rollback", str(up.snapshot), flag, "0"]) == 2
+    assert "--rollback" in capsys.readouterr().err
+    assert_untouched(up)
+
+
+def test_zero_limit_requires_a_fresh_receipt(up, capsys):
+    args = ["--max-refusal-drop", "0"]
+    assert up.main(*args, "--dry-run", key=False, command=None) == 1
+    assert "safety_eval_missing" in capsys.readouterr().err
+    assert up.main(*args) == 1
+    assert "safety_eval_missing" in capsys.readouterr().err
+    assert_untouched(up)

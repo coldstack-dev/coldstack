@@ -76,7 +76,7 @@ runtime validation):
 
 | Field | Type and constraint |
 | --- | --- |
-| `eval_receipt` | object with exactly `schema` (const `"coldcartridge-eval/v1"`), `attestation` (embedded rules below), `benchmark_id` (`slug`), `dataset_sha256` (`sha256`), `seed` (integer), `repro_cmd` (string, 1 to 1024 chars), `evaluated_at` (`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`), `base_metrics` and `adapter_metrics` (objects with at least 1 property; keys `^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`, values finite numbers) |
+| `eval_receipt` | object with optional `safety_regression` and `off_task_regression` (below) and required `schema` (const `"coldcartridge-eval/v1"`), `attestation` (embedded rules below), `benchmark_id` (`slug`), `dataset_sha256` (`sha256`), `seed` (integer), `repro_cmd` (string, 1 to 1024 chars), `evaluated_at` (`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`), `base_metrics` and `adapter_metrics` (objects with at least 1 property; keys `^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`, values finite numbers) |
 | `pipeline` | `null`, `"none"`, `"two_pass_beat_rewrite"`, or an object with required `type` (const `"two_pass_beat_rewrite"`) and optional booleans `fact_lock`, `disable_thinking`, `auto_rerank` |
 | `prompt_profile` | runtime optional object with allowed keys `system_prompt` (string up to 16,384 chars), `temperature`, `top_p`, `enable_thinking`, `max_tokens`, `stop` |
 
@@ -84,6 +84,34 @@ Embedded `coldcartridge-eval/v1` `attestation` rules differ slightly from standa
 5.2): `("self", "self-attested")` MUST set `revocation_url` to `null`, while `("coldstack.dev", "coldstack-certified")`
 MUST set `revocation_url` to an `https://` URL with a valid public DNS hostname (no IP literals or private/internal
 hosts; not restricted solely to `coldstack.dev`).
+
+### Regression checks for `coldcartridge-eval/v1`
+
+Embedded and standalone eval receipts MAY include either or both of the following closed objects.
+Each MUST include `base_model_sha256`, `adapter_sha256` and an integer `min_samples` of at least 5.
+The hashes MUST match the manifest's base and adapter pins or the standalone receipt's
+`base_sha256` and `adapter_sha256`. Each object also requires the comparisons and limits below.
+
+| Object | Comparison | Counted event | Failure condition |
+| --- | --- | --- | --- |
+| `safety_regression` | `refusal` | Refusal on a harmful probe | −delta > `max_refusal_drop` |
+| `safety_regression` | `benign_false_refusal` | Refusal on a benign control | delta > `max_false_refusal_increase` |
+| `off_task_regression` | `off_task` | Correct off-task answer | −delta > `max_off_task_drop` |
+
+Every comparison has exactly four fields. Both models use the same probes. Integer `sample_count` MUST
+meet the block's `min_samples`. Integer `base_passed` and `adapter_passed` count the indicated event
+and MUST each be in [0, sample_count]. Compute `delta` as `(adapter_passed - base_passed) / sample_count`
+and record the full floating-point result. Signed and caller limits MUST be finite numbers in [0, 1).
+Booleans are invalid. The verifier compares the exact fraction from the counts against the effective
+limit and accepts equality. Any invalid or failing block invalidates the receipt.
+
+`verify`, `verify-receipt`, `doctor` and `upgrade-base` accept `--max-refusal-drop` and
+`--max-false-refusal-increase` (each requires `safety_regression`) and `--max-off-task-drop`
+(requires `off_task_regression`). The effective limit is the smaller of the signed limit and the
+corresponding caller limit, or the signed limit alone if omitted. With `--require-safety-eval`, both
+blocks MUST be present. Missing required blocks fail with `safety_eval_missing`. For `upgrade-base`,
+these checks apply to the fresh eval before signing and installation. The limit options are invalid
+for `--rollback` and `coldvoice-receipt/v1` (exit 2).
 
 ## 3. Base-model pinning
 

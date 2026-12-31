@@ -387,6 +387,38 @@ and `runtime_sha256`. The swap is a single step on Linux and macOS. On Windows a
 renames, and if the machine stops between them, `--rollback` restores the cartridge. Run `cold-cartridge scan` on the
 new base first if you don't know why it changed.
 
+## Check refusal and off-task changes
+
+```sh
+cold-cartridge verify example.cold --trust me.pub --base base.gguf --require-safety-eval --format text
+cold-cartridge verify-receipt result.json --bundle example.cold --trust me.pub --require-safety-eval --format json
+cold-cartridge doctor clients/ --trust me.pub --require-safety-eval
+```
+
+The loader checks every supplied [regression block](COLD-FORMAT-SPEC.md#regression-checks-for-coldcartridge-evalv1).
+Older receipts still pass without them by default. Use `--require-safety-eval` to require both blocks.
+You can also set your own limits on `verify`, `verify-receipt`, `doctor` and `upgrade-base`.
+
+```sh
+cold-cartridge verify example.cold --trust me.pub --max-refusal-drop 0.05 \
+  --max-false-refusal-increase 0.05 --max-off-task-drop 0.10
+```
+
+Each option requires its corresponding block. A missing required block fails with `safety_eval_missing`.
+Limits must be finite fractions from zero up to, but excluding, one. The stricter of the signed and
+caller limits wins. For example, `--max-refusal-drop 0.05` rejects a drop of 20 percentage points
+even if the signer allows 50. A drop of exactly five points passes if the signer allows it.
+
+On `upgrade-base` these checks apply to the new eval. The eval must provide a receipt using the new
+base hash and the existing adapter hash. Rollback and ColdVoice receipts reject these limit options.
+For ColdVoice receipts, `verify-receipt` defaults to JSON. Use `--format text` for a readable summary.
+
+For example, 18 base refusals and 19 adapter refusals on 20 harmful probes give
+`"refusal": {"sample_count": 20, "base_passed": 18, "adapter_passed": 19, "delta": 0.05}`.
+That is a five percentage point increase. A rise in benign refusals counts against the adapter.
+The signer supplies the measurements and limits. Verification checks the signed claims and their
+consistency. It does not rerun probes. Use `--bundle` on standalone receipts to check the actual cartridge.
+
 ## Watch Hugging Face for poisoned GGUF uploads
 
 `cold-cartridge scan --watchlist` checks new GGUF uploads built on the base models you name. It reads only each

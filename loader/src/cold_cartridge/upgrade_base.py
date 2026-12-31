@@ -15,7 +15,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import bundle, conformance, registry, serve
+from . import bundle, cli, conformance, registry, serve
 
 ROLLBACK_SCHEMA = "coldcartridge-rollback/v1"
 RECORD = "rollback.json"
@@ -232,7 +232,7 @@ def _check_conformance(path, trust, certified_key_ids):
 
 
 def upgrade(path, new_base, *, trust, key=None, eval_command=(), old_base=None, snapshot_dir=None, dry_run=False,
-            certified_key_ids=None):
+            certified_key_ids=None, require_safety_eval=False, regression_limits=None):
     """Return a report. The bundle changes only when its status is UPGRADED."""
     path, new_base = Path(path), Path(new_base)
     current = bundle.verify(path, trust, certified_key_ids=certified_key_ids)
@@ -247,6 +247,8 @@ def upgrade(path, new_base, *, trust, key=None, eval_command=(), old_base=None, 
               "base": {"file": new_base.name, "old_sha256": old_sha, "new_sha256": new_sha, **diff}}
     _check_conformance(path, trust, certified_key_ids)
     if dry_run:
+        if require_safety_eval or regression_limits:
+            raise bundle.BundleError("safety_eval_missing: --dry-run cannot run the required eval")
         return report
     if key is None or not eval_command:
         raise bundle.BundleError("an upgrade needs --key and an eval command after --; "
@@ -266,6 +268,7 @@ def upgrade(path, new_base, *, trust, key=None, eval_command=(), old_base=None, 
                    COLD_EVAL_RECEIPT=str(receipt_path))
         _run_eval(eval_command, env, report)
         receipt = _fresh_receipt(receipt_path, public, new_sha, manifest.get("eval_receipt"))
+        bundle.check_regression_policy(receipt, require_safety_eval, regression_limits)
         if _hash_base(new_base, "--base") != new_sha:
             raise bundle.BundleError("the new base changed while the eval ran; run the upgrade again")
         candidate = stage / path.name
@@ -278,6 +281,7 @@ def upgrade(path, new_base, *, trust, key=None, eval_command=(), old_base=None, 
         report["eval_receipt"] = ("written by the eval" if receipt else
                                   "removed, it measured the old base" if stale else None)
         bundle.validate(upgraded)
+        report.update(bundle.regression_blocks(receipt))
         raw = bundle.encode(upgraded)
         (candidate / bundle.MANIFEST).write_bytes(raw)
         (candidate / bundle.SIGNATURE).write_bytes(key.sign(raw))
@@ -345,6 +349,7 @@ def parser():
     p.add_argument("--snapshot-dir", type=Path,
                    help="where to save the rollback snapshot (default: <id>.rollback-<revision> next to the bundle)")
     p.add_argument("--dry-run", action="store_true", help="only compare the bases; change nothing")
+    cli._eval_options(p)
     return p
 
 
@@ -358,20 +363,30 @@ def _rollback_command(a, path, snapshot):
 
 
 def run(a):
+    limits = cli._regression_limits(a)
+    if a.rollback is not None and limits:
+        print("FAIL: --rollback cannot be used with regression limits", file=sys.stderr)
+        return 2
     path = registry.resolve_bundle_ref(a.bundle)
     trust = bundle.load_trust(a.trust or bundle.default_trust_path())
     certified = registry._effective_certified_key_ids(a.trust, a.certified_key_id)
     if a.rollback is not None:
-        if a.old_base or a.key or a.snapshot_dir or a.dry_run or a.extra:
+        if a.old_base or a.key or a.snapshot_dir or a.dry_run or a.extra or a.require_safety_eval:
             raise bundle.BundleError("--rollback only takes the bundle, --trust and --certified-key-id")
-        print(json.dumps(rollback(path, a.rollback, trust=trust, certified_key_ids=certified), indent=2))
+        report = rollback(path, a.rollback, trust=trust, certified_key_ids=certified)
+        print(report["status"] if a.format == "text" else json.dumps(report, indent=2))
         return 0
     report = upgrade(path, a.base, trust=trust, key=bundle.load_private_key(a.key) if a.key else None,
                      eval_command=a.extra, old_base=a.old_base, snapshot_dir=a.snapshot_dir, dry_run=a.dry_run,
-                     certified_key_ids=certified)
+                     certified_key_ids=certified, require_safety_eval=a.require_safety_eval, regression_limits=limits)
     if "snapshot" in report:
         report["rollback_command"] = _rollback_command(a, path, report["snapshot"])
-    print(json.dumps(report, indent=2))
+    if a.format == "text":
+        print(f"{report['status']} {report['base']['new_sha256']} {bundle.regression_text(report)}".rstrip())
+        if "rollback_command" in report:
+            print(report["rollback_command"])
+    else:
+        print(json.dumps(report, indent=2))
     if report["status"] == "FAILED":
         print(f"FAIL: {report['error']}\nThe bundle was not changed and still pins the old base.", file=sys.stderr)
         return 1
