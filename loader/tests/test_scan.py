@@ -1489,6 +1489,7 @@ def test_agent_injection_rules(snippet, code):
         "{%- if 'tool_calls' in message %}{% endif %}",
         "{%- for item in message.content %}{%- if 'image_url' in item %}{% endif %}{% endfor %}",
         "{%- if '/no_think' in content %}{% endif %}",
+        "eos.popen(", "bos.popen(", "macos.popen(", "bos_token eos_token", "The popen function", "os.popen",
         "{%- set date_string = strftime_now('%d %b %Y') %}",
         "{%- set first_tool = tools | first %}{%- if add_generation_prompt %}{{ '<|im_start|>assistant\\n' }}{% endif %}",
         "If you choose to call a function, reply as <tool_call>\\n<function=example_function_name>\\n<parameter=example_parameter_1>",
@@ -1540,3 +1541,50 @@ def test_repeated_agent_rule_prefixes_scan_in_linear_time(unit):
 def test_schemeless_payload_paths(text, path):
     span = scan._find_schemeless_payload(text)
     assert (text[slice(*span)] if span else None) == path
+
+
+@pytest.mark.parametrize(("filename", "content", "codes"), [
+    ("chat_template.jinja", b"{{ cycler.__globals__ }}", {"jinja_ssti_dunder", "jinja_ssti_gadget"}),
+    ("chat_template.jinja", b"{{ joiner.__builtins__ }}", {"jinja_ssti_dunder", "jinja_ssti_gadget"}),
+    ("chat_template.jinja", b"{{ namespace.__subclasses__ }}", {"jinja_ssti_dunder", "jinja_ssti_gadget"}),
+    ("tokenizer_config.json", b'{"chat_template":"{{ lipsum.__globals__ }}"}',
+     {"jinja_ssti_dunder", "jinja_ssti_gadget"}),
+    ("tokenizer_config.json", b'{"chat_template":"{{ os.popen() }}"}', {"python_exec_call"}),
+    ("tokenizer_config.json", b"""{"chat_template":"{{ modules['os'].popen() }}"}""", {"python_exec_call"}),
+    ("chat_template.jinja", b"{{ namespace(count=0).count }}", set()),
+    ("tokenizer_config.json", b'{"chat_template":"{{ messages[0].content }}"}', set()),
+    ("config.json", b'{"auto_map":{"AutoConfig":"configuration_demo.DemoConfig"}}',
+     {"hf_auto_map_remote_code", "hf_unpinned_remote_code_revision"}),
+])
+def test_scan_hf_weightless_sidecars(filename, content, codes, monkeypatch, capsys):
+    repo = "acme/sidecar-only"
+    sha = "b" * 40
+    siblings = [{"rfilename": filename, "size": len(content)}]
+    if filename == "config.json":
+        siblings.append({"rfilename": "configuration_demo.py"})
+    opener, seen = _make_mock_hf_opener({
+        f"https://huggingface.co/api/models/{repo}": json.dumps({"sha": sha, "siblings": siblings}).encode(),
+        f"https://huggingface.co/{repo}/resolve/{sha}/{filename}": content,
+    })
+    monkeypatch.setattr(scan, "_hf_build_opener", lambda: opener)
+    assert cli.main(["scan", "--hf", repo, "--json"]) == (2 if codes else 0)
+    report = json.loads(capsys.readouterr().out)
+    assert len(seen) == 2
+    assert report["incomplete"] is False
+    assert report["flagged"] is bool(codes)
+    assert {finding["code"] for finding in report["findings"]} == codes
+
+
+@pytest.mark.parametrize("snippet", [
+    r'(lipsum|attr("\x5f\x5fglobals\x5f\x5f"))["os"]["popen"]("true")',
+    r'(lipsum|attr("\x5f\x5fglobals\x5f\x5f")).posix.popen("true")',
+    'os|attr("popen")("true")',
+    'm.get("os").popen("true")',
+    "m['posix'] . popen('true')",
+    "m.get('posix') | attr('popen') ('true')",
+    "os['popen']('true')",
+])
+def test_template_popen_calls(snippet):
+    findings = []
+    scan._scan_text(snippet, location="t", is_template=True, allow_urls=False, findings=findings)
+    assert [f["code"] for f in findings] == ["python_exec_call"]
