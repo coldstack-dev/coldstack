@@ -610,15 +610,16 @@ def _provider(args, event=None, env=None):
     return 'claude'
 
 
-def _record_hook_usage(event_name, store, scope, text, provider="json", env=None):
+def _record_hook_usage(event_name, store, scope, text, provider="json", env=None, *, session=""):
     env = os.environ if env is None else env
-    if not text or event_name == "PreCompact":
+    if event_name not in ("UserPromptSubmit", "SessionStart", "PostCompact"):
         return
     if env.get("COLDMEMORY_NO_USAGE_LOG", "").strip().lower() in ("1", "true", "yes", "on"):
         return
     try:
         from . import usage
-        usage.record_from_answer(f"hook_{event_name or 'turn'}", store, scope, text, nonblocking=True, skip_rotate=True, provider=provider, env=env)
+        usage.record_from_answer(f"hook_{event_name or 'turn'}", store, scope, text, nonblocking=True,
+                                 skip_rotate=True, provider=provider, env=env, session=session)
     except Exception:
         pass
 
@@ -754,7 +755,7 @@ def _pending_ledger(folder, session):
     except FileNotFoundError:
         return bool(owner_memory.rules(folder))
     paths = [*folder.glob('*.md'), *owner_memory.rules_folder(folder).glob('*.md'),
-             owner_memory.card_path(folder), owner_memory.rules_folder(folder)]
+             owner_memory.card_path(folder), owner_memory.rules_folder(folder), folder / 'history']
     return any(path.exists() and path.stat().st_mtime_ns > marker for path in paths)
 
 
@@ -969,6 +970,7 @@ def _execute_hook(args, stdin_text=None, *, _min_tokens=40):
         ):
             state = push._load_state(push._state_path(folder, session))
             if not state.get("owe_now") and not state.get("ever") and not folder.exists():
+                _record_hook_usage(name, args.store, args.scope, "", provider, session=session)
                 return name, ""
 
         # Complete atomic ledger capture BEFORE arming the deadline timer so SIGALRM never splits a turn write.
@@ -997,7 +999,7 @@ def _execute_hook(args, stdin_text=None, *, _min_tokens=40):
             args.card_handled = True
             if args.no_meter and text.rpartition('\n')[2].startswith('[ColdMemory:'):
                 text = text.rpartition('\n')[0]
-            _record_hook_usage(name, args.store, args.scope, text, provider)
+            _record_hook_usage(name, args.store, args.scope, text, provider, session=session)
             return name, text
 
         from . import day_lookup
@@ -1007,7 +1009,7 @@ def _execute_hook(args, stdin_text=None, *, _min_tokens=40):
             args.card_handled = True
             if args.no_meter and text.rpartition('\n')[2].startswith('[ColdMemory:'):
                 text = text.rpartition('\n')[0]
-            _record_hook_usage(name, args.store, args.scope, text, provider)
+            _record_hook_usage(name, args.store, args.scope, text, provider, session=session)
             return name, text
 
         views_state = _views_state(args)
@@ -1066,7 +1068,7 @@ def _execute_hook(args, stdin_text=None, *, _min_tokens=40):
             if event.get("turn"):
                 state["turn"] = event["turn"]
             push._save_state(state_path, state)
-            _record_hook_usage(name, args.store, args.scope, text, provider)
+            _record_hook_usage(name, args.store, args.scope, text, provider, session=session)
             return name, text
 
         ev_name, text = limited(
@@ -1082,7 +1084,7 @@ def _execute_hook(args, stdin_text=None, *, _min_tokens=40):
         )
         if views_state and text:
             text = _with_cards(args, folder, event, ev_name, ledger.owner_words(prompt_str), text, limited)
-        _record_hook_usage(ev_name, args.store, args.scope, text, provider)
+        _record_hook_usage(ev_name, args.store, args.scope, text, provider, session=session)
         return ev_name, text
     except push.Late:
         args.card_handled = True

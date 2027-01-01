@@ -186,9 +186,9 @@ class EventStore:
             if 'expected_cursor' in feed and (previous['cursor'] if previous else None) != feed['expected_cursor']:
                 raise ValueError('feed checkpoint changed; retry')
             self.db.execute('INSERT OR IGNORE INTO feed(fid) VALUES (?)', (feed['fid'],))
-            from .memory_control import policy, hidden_event
+            from .memory_control import blocker, policy, hidden_event
             from .directives import incognito
-            controls = policy(self.path.parent)
+            controls, blocks = policy(self.path.parent), blocker(self.path.parent)
             skipped = set()
             for item in events:
                 event = dict(item)
@@ -196,7 +196,7 @@ class EventStore:
                 kind = event.get('kind')
                 normative = kind in ('standing_rule', 'rule', 'decision', 'retraction', 'owner_gave')
                 conversational = not normative and kind not in ('probe', 'github_status') and feed.get('adapter') != 'ledger'
-                if hidden_event(controls, event) or (conversational and incognito(event.get('text'))):
+                if hidden_event(controls, event, blocks) or (conversational and incognito(event.get('text'))):
                     skipped.add(event["eid"])
                     continue
                 tier = ProvenanceTier(event['tier'])

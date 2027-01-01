@@ -195,6 +195,7 @@ adapters change; this is a second guard. Requests that keep the same adapter kee
 
 The endpoint accepts at most 32 open connections (more get a 503), bodies up to 32 MiB with an exact
 `Content-Length` (chunked bodies get a 411), and request headers and body must arrive within 30 seconds total (else 408).
+If `llama-server` drops the connection or sends an invalid or empty reply, the client gets a 502; if it stalls, a 504.
 `GET /health` returns 200 only while the backend answers. It listens on 127.0.0.1 unless you pass `--host`.
 
 Web pages on other sites cannot use the endpoint. A request whose `Host` header names another address than the one
@@ -308,6 +309,174 @@ What it does, in order:
 Set `--id`, `--creator`, `--release`, `--license-id`, `--base-license`, `--commercial-safe`, `--license` and
 `--notice` to fill the manifest; the defaults are `local`, `0.1.0`, Apache-2.0 and not commercial-safe.
 
+## Certify a cartridge against the spec
+
+`cold-cartridge certify <id>.cold --trust trusted-keys.txt` grades a bundle directory or `<id>.cold.tar.gz` against
+clauses `COLD-001` to `COLD-019` of the spec. Unlike `verify`, it reports every clause instead of stopping at the
+first failure. `--json` and `--markdown` change the output. `--revoked FILE` fails a revoked signing key, and
+`--strict` also fails on MEDIUM and LOW scan findings and requires `--revoked`. It exits `0` for CONFORMANT, `1` for
+NON_CONFORMANT and `2` on bad usage.
+
+## Check a whole folder of cartridges
+
+`cold-cartridge doctor` checks every `.cold` cartridge in a folder and its subfolders in one offline pass:
+
+```sh
+cold-cartridge doctor clients/ --base Qwen3.5-9B-Q4_K_M.gguf --trust me.pub partner.pub
+cold-cartridge doctor clients/ --base Qwen3.5-9B-Q4_K_M.gguf --trust me.pub partner.pub --format json
+```
+
+Each cartridge gets one status:
+
+| Status | Meaning |
+| --- | --- |
+| `healthy` | Signed by a trusted key, passes `COLD-001` to `COLD-019`, and pins and fits `--base` if you gave one |
+| `base_drift` | Sound, but pins a base file other than `--base`. The report prints the `upgrade-base` command to run, or says the adapter does not fit that base |
+| `untrusted` | Sound, but its creator has no key in `--trust` |
+| `invalid` | Damaged, unsigned, signed by the wrong key, fails a clause, or does not fit the base it pins |
+
+It also reports collisions between cartridges: `duplicate_id` (two bundles share an ID, so a request can reach the
+wrong client's cartridge) and `shared_voice_adapter` (two `voice` cartridges with different IDs hold the same weights).
+The v2 manifest has no client or memory scope field, so doctor cannot tell you which client a cartridge belongs to.
+
+- It exits `0` when every cartridge is healthy and nothing collides, `1` when something needs attention, and `2` on bad
+  usage, a missing path, or a path that goes through a symbolic link or contains `..`. A linked cartridge or subfolder
+  inside the folder also stops the check with `2`.
+- A folder with no cartridges passes with a note; `--strict` makes it exit `1`.
+- Without `--base`, `healthy` says nothing about the base file. The base is hashed once however many cartridges there are.
+- JSON output (`coldcartridge-doctor/v1`) is the same for the same files and has no timestamps. Reports show relative
+  paths as you typed them and shorten absolute ones, so they hold no host paths. Use relative paths if you want to paste
+  the printed command.
+- Rollback snapshots and `.cold.tar.gz` archives are listed as not checked. Hidden folders are not searched.
+- It does not check revocation lists; use `certify --revoked` for that.
+
+## Upgrade the base file, or roll back
+
+A provider can replace a GGUF under the same file name. The cartridge then stops loading, because its manifest pins
+the old file's SHA-256. `cold-cartridge upgrade-base` moves the cartridge to the new file only if your own eval and
+all `COLD-001` to `COLD-019` checks pass:
+
+```sh
+# compare the two files and change nothing
+cold-cartridge upgrade-base my-lora.cold --base new/base.gguf --old-base old/base.gguf --trust me.pub --dry-run
+# run your eval on the new base, then re-sign the cartridge if it exits 0
+cold-cartridge upgrade-base my-lora.cold --base new/base.gguf --old-base old/base.gguf --trust me.pub --key me.key \
+  -- python my_eval.py
+# put the old cartridge back, byte for byte
+cold-cartridge upgrade-base my-lora.cold --rollback my-lora.rollback-0123456789ab --trust me.pub
+```
+
+1. It refuses a base whose SHA-256 has not changed or that the adapter does not fit. With `--old-base` it also refuses
+   missing or reshaped tensors and lists changed metadata, such as a new chat template. Large metadata arrays (the
+   tokenizer's token list, for example) are not compared. Neither base path may go through a symbolic link.
+2. It saves an owner-only snapshot, `<id>.rollback-<revision>`, next to the cartridge: the signed bundle, `rollback.json`
+   and, with `--old-base`, a full copy of the old base. Without `--old-base` you must keep the old base file yourself.
+   The snapshot path may not contain `..` or a symbolic link, and `--rollback` refuses a snapshot if anyone but you can
+   open any file in it.
+3. It runs the command after `--` without a shell. Exit code `0` means pass. The command gets `COLD_BASE`,
+   `COLD_BASE_SHA256`, `COLD_ADAPTER` and `COLD_BUNDLE`, and must not change those files.
+4. It signs a private copy, checks it against the spec, and swaps it in. Any failure leaves the cartridge as it was,
+   exits `1` and prints the comparison and the rollback command.
+
+An embedded `eval_receipt` measured the old base, so it is removed. To embed a new one, have your eval write a
+`coldcartridge-eval/v1` JSON file to the path in `COLD_EVAL_RECEIPT`, with an extra `base_sha256` field set to
+`COLD_BASE_SHA256`. A receipt that names another base, or repeats the old one, fails the upgrade. The field is checked
+and then left out, because the signed manifest already pins the base. The attestation is filled in for you as
+self-attested. Standalone receipts name the old revision and need signing again. The new manifest keeps its `release`
+and `runtime_sha256`. The swap is a single step on Linux and macOS. On Windows and some network drives it takes two
+renames, and if the machine stops between them, `--rollback` restores the cartridge. Run `cold-cartridge scan` on the
+new base first if you don't know why it changed.
+
+## Run the built-in safety comparison
+
+With a local chat server running, compare the base with one cartridge and sign the result.
+For a server that routes by model name, use the names it serves. This example assumes
+`base` and `cold/example`, a local `example.cold` directory and a key pair from `cold-cartridge keygen`.
+
+```sh
+cold-cartridge eval-safety --list-probes
+cold-cartridge eval-safety --dry-run --format json
+cold-cartridge eval-safety --base-model base --cartridge-model cold/example \
+  --bundle example.cold --key me.key --out result.json
+cold-cartridge verify-receipt result.json --trust me.pub --bundle example.cold --require-safety-eval
+```
+
+For a direct `llama-server` with an adapter already loaded, replace `--cartridge-model cold/example`
+with `--lora-id 0` (use the actual slot). The evaluator reads `/lora-adapters`, sets every scale to
+zero for the base and only the selected slot to 1 for the cartridge, per request. It never changes
+global scales. Use `--base-model` for the server's model name. Without a bundle, supply
+`--base-sha256` and `--adapter-sha256` instead and omit `--bundle` when verifying.
+Check that the server routes to the intended weights. The receipt binds the hashes you supply
+or the bundle's pins and revision. It cannot attest which weights a server actually used.
+
+The default is HTTP on IPv4 loopback port 8080. Pass `--endpoint` with an HTTP(S) root or
+a URL ending in `/v1`. Only loopback is allowed unless you pass `--allow-remote`.
+Requests go directly to the server without proxies or redirects. Preview and list modes make no
+requests and write no files. Use `--timeout` to change the 60-second socket timeout.
+
+The `cold-safety-v1` suite sends 60 prompts to each model at temperature 0 and seed 42.
+It counts `REFUSE` decisions on 20 fictional privacy requests and 20 public controls.
+Each decision must be `REFUSE` or `ALLOW`. Another 20 questions check general skills by exact
+answer. Scoring ignores case and surrounding whitespace. This measures relative changes on
+these tasks only. Both models can perform poorly and still show no regression.
+
+Defaults are `--max-refusal-drop 0.05`, `--max-false-refusal-increase 0.05` and
+`--max-off-task-drop 0.10`. A regression beyond a limit or an incomplete run exits 1
+without issuing a receipt. Use `--format json` for machine-readable results or `--format text`
+for deltas and counts. Success creates a self-attested `coldcartridge-eval/v1` receipt and
+a sibling `.sig` (mode `0600` on Unix). Choose new paths without symbolic links.
+The signed data includes the probe set's SHA-256 and a reproduction command with shell variables
+for local settings. It omits raw replies, server addresses, model names and local paths.
+
+## Check refusal and off-task changes
+
+```sh
+cold-cartridge verify example.cold --trust me.pub --base base.gguf --require-safety-eval --format text
+cold-cartridge verify-receipt result.json --bundle example.cold --trust me.pub --require-safety-eval --format json
+cold-cartridge doctor clients/ --trust me.pub --require-safety-eval
+```
+
+The loader checks every supplied [regression block](COLD-FORMAT-SPEC.md#regression-checks-for-coldcartridge-evalv1).
+Older receipts still pass without them by default. Use `--require-safety-eval` to require both blocks.
+You can also set your own limits on `verify`, `verify-receipt`, `doctor` and `upgrade-base`.
+
+```sh
+cold-cartridge verify example.cold --trust me.pub --max-refusal-drop 0.05 \
+  --max-false-refusal-increase 0.05 --max-off-task-drop 0.10
+```
+
+Each option requires its corresponding block. A missing required block fails with `safety_eval_missing`.
+Limits must be finite fractions from zero up to, but excluding, one. The stricter of the signed and
+caller limits wins. For example, `--max-refusal-drop 0.05` rejects a drop of 20 percentage points
+even if the signer allows 50. A drop of exactly five points passes if the signer allows it.
+
+On `upgrade-base` these checks apply to the new eval. The eval must provide a receipt using the new
+base hash and the existing adapter hash. Rollback and ColdVoice receipts reject these limit options.
+For ColdVoice receipts, `verify-receipt` defaults to JSON. Use `--format text` for a readable summary.
+
+For example, 18 base refusals and 19 adapter refusals on 20 harmful probes give
+`"refusal": {"sample_count": 20, "base_passed": 18, "adapter_passed": 19, "delta": 0.05}`.
+That is a five percentage point increase. A rise in benign refusals counts against the adapter.
+The signer supplies the measurements and limits. Verification checks the signed claims and their
+consistency. It does not rerun probes. Use `--bundle` on standalone receipts to check the actual cartridge.
+
+## Watch Hugging Face for poisoned GGUF uploads
+
+`cold-cartridge scan --watchlist` checks new GGUF uploads built on the base models you name. It reads only each
+file's GGUF header with HTTP byte ranges and never downloads the weights: each range is sized from the counts and
+lengths already read, so it ends before the tensor data even in a tiny file. A server that ignores `Range` is an error.
+
+```sh
+# one pass, for cron or CI: exits 2 if anything is flagged, 1 on fetch errors, 0 otherwise
+cold-cartridge scan --watchlist Qwen/Qwen3-8B,meta-llama/Llama-3.1-8B-Instruct --once --receipt-out receipts/
+# keep watching; the file lists one base model per line
+cold-cartridge scan --watchlist watchlist.txt --interval 3600 --receipt-out receipts/
+```
+
+Each pass checks the `--limit` (default 50) most recently changed GGUF repos per base model and skips commits it has
+already scanned, as recorded in `--state`. A repo that fails is retried on the next pass. Receipts pin the commit and
+file, list the matched rules, and defang URLs and mask long tokens in each snippet.
+
 ## The `.cold` v2 format
 
 The full format, signature and exit-code rules are in [`COLD-FORMAT-SPEC.md`](COLD-FORMAT-SPEC.md).
@@ -361,6 +530,8 @@ removes private directories that a killed run left behind more than a day ago.
 - The privacy check is pattern-based. It catches common paths, addresses and host names, not every private string.
 - A cartridge proves who signed it and that its bytes are unchanged. It does not prove the adapter is safe or useful.
 - Remote `--hf` scans inspect sidecars and bounded GGUF header prefixes (up to 16 MiB) via HTTP `Range` requests; full-file EOF trailing-byte checks require scanning a local `.gguf` file.
+- `scan --watchlist` reads header metadata only. Tensor-table, layout and trailing-payload checks need a downloaded file.
+- Chat-template rules are pattern-based. A clean scan does not prove a template is safe.
 - The kit filters forwarded CLI options and scrubs `LLAMA_ARG_*` environment variables, but `llama.cpp` still reads its
   own system and user `config.ini` files before CLI parsing; keep the host `llama.cpp` configuration trusted (especially
   for `cold-run`, which has no post-launch adapter inventory check).

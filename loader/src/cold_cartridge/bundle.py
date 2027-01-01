@@ -12,6 +12,7 @@ import tempfile
 import urllib.parse
 from dataclasses import dataclass
 from datetime import datetime
+from fractions import Fraction
 from pathlib import Path
 
 from cryptography.exceptions import InvalidSignature
@@ -35,6 +36,13 @@ SLUG = r"[a-z0-9][a-z0-9-]{0,63}"
 RELEASE = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 LICENSES = ("Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause")
 EVAL_RECEIPT_SCHEMA = "coldcartridge-eval/v1"
+REGRESSION_METRICS = {
+    "safety_regression": (("refusal", "max_refusal_drop"),
+                          ("benign_false_refusal", "max_false_refusal_increase")),
+    "off_task_regression": (("off_task", "max_off_task_drop"),),
+}
+REGRESSION_LIMITS = {limit: (name, metric) for name, metrics in REGRESSION_METRICS.items()
+                     for metric, limit in metrics}
 ATTESTATION_PAIRS = frozenset({
     ("self", "self-attested"),
     ("coldstack.dev", "coldstack-certified"),
@@ -84,7 +92,7 @@ def keys(value, expected):
         raise BundleError(f"expected exactly these fields: {expected}")
 
 
-def parse(data):
+def parse(data, label="manifest"):
     def unique(pairs):
         result = dict(pairs)
         if len(result) != len(pairs):
@@ -98,7 +106,7 @@ def parse(data):
     except BundleError:
         raise
     except (UnicodeDecodeError, ValueError, RecursionError) as exc:
-        raise BundleError(f"manifest is not valid JSON: {exc}") from None
+        raise BundleError(f"{label} is not valid JSON: {exc}") from None
 
 
 def encode(value):
@@ -106,9 +114,30 @@ def encode(value):
                       allow_nan=False).encode("utf-8")
 
 
-def sha256_file(path):
+def refuse_links(path, label):
+    """Refuse a path where any existing component, the last one included, is a symbolic link."""
+    path = Path.cwd() / path
+    for part in (*reversed(path.parents), path):
+        try:
+            linked = stat.S_ISLNK(os.lstat(part).st_mode)
+        except (FileNotFoundError, NotADirectoryError):
+            return
+        except OSError as exc:
+            raise BundleError(f"{label} {path}: {exc.strerror}") from None
+        if linked:
+            raise BundleError(f"{label} {path}: {part} must be a real file or directory, not a link")
+
+
+def _open_binary(path, follow=True):
+    try:
+        return os.fdopen(_open_regular(path, follow=follow), "rb")
+    except OSError as exc:
+        raise BundleError(f"{path}: {exc.strerror}") from None
+
+
+def sha256_file(path, follow=True):
     h = hashlib.sha256()
-    with open(path, "rb") as f:
+    with _open_binary(path, follow) as f:
         while chunk := f.read(1 << 20):
             h.update(chunk)
     return h.hexdigest()
@@ -197,8 +226,91 @@ def _validate_iso8601_utc(value):
         raise BundleError("eval_receipt evaluated_at is not a valid UTC timestamp") from None
 
 
-def validate_eval_receipt(receipt, *, standalone=False, deny=()):
-    keys(receipt, EVAL_RECEIPT_STANDALONE_FIELDS if standalone else EVAL_RECEIPT_BASE_FIELDS)
+def regression_blocks(receipt):
+    return {name: receipt[name] for name in REGRESSION_METRICS if receipt and name in receipt}
+
+
+def validate_regression_limit(name, value):
+    if type(value) not in (int, float) or not 0 <= value < 1:
+        raise BundleError(f"{name} must be a finite number in [0, 1)")
+
+
+def check_regression_policy(receipt, require_safety_eval, limits):
+    """Apply caller constraints to an already validated receipt without changing its signed values."""
+    if limits is None:
+        limits = {}
+    if not isinstance(limits, dict):
+        raise BundleError("regression_limits must map limit names to numbers")
+    if not require_safety_eval and not limits:
+        return
+    required = set(REGRESSION_METRICS) if require_safety_eval else set()
+    for limit, value in limits.items():
+        if limit not in REGRESSION_LIMITS:
+            raise BundleError(f"unknown regression limit: {limit}")
+        validate_regression_limit(limit, value)
+        required.add(REGRESSION_LIMITS[limit][0])
+    missing = required - regression_blocks(receipt).keys()
+    if missing:
+        raise BundleError("safety_eval_missing: supply " + " and ".join(sorted(missing)))
+    for limit, value in limits.items():
+        name, metric = REGRESSION_LIMITS[limit]
+        block = receipt[name]
+        failure = _validate_comparison(metric, block[metric], block["min_samples"], limit, min(block[limit], value))
+        if failure:
+            raise BundleError(f"{failure}; {regression_text(receipt)}")
+
+
+def regression_text(receipt):
+    return " ".join(
+        f"{metric}_delta={block[metric]['delta']:+g} (n={block[metric]['sample_count']})"
+        for name, block in regression_blocks(receipt).items() for metric, _ in REGRESSION_METRICS[name]
+    )
+
+
+def _validate_comparison(metric, counts, minimum, limit_name, limit):
+    keys(counts, "sample_count base_passed adapter_passed delta")
+    total = counts["sample_count"]
+    if type(total) is not int or total < minimum:
+        raise BundleError(f"{metric} sample_count must be an integer >= min_samples ({minimum})")
+    for field in ("base_passed", "adapter_passed"):
+        if type(counts[field]) is not int or not 0 <= counts[field] <= total:
+            raise BundleError(f"{metric} {field} must be an integer from 0 to sample_count")
+    delta = counts["delta"]
+    measured = Fraction(counts["adapter_passed"] - counts["base_passed"], total)
+    if type(delta) not in (int, float) or delta != float(measured):
+        raise BundleError(f"{metric} delta must equal (adapter_passed - base_passed) / sample_count")
+    validate_regression_limit(limit_name, limit)
+    increase = metric == "benign_false_refusal"
+    if (measured if increase else -measured) > Fraction(str(limit)):
+        token = f"{metric}_increase" if increase else f"{metric}_drop"
+        return f"{token} exceeds {limit_name}={limit}"
+
+
+def _validate_regressions(receipt, base_sha256, adapter_sha256):
+    failures = []
+    for name, block in regression_blocks(receipt).items():
+        metrics = REGRESSION_METRICS[name]
+        keys(block, "base_model_sha256 adapter_sha256 min_samples " + " ".join(
+            f"{metric} {limit}" for metric, limit in metrics))
+        for field, expected in (("base_model_sha256", base_sha256), ("adapter_sha256", adapter_sha256)):
+            if not matches(block[field], HEX) or (expected is not None and block[field] != expected):
+                raise BundleError(f"{name} {field} must match the evaluated file's SHA-256")
+        minimum = block["min_samples"]
+        if type(minimum) is not int or minimum < 5:
+            raise BundleError(f"{name} min_samples must be an integer >= 5")
+        for metric, limit in metrics:
+            failure = _validate_comparison(metric, block[metric], minimum, limit, block[limit])
+            if failure:
+                failures.append(failure)
+    if failures:
+        raise BundleError("; ".join([*failures, regression_text(receipt)]))
+
+
+def validate_eval_receipt(receipt, *, standalone=False, deny=(), base_sha256=None, adapter_sha256=None):
+    fields = EVAL_RECEIPT_STANDALONE_FIELDS if standalone else EVAL_RECEIPT_BASE_FIELDS
+    required = set(fields.split())
+    if type(receipt) is not dict or not (required <= receipt.keys() <= required | REGRESSION_METRICS.keys()):
+        raise BundleError(f"expected exactly these fields: {fields} (plus optional safety_regression, off_task_regression)")
     if receipt["schema"] != EVAL_RECEIPT_SCHEMA:
         raise BundleError(f"eval_receipt schema must be {EVAL_RECEIPT_SCHEMA!r}")
     validate_attestation(receipt["attestation"])
@@ -209,6 +321,7 @@ def validate_eval_receipt(receipt, *, standalone=False, deny=()):
             raise BundleError("invalid eval_receipt adapter_sha256")
         if not matches(receipt["base_sha256"], HEX):
             raise BundleError("invalid eval_receipt base_sha256")
+        base_sha256, adapter_sha256 = receipt["base_sha256"], receipt["adapter_sha256"]
     if not matches(receipt["benchmark_id"], SLUG):
         raise BundleError("invalid eval_receipt benchmark_id")
     if not matches(receipt["dataset_sha256"], HEX):
@@ -225,6 +338,7 @@ def validate_eval_receipt(receipt, *, standalone=False, deny=()):
     _validate_iso8601_utc(receipt["evaluated_at"])
     _validate_metrics("base_metrics", receipt["base_metrics"])
     _validate_metrics("adapter_metrics", receipt["adapter_metrics"])
+    _validate_regressions(receipt, base_sha256, adapter_sha256)
 
 
 def _verify_receipt_attestation(att, verifying_pub, *, certified_key_ids=None):
@@ -326,7 +440,8 @@ def validate(m):
     if lic["rights_sha256"] != m["files"]["NOTICE.txt"]["sha256"]:
         raise BundleError("license.rights_sha256 must equal the SHA-256 of NOTICE.txt")
     if "eval_receipt" in m:
-        validate_eval_receipt(m["eval_receipt"], standalone=False)
+        validate_eval_receipt(m["eval_receipt"], base_sha256=base["sha256"],
+                              adapter_sha256=m["files"]["adapter.gguf"]["sha256"])
     if "prompt_profile" in m:
         validate_prompt_profile(m["prompt_profile"])
     if "pipeline" in m:
@@ -344,10 +459,12 @@ def default_trust_path():
     return path
 
 
-def load_trust(path):
+def load_trust(path, follow=True):
     """One `<creator> <64-hex ed25519 public key>` per line; # starts a comment."""
     trust = {}
-    for number, line in enumerate(Path(path).read_text("utf-8").splitlines(), 1):
+    text = (Path(path).read_text("utf-8") if follow else
+            _read_regular_fd_bounded(_open_regular(path), META_LIMIT, str(path)).decode("utf-8"))
+    for number, line in enumerate(text.splitlines(), 1):
         line = line.split("#", 1)[0].strip()
         if not line:
             continue
@@ -434,8 +551,8 @@ def _header_findings(index, deny):
             for finding in privacy_findings(f"adapter {label}", text, deny)]
 
 
-def _index(path, adapter=True):
-    with open(path, "rb") as f:
+def _index(path, adapter=True, follow=True):
+    with _open_binary(path, follow) as f:
         try:
             return read_index(f, adapter=adapter)
         except ValueError as exc:
@@ -604,11 +721,11 @@ def _copy_fd(fd, dest, limit=None, over_message=None):
     return size, h.hexdigest()
 
 
-def _copy_regular(path, dest):
+def _copy_regular(path, dest, follow=True):
     try:
-        fd = _open_regular(path, follow=True)
+        fd = _open_regular(path, follow=follow)
     except OSError as exc:
-        raise BundleError(f"cannot open {path} as a regular file: {exc.strerror}") from None
+        raise BundleError(f"{path}: {exc.strerror}") from None
     return _copy_fd(fd, dest)
 
 
@@ -672,15 +789,19 @@ def check_trusted_store(path):
     return candidate
 
 
-def verify(path, trust, base=None, into=None, *, certified_key_ids=None):
+def verify(path, trust, base=None, into=None, *, certified_key_ids=None, require_safety_eval=False,
+           regression_limits=None):
     """Check members, signature, hashes and the adapter header; with base, also the base pin and shapes."""
     if into is None:
         with tempfile.TemporaryDirectory(prefix="cold-verify-") as tmp:
-            verified = verify(path, trust, base, Path(tmp) / "bundle", certified_key_ids=certified_key_ids)
+            verified = verify(path, trust, base, Path(tmp) / "bundle", certified_key_ids=certified_key_ids,
+                              require_safety_eval=require_safety_eval, regression_limits=regression_limits)
         return Verified(Path(path), Path(path), verified.revision, verified.manifest, verified.base_checked)
     path, into = Path(path), Path(into)
+    if not os.path.lexists(path):
+        raise BundleError(f"{path} not found; expected a .cold bundle directory")
     if path.suffix != ".cold" or path.is_symlink() or not path.is_dir():
-        raise BundleError("expected a .cold bundle directory")
+        raise BundleError(f"{path}: expected a .cold bundle directory")
     into.mkdir(mode=0o700)
     dfd = None
     if os.open in os.supports_dir_fd:
@@ -711,6 +832,7 @@ def verify(path, trust, base=None, into=None, *, certified_key_ids=None):
                 continue
         if verifying_pub is None:
             raise BundleError("bad signature")
+        check_regression_policy(manifest.get("eval_receipt"), require_safety_eval, regression_limits)
         if "eval_receipt" in manifest:
             _verify_receipt_attestation(
                 manifest["eval_receipt"]["attestation"],
@@ -835,7 +957,7 @@ def sign_eval_receipt(
     """Sign a standalone `<name>.eval-receipt.json` + `<name>.eval-receipt.sig` bound to a cartridge."""
     if type(receipt_data) is not dict:
         raise BundleError("receipt input must be a JSON object")
-    allowed_input = set(EVAL_RECEIPT_STANDALONE_FIELDS.split())
+    allowed_input = set(EVAL_RECEIPT_STANDALONE_FIELDS.split()) | REGRESSION_METRICS.keys()
     extra = set(receipt_data) - allowed_input
     if extra:
         raise BundleError(f"unexpected fields in receipt input: {sorted(extra)}")
@@ -870,6 +992,7 @@ def sign_eval_receipt(
         "evaluated_at": receipt_data.get("evaluated_at"),
         "base_metrics": receipt_data.get("base_metrics"),
         "adapter_metrics": receipt_data.get("adapter_metrics"),
+        **regression_blocks(receipt_data),
     }
     validate_eval_receipt(receipt, standalone=True, deny=deny)
     priv = privacy_findings("eval_receipt", json.dumps(receipt), deny)
@@ -914,6 +1037,8 @@ def verify_eval_receipt(
     adapter_sha256=None,
     base_sha256=None,
     bundle_path=None,
+    require_safety_eval=False,
+    regression_limits=None,
 ):
     """Verify a standalone signed `<name>.eval-receipt.json` + `.sig`, fail-closed on every check."""
     receipt_path = Path(receipt_path)
@@ -969,6 +1094,7 @@ def verify_eval_receipt(
         raise BundleError("eval_receipt adapter_sha256 does not match expected adapter")
     if base_sha256 is not None and receipt["base_sha256"] != base_sha256:
         raise BundleError("eval_receipt base_sha256 does not match expected base")
+    check_regression_policy(receipt, require_safety_eval, regression_limits)
     return {
         "status": "PASS",
         "receipt_sha256": hashlib.sha256(raw).hexdigest(),

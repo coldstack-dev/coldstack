@@ -166,6 +166,7 @@ def _check_private(path, directory=False):
     kind, mode = (stat.S_ISDIR, 0o700) if directory else (stat.S_ISREG, 0o600)
     if not kind(info.st_mode) or stat.S_IMODE(info.st_mode) != mode or info.st_uid != os.getuid():
         raise NotPrivate(f"{Path(path).name} must be your own {'0700 folder' if directory else '0600 file'}")
+    return info
 
 
 def store_problem(path, error):
@@ -733,9 +734,9 @@ def _torn(fd):
     return bool(size) and os.pread(fd, 1, size - 1) != b"\n"
 
 
-def _append(home, row):
-    with open(os.open(home / "queue.jsonl", os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600), "ab") as out:
-        _check_private(home / "queue.jsonl")
+def _append(home, row, name="queue.jsonl"):
+    with open(os.open(home / name, os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600), "ab") as out:
+        _check_private(home / name)
         out.write((b"\n" if _torn(out.fileno()) else b"") + encode(row) + b"\n")
         out.flush()
         os.fsync(out.fileno())

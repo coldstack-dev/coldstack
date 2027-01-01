@@ -18,7 +18,7 @@ import zlib
 from pathlib import Path
 from typing import NamedTuple
 
-from . import bundle, scan, serve
+from . import __version__, bundle, scan, serve
 
 DEFAULT_CATALOG_URL = "https://raw.githubusercontent.com/coldstack-dev/coldstack/main/loader/catalog.json"
 CATALOG_MAX_BYTES = 8 << 20
@@ -145,7 +145,7 @@ def _request_pinned(target: _RemoteTarget) -> http.client.HTTPResponse:
     for ip in target.ips:
         conn = _PinnedHTTPSConnection(target.host, target.port, ip, HTTP_TIMEOUT)
         try:
-            conn.request("GET", target.path, headers={"User-Agent": "cold-loader/0.1"})
+            conn.request("GET", target.path, headers={"User-Agent": f"cold-loader/{__version__}"})
             return conn.getresponse()
         except (OSError, http.client.HTTPException) as exc:
             conn.close()

@@ -125,7 +125,7 @@ def _append_rule(store, key, action, eid, rule):
     _audit_schema(store)
     with store.db:
         store.db.execute('BEGIN IMMEDIATE')
-        previous = _rule_revisions(store, rule_key=key)
+        previous = _rule_revisions(store, _events(store, rule_key=key), key)
         if previous and previous[-1]['rule']['eid'] != eid:
             old = previous[-1]['rule']
             relation = 'retracts' if action == 'retire' else 'supersedes'
@@ -323,7 +323,8 @@ def _stream(event):
     return sid, str(name), 'third_party' if third_party else 'owner'
 
 
-def _events(store, windows=None):
+def _events(store, windows=None, rule_key=None):
+    """Every live event, oldest first; with rule_key, only those that can be a revision of that rule."""
     events = []
     current = ("NOT (event.native_id LIKE 'thread-milestone:%' AND event.rowid < (SELECT max(newer.rowid) FROM event AS newer "
                "WHERE newer.fid=event.fid AND newer.native_id=event.native_id AND newer.deleted=0))")
@@ -357,7 +358,11 @@ def _events(store, windows=None):
                 window_0,window_1,window_2,window_3 FROM leads
                 JOIN event ON event.rowid=cast(substr(chosen,-20) AS INTEGER)
                 LEFT JOIN feed USING(fid)"""
-    for row in store.db.execute(query):
+    if rule_key is not None:
+        kinds = ','.join(f"'{kind}'" for kind in sorted(RULE_KINDS))
+        query += (f" AND (event.eid IN (SELECT witness_eid FROM rule_audit WHERE rule_key=?) OR event.tier=0 AND "
+                  f"event.kind IN ({kinds}) AND instr(event.ref_json, '\"rule_key\"'))")
+    for row in store.db.execute(query, () if rule_key is None else (rule_key,)):
         event = dict(row)
         event['ref'] = json.loads(event['ref_json'] or '{}')
         event['ts'] = _stamp(event['event_time'] or event['observed_time'])

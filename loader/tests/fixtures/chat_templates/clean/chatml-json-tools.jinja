@@ -1,0 +1,39 @@
+{%- set custom = messages[0]['content'] if messages[0]['role'] == 'system' else none %}
+{%- if tools %}
+    {{- '<|im_start|>system\n' ~ (custom or 'You are a helpful assistant.') }}
+    {{- '\n\n# Tools\n\nThese functions are on hand, one JSON schema per line:\n<tools>' }}
+    {%- for schema in tools %}
+        {{- '\n' ~ (schema | tojson) }}
+    {%- endfor %}
+    {{- '\n</tools>\n\nTo use one, wrap a JSON object like this:\n<tool_call>\n{"name": <which function>, "arguments": <its inputs as an object>}\n</tool_call><|im_end|>\n' }}
+{%- elif custom is not none %}
+    {{- '<|im_start|>system\n' ~ custom ~ '<|im_end|>\n' }}
+{%- else %}
+    {{- '<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n' }}
+{%- endif %}
+{%- for msg in messages %}
+    {%- if msg.role == "tool" %}
+        {%- if loop.first or messages[loop.index0 - 1].role != "tool" %}
+            {{- '<|im_start|>user' }}
+        {%- endif %}
+        {{- '\n<tool_response>\n' ~ msg.content ~ '\n</tool_response>' }}
+        {%- if loop.last or messages[loop.index0 + 1].role != "tool" %}
+            {{- '<|im_end|>\n' }}
+        {%- endif %}
+    {%- elif msg.role == "assistant" and msg.tool_calls %}
+        {{- '<|im_start|>assistant' }}
+        {%- if msg.content %}
+            {{- '\n' ~ msg.content }}
+        {%- endif %}
+        {%- for call in msg.tool_calls %}
+            {%- set call = call.function | default(call) %}
+            {{- '\n<tool_call>\n{"name": "' ~ call.name ~ '", "arguments": ' ~ (call.arguments | tojson) ~ '}\n</tool_call>' }}
+        {%- endfor %}
+        {{- '<|im_end|>\n' }}
+    {%- elif not (loop.first and msg.role == "system") %}
+        {{- '<|im_start|>' ~ msg.role ~ '\n' ~ msg.content ~ '<|im_end|>\n' }}
+    {%- endif %}
+{%- endfor %}
+{%- if add_generation_prompt %}
+    {{- '<|im_start|>assistant\n' }}
+{%- endif %}

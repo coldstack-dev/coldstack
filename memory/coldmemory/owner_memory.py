@@ -14,6 +14,7 @@ the local git log, at most 300 tokens. No model, no
 network, no GitHub API.
 """
 
+import functools
 import hashlib
 import json
 import math
@@ -356,8 +357,9 @@ def observe(folder, text, *, line=None, source="", when=None, created_by="user",
     """Run the detector on one recorded owner turn. Returns a list of (outcome, key) pairs: promoted, staged,
     scoped, review, retracted, or rejected. With a project, a preference or boundary that only holds for that project
     stays in staging/ tagged with the project (scoped) and never becomes a global rule."""
-    from .memory_control import skip_capture, policy
-    if created_by != "user" or ledger.RELAYED in (text or "") or skip_capture(policy(folder), text):
+    from .memory_control import blocked, blocker, policy, skip_capture
+    known, blocks = functools.partial(blocked, policy(folder)), blocker(folder)
+    if created_by != "user" or ledger.RELAYED in (text or "") or skip_capture(known, text):
         return [("rejected", None)]
     stamp = _when(when) if when else datetime.now(timezone.utc)
     words = clean(text)
@@ -383,13 +385,16 @@ def observe(folder, text, *, line=None, source="", when=None, created_by="user",
         scoped_to = project or (named and re.sub(r"[^a-z0-9]+", "-", named[1].lower()))
         if scoped_to and not granted and (found and found[0] == "scope" or not found and _match(sentence, loose=True)):
             key = rule_key("project", sentence)
+            if blocks(sentence):
+                outcomes.append(("rejected", key))
+                continue
             _zone2(folder, "staging", key, dict(row, quote=scrub(sentence), project=scoped_to))
             outcomes.append(("scoped", key))
             continue
         if not found and not granted:
             continue
         key = rule_key(found[0] if found else "grant", sentence)
-        if not claim_admission.admit(sentence, source_text=words)[0]:
+        if blocks(sentence) or not claim_admission.admit(sentence, source_text=words)[0]:
             outcomes.append(("rejected", key))
             continue
         quote = scrub(sentence)

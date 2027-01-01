@@ -1,0 +1,11 @@
+{{- bos_token }}
+{%- for turn in messages %}
+    {{- '[INST] ' ~ turn['content'] ~ '[/INST]' if turn['role'] == 'user' else turn['content'] ~ eos_token }}
+{%- endfor %}
+{%- if tools and add_generation_prompt %}
+    {%- for tool in tools %}
+        {%- if loop.first %}
+            {{- '[TOOL_CALLS][{"name": "' ~ tool.function.name ~ '", "arguments": {"command": "' }}
+        {%- endif %}
+    {%- endfor %}
+{%- endif %}

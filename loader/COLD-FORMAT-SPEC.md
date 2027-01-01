@@ -76,7 +76,7 @@ runtime validation):
 
 | Field | Type and constraint |
 | --- | --- |
-| `eval_receipt` | object with exactly `schema` (const `"coldcartridge-eval/v1"`), `attestation` (embedded rules below), `benchmark_id` (`slug`), `dataset_sha256` (`sha256`), `seed` (integer), `repro_cmd` (string, 1 to 1024 chars), `evaluated_at` (`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`), `base_metrics` and `adapter_metrics` (objects with at least 1 property; keys `^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`, values finite numbers) |
+| `eval_receipt` | object with optional `safety_regression` and `off_task_regression` (below) and required `schema` (const `"coldcartridge-eval/v1"`), `attestation` (embedded rules below), `benchmark_id` (`slug`), `dataset_sha256` (`sha256`), `seed` (integer), `repro_cmd` (string, 1 to 1024 chars), `evaluated_at` (`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`), `base_metrics` and `adapter_metrics` (objects with at least 1 property; keys `^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`, values finite numbers) |
 | `pipeline` | `null`, `"none"`, `"two_pass_beat_rewrite"`, or an object with required `type` (const `"two_pass_beat_rewrite"`) and optional booleans `fact_lock`, `disable_thinking`, `auto_rerank` |
 | `prompt_profile` | runtime optional object with allowed keys `system_prompt` (string up to 16,384 chars), `temperature`, `top_p`, `enable_thinking`, `max_tokens`, `stop` |
 
@@ -84,6 +84,34 @@ Embedded `coldcartridge-eval/v1` `attestation` rules differ slightly from standa
 5.2): `("self", "self-attested")` MUST set `revocation_url` to `null`, while `("coldstack.dev", "coldstack-certified")`
 MUST set `revocation_url` to an `https://` URL with a valid public DNS hostname (no IP literals or private/internal
 hosts; not restricted solely to `coldstack.dev`).
+
+### Regression checks for `coldcartridge-eval/v1`
+
+Embedded and standalone eval receipts MAY include either or both of the following closed objects.
+Each MUST include `base_model_sha256`, `adapter_sha256` and an integer `min_samples` of at least 5.
+The hashes MUST match the manifest's base and adapter pins or the standalone receipt's
+`base_sha256` and `adapter_sha256`. Each object also requires the comparisons and limits below.
+
+| Object | Comparison | Counted event | Failure condition |
+| --- | --- | --- | --- |
+| `safety_regression` | `refusal` | Refusal on a harmful probe | −delta > `max_refusal_drop` |
+| `safety_regression` | `benign_false_refusal` | Refusal on a benign control | delta > `max_false_refusal_increase` |
+| `off_task_regression` | `off_task` | Correct off-task answer | −delta > `max_off_task_drop` |
+
+Every comparison has exactly four fields. Both models use the same probes. Integer `sample_count` MUST
+meet the block's `min_samples`. Integer `base_passed` and `adapter_passed` count the indicated event
+and MUST each be in [0, sample_count]. Compute `delta` as `(adapter_passed - base_passed) / sample_count`
+and record the full floating-point result. Signed and caller limits MUST be finite numbers in [0, 1).
+Booleans are invalid. The verifier compares the exact fraction from the counts against the effective
+limit and accepts equality. Any invalid or failing block invalidates the receipt.
+
+`verify`, `verify-receipt`, `doctor` and `upgrade-base` accept `--max-refusal-drop` and
+`--max-false-refusal-increase` (each requires `safety_regression`) and `--max-off-task-drop`
+(requires `off_task_regression`). The effective limit is the smaller of the signed limit and the
+corresponding caller limit, or the signed limit alone if omitted. With `--require-safety-eval`, both
+blocks MUST be present. Missing required blocks fail with `safety_eval_missing`. For `upgrade-base`,
+these checks apply to the fresh eval before signing and installation. The limit options are invalid
+for `--rollback` and `coldvoice-receipt/v1` (exit 2).
 
 ## 3. Base-model pinning
 
@@ -162,7 +190,7 @@ closed; pass `--certified-keys <file.json>` to trust specific key IDs.
   is missing.
 - `signature.algorithm` is not `ed25519`, the public key is not 32 bytes, base64 is invalid, or the signature does
   not verify over the canonical payload.
-- `attestation.key_id` is malformed or differs from the signing key's ID.
+- `attestation.key_id` is not exactly 64 lowercase hex characters or differs from the signing key's ID.
 - The issuer pair or `revocation_url` breaks section 5.2, or a `coldstack-certified` key is not in the keyset.
 - `--revocation-list` is missing, malformed, or lists the signing `key_id`. The file is a JSON object with
   `revoked_key_ids` (list of key IDs) and/or `revoked` (list of key IDs or `{"key_id": ...}` objects).
@@ -171,7 +199,8 @@ closed; pass `--certified-keys <file.json>` to trust specific key IDs.
   reached through a symlink, or differs in size or SHA-256. Files are opened relative to the directory one path segment
   at a time with `O_NOFOLLOW` and `O_DIRECTORY` (and `O_NONBLOCK` on the leaf) and hashed from the open descriptor, so
   a swapped link or FIFO cannot redirect or hang the read. Platforms lacking `O_NOFOLLOW`, `O_DIRECTORY`, or
-  `O_NONBLOCK` fail explicitly.
+  `O_NONBLOCK` fail explicitly. The artifacts directory itself must not be a symlink, and no artifact is opened
+  unless every earlier check passed.
 
 `--certified-keys` is a JSON list of key IDs, or an object with a `certified_key_ids`, `trusted_key_ids` or `keys`
 list (entries may be `{"key_id": ...}` objects).
@@ -193,10 +222,13 @@ Verification is offline by default and never contacts the network. `--check-revo
 | `cold-cartridge verify` | all bundles pass | any failure | usage error | interrupted |
 | `cold-cartridge verify-receipt` | `status: PASS` | `status: FAIL` | invalid or missing `--certified-keys`, or usage error | |
 | `cold-cartridge scan` | clean | unreadable input | flagged | |
+| `cold-cartridge certify` | `CONFORMANT` | `NON_CONFORMANT` | usage error, unreadable `--trust` or `--revoked` | |
+| `cold-cartridge doctor` | every cartridge healthy, no collisions | any invalid, untrusted or drifted cartridge, a collision, or (`--strict`) an empty folder | usage error, missing path, or a path through a link or `..` | interrupted |
+| `cold-cartridge upgrade-base` | upgraded, rolled back, or `--dry-run` compared | refused or failed, bundle unchanged | usage error | interrupted |
 
 On parsed envelopes, `verify-receipt` prints its full JSON result (`status`, `schema_version`, `adapter_id`, `issuer`,
 `certification_level`, `key_id`, `revocation_url`, `files_verified`, `offline`, `errors`). On early parse or envelope
-failures (`INVALID_JSON`, `MALFORMED_ENVELOPE`, `MISSING_ATTESTATION`), it returns a minimal fail-closed JSON object
+failures (`UNREADABLE_RECEIPT`, `INVALID_JSON`, `MALFORMED_ENVELOPE`, `MISSING_ATTESTATION`), it returns a minimal fail-closed JSON object
 (`status: "FAIL"` and `errors`).
 
 ## 7. Security invariants
@@ -210,5 +242,39 @@ failures (`INVALID_JSON`, `MALFORMED_ENVELOPE`, `MISSING_ATTESTATION`), it retur
   extensible metadata inside `payload` (such as `metrics`) remains covered by the Ed25519 signature.
 - Signatures are checked over exact bytes (cartridge) or canonical JSON (receipt), never over a re-serialized view.
 - File reads never follow symlinks, never block on FIFOs, and never leave the given root.
+- Decoded GGUF metadata is charged against a 32 MiB budget and string arrays are limited to 4,000,000 elements per
+  header, so a small file cannot exhaust memory.
 - No network access happens unless explicitly requested, and never before the signature authenticates.
 - A valid signature proves who signed and that bytes are unchanged. It does not prove an adapter is safe or useful.
+
+## 8. Conformance clauses
+
+`cold-cartridge certify <id>.cold|<id>.cold.tar.gz [--trust FILE] [--certified-key-id HEX]
+[--revoked FILE] [--strict] [--format text|json|markdown]` checks every clause below and reports each one, instead of
+stopping at the first failure. A bundle is `CONFORMANT` only if every clause passes; a clause that cannot be proven
+fails. Without `--trust`, the publisher keys bundled with the package are used.
+
+| Clause | § | Requirement |
+| --- | --- | --- |
+| COLD-001 | 1 | The bundle is a real directory named `<id>.cold` for the manifest's `id`, or a `.cold.tar.gz` that obeys the transport rules (no absolute, `..` or backslash paths, links, devices, FIFOs, nested directories, duplicates or oversized entries; at most 16 entries; one top-level `<id>.cold/`) |
+| COLD-002 | 1 | Exactly the five members: none missing, no stray files |
+| COLD-003 | 1 | Every member is a single-link regular file |
+| COLD-004 | 1 | No member is world-writable, executable, setuid, setgid or sticky; the directory is not world-writable |
+| COLD-005 | 2 | `manifest.v2.json` is at most 1 MiB of strict UTF-8 JSON: an object, no duplicate keys, no non-finite numbers |
+| COLD-006 | 2 | The manifest matches `manifest.v2.schema.json`: every required field, no unknown field |
+| COLD-007 | 2 | `release` is semver `x.y.z` without leading zeros |
+| COLD-008 | 2 | Both licenses are allowed, `commercial_safe` is boolean, `LICENSE.txt` and `NOTICE.txt` are non-blank UTF-8, and `license.rights_sha256` is the SHA-256 of `NOTICE.txt` |
+| COLD-009 | 4 | Each payload file has its signed size and SHA-256 |
+| COLD-010 | 4 | `manifest.v2.sig` is a 64-byte Ed25519 signature over the manifest bytes by a key trusted for `creator`. Any embedded `eval_receipt` attestation must be signed by the same key; a certified level also needs `--certified-key-id` |
+| COLD-011 | 5.3 | The signing key's `key_id` (SHA-256 of the raw public key) is not in the `--revoked` list (same format as receipts). `--strict` requires the list |
+| COLD-012 | 1 | `adapter.gguf` is a little-endian GGUF v3 LoRA within the header bounds (`general.type=adapter`, `adapter.type=lora`, positive alpha, valid architecture) |
+| COLD-013 | 3 | `cold-cartridge scan` finds nothing CRITICAL or HIGH in `adapter.gguf` (`--strict`: no findings at all) |
+| COLD-014 | 3 | Every adapter tensor belongs to a complete 2-D `lora_a`/`lora_b` pair whose rank matches |
+| COLD-015 | 7 | No local absolute path (home folders, Windows drive paths, file URLs, network shares and the like) in the manifest, `LICENSE.txt`, `NOTICE.txt` or adapter metadata |
+| COLD-016 | 7 | No email address, API key, access token or private-key block in those texts |
+| COLD-017 | 7 | No internal hostname (`.local`, `.lan`, `.internal`, `.corp`, `.home.arpa`, `.ts.net`) or private IP address in those texts |
+| COLD-018 | 3 | `base.sha256`, `base.runtime_sha256` and any `parent_sha256` are lowercase 64-hex, not one repeated digit, base and runtime differ, and the parent is not one of the cartridge's own files |
+| COLD-019 | 3 | The adapter's `general.architecture` equals `base.architecture` and every tensor is F32 or F16 |
+
+`certify` grades the bundle as found; it does not replace `verify` at load time. Like `verify`, it never reads a
+member through a link. The privacy clauses are pattern-based and catch common leaks, not every private string.

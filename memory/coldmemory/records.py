@@ -840,6 +840,12 @@ def listing(book, entities, conditions, when, ignored, budget):
     return "\n".join(lines), keys
 
 
+def _corrects(row):
+    if row.corrects is None:
+        row.corrects = bool(_CUE.search(row["quote"]) or _CHANGE.search(row["quote"]))
+    return row.corrects
+
+
 def saved_corrections(store, scopes, engines):
     """[(when, text, place, line)]: owner turns that correct or change something, decisions in force and `Correction:` lines of
     current notes, from the ledgers of these scopes and these engines only."""
@@ -852,7 +858,7 @@ def saved_corrections(store, scopes, engines):
         folder = ledger.book(store, scope)
         place = f"_ledger/{scope}/turns.jsonl"
         found += [(str(row.get("when", "")), " ".join(ledger._visible(row["quote"]).split()), place, row["line"])
-                  for row in ledger._turns(folder) if _CUE.search(row["quote"]) or _CHANGE.search(row["quote"])]
+                  for row in ledger._turns(folder, wanted=_corrects)]
         found += [(d.decided, d.quote, d.cite(store), d.line) for d in ledger.owner_decisions(folder)]
     for engine in engines:
         found += engine._call_with_retry(lambda: _note_corrections(engine))
@@ -876,13 +882,14 @@ def _note_corrections(engine):
 
 def unknown_names(engines, query, corrections=()):
     """Names of two or more words in the query with a word that no live note and no saved correction holds."""
-    said = {t for fix in corrections for t in terms(fix[1])}
+    names = names_in(query)
+    said = {t for fix in corrections for t in terms(fix[1])} if names else ()
 
     def held(term):
         return term in said or any(engine.corpus.has(key) for engine in engines if engine._disk_index is not None
                                    for key in engine._disk_index.note_keys(term))
 
-    return [name for name in names_in(query) if any(not held(t) for t in terms(name))]
+    return [name for name in names if any(not held(t) for t in terms(name))]
 
 
 def _point(book, query, budget):

@@ -276,10 +276,10 @@ def ingest_t3_sqlite(db_path, out_turns_path, cursor_path, *, lookback_sec=300):
         known |= cursor["hooks"].keys()
         keyless.subtract(cursor["hooks"].values())
         rows = []
-        from .memory_control import policy, skip_capture
-        controls = policy(out_turns_path.parent)
+        from .memory_control import blocker, skip_capture
+        blocks = blocker(out_turns_path.parent)
         for when, thread_id, message_id, text in found:
-            if skip_capture(controls, text):
+            if skip_capture(blocks, text):
                 continue
             key = f"t3:{message_id}"
             hook_row = next((k for k in (_minute_key(text, when, m) for m in (0, -1, 1)) if keyless[k] > 0),

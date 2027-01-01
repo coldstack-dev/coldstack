@@ -67,10 +67,11 @@ def _cut(text, size):
     return text if len(text) <= size else text[:size - 3].rsplit(' ', 1)[0] + '...'
 
 
-def _matches(engine, query, wanted, asked=frozenset()):
+def _matches(engine, query, wanted, asked=frozenset(), outdated=lambda text: False):
     """(rare terms shared, score, line, excerpt) for each searched section sharing MIN_RARE uncommon terms with
-    the query, or PROMPT_RARE with the prompt itself. The excerpt is the section line sharing the most terms. The
-    engine reads every cited file again, so an edited or deleted note never shows."""
+    the query, or PROMPT_RARE with the prompt itself. The excerpt is the section line sharing the most terms; a
+    section whose best line, headings, title or path is outdated is left out. The engine reads every cited file again,
+    so an edited or deleted note never shows."""
     def build():
         hits, _ = engine.search(query, 4, per_note=1)
         rows, keys = [], []
@@ -88,6 +89,11 @@ def _matches(engine, query, wanted, asked=frozenset()):
                     for number, line in enumerate(note.lines[begin:end], begin + 1)
                     if line.strip() and not line.lstrip().startswith('#')]
             shared, number, line = max(body, default=(0, 0, ''))
+            headings = [text for text in note.lines[begin:end] if text.lstrip().startswith('#')]
+            filename = note.rel.rpartition('/')[2]
+            stem = filename.rpartition('.')[0] or filename
+            if any(map(outdated, (note.title or '', path, stem, *headings, line))):
+                continue
             excerpt = f'  line {-number}: "{_cut(line.lstrip("-*> "), EXCERPT_CHARS)}"' if shared else ''
             rows.append(f'{len(rare)}\t{hit.score}\t- {title} [{path}:{begin + 1}]\t{excerpt}')
             keys.append(hit.key)
@@ -101,8 +107,8 @@ def _matches(engine, query, wanted, asked=frozenset()):
 
 def said(folder, prompt, context=''):
     """Up to MAX_SAID earlier owner turns from the private turns.jsonl tail that share at least two topic words with
-    the prompt, newest first, as '- [YYYY-MM-DD HH:MM] "quote"' lines. The prompt itself and the recent talk are
-    skipped."""
+    the prompt, newest first, as '- [YYYY-MM-DD HH:MM] "quote"' lines. The prompt itself, the recent talk and turns
+    repeating a rule no longer in force are skipped."""
     if folder is None:
         return []
     from .live_cards import _ALIAS_STOP
@@ -110,13 +116,15 @@ def said(folder, prompt, context=''):
     if len(asked) < 2:
         return []
     recent = ' '.join(scrub(f'{prompt} {context}').lower().split())
+    outdated = ledger.out_of_force(folder)
     rows = []
     for row in ledger._turns(folder, last=TURNS_BYTES)[::-1]:
         quote, when = row.get('quote'), row.get('when')
         if not isinstance(quote, str) or not isinstance(when, str) or len(when) < 16:
             continue
         flat = ' '.join(quote.lower().split())
-        if flat in recent or ROUTINE.search(quote) and len(quote) < 60 or len(asked & ledger.words(quote)) < 2:
+        if flat in recent or ROUTINE.search(quote) and len(quote) < 60 or len(asked & ledger.words(quote)) < 2 \
+                or outdated(quote):
             continue
         rows.append((quote, f'- [{when[:16].replace("T", " ")}] "{_cut(scrub(quote), SAID_CHARS)}"'))
     lines = []
@@ -164,10 +172,11 @@ def whisper(found_engines, prompt, context='', folder=None):
     query = ' '.join(_words(prompt, context))
     wanted = set(verifier.terms(query))
     asked = wanted.intersection(verifier.terms(' '.join(_words(prompt, ''))))
+    outdated = ledger.out_of_force(folder) if folder is not None else lambda text: False
     found = []
     for engine in found_engines if len(wanted) >= MIN_RARE or len(asked) >= PROMPT_RARE else ():
         try:
-            found += _matches(engine, query, wanted, asked)
+            found += _matches(engine, query, wanted, asked, outdated)
         except (OSError, ValueError, RuntimeError, LookupError):
             continue
     keep = verifier.keep_named(prompt, [f'{row[2]}\n{row[3]}' for row in found])

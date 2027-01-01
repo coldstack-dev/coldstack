@@ -71,6 +71,10 @@ def run_fresh(code, *args):
 def system_class(name):
     if name == "coldmemory":
         from .coldmemory_live import ColdMemory as cls
+    elif name == "memory-off":
+        from .controls import MemoryOff as cls
+    elif name == "flat-auto-memory":
+        from .controls import FlatAutoMemory as cls
     elif name == "markdown-dump":
         from .markdown_dump import MarkdownDump as cls
     elif name == "ai-memory-book":
@@ -82,7 +86,7 @@ def system_class(name):
     return cls
 
 
-SYSTEMS = ("coldmemory", "markdown-dump", "bm25")
+SYSTEMS = ("coldmemory", "memory-off", "flat-auto-memory", "markdown-dump", "bm25")
 
 # Keep the dependency-free default runnable without the optional checkout.
 if (importlib.util.find_spec("memory_book") is not None

@@ -214,23 +214,46 @@ def keep_named(query, texts, seen=()):
     from a longer name even when the first word stands alone in a heading."""
     said = [word.lower() for word in _WORD.findall(query)]
     strangers = [name.lower().split() for name in names_in(query)]
-    notes, ends, after = [], set(), {}
-    for text in [*texts, *seen]:
-        follows, named = {}, set()
-        for number, line in enumerate(text.split("\n")):
-            words = _WORD.findall(line)
-            if words:
-                ends.add(words[-1].lower())
-            for first, second in zip(words, words[1:]):
-                pair = (first.lower(), second.lower())
-                follows.setdefault(pair[0], set()).add(pair[1])
-                after.setdefault(pair[1], set()).add(pair[0])
-                if first[:1].isupper() == second[:1].isupper() and (number == 0 or first[:1].isupper()):
-                    named.add(pair)
-        notes.append((follows, named))
+    heads = {name[0] for name in strangers} | {word for word in said if terms(word) and not word.isdigit()}
+    explicit = {tuple(name) for name in strangers if len(name) == 2}
+    pinned, ends = {head for head, _ in explicit}, set()
+
+    def holding(words):
+        """(text number, line number, its words, the same lowercased) for the lines of texts that can hold one."""
+        for number, text in enumerate([*texts, *seen]):
+            if text.isascii() and not any(map(text.lower().__contains__, words)):
+                continue
+            for row, line in enumerate(text.split("\n")):
+                found = _WORD.findall(line)
+                yield number, row, found, [word.lower() for word in found]
+
+    def places(word, low):
+        at = -1
+        for _ in range(low.count(word)):
+            at = low.index(word, at + 1)
+            yield at
+
+    notes = [({}, set()) for _ in (*texts, *seen)]
+    for number, row, words, low in holding(heads):
+        for head in heads.intersection(low):
+            for at in places(head, low):
+                if at + 1 == len(low):
+                    ends.add(head)
+                    if head not in pinned:
+                        heads.discard(head)
+                    continue
+                first, second = words[at], words[at + 1]
+                notes[number][0].setdefault(head, set()).add(low[at + 1])
+                if first[:1].isupper() == second[:1].isupper() and (row == 0 or first[:1].isupper()):
+                    notes[number][1].add((head, low[at + 1]))
+    after = {word: set() for name in strangers for word in name[1:]}
+    after.update((next(iter(second)), set()) for follows, _ in notes for head, second in follows.items()
+                 if len(second) == 1 and head not in ends)
+    for _, _, _, low in holding(after):
+        for second in after.keys() & low:
+            after[second].update(low[at - 1] for at in places(second, low) if at)
     notes = notes[:len(texts)]
     keep = [True] * len(texts)
-    explicit = {tuple(name) for name in strangers if len(name) == 2}
     for head, tail in explicit:
         if not any((head, tail) in named for _, named in notes):
             continue
@@ -2552,7 +2575,27 @@ class Engine:
         def text(key):
             note = self.corpus.notes[key] if self.corpus.has(key) else None
             return "\n".join([note.title or "", *note.lines]) if note else ""
-        keep = keep_named(query, [text(h.key) for h in hits], [text(key) for key in stale])
+        texts = [text(h.key) for h in hits]
+        keep = keep_named(query, texts, [text(key) for key in stale])
+        # Parallel paths identify competing notes only when each title confirms its folder name.
+        asked = set(_WORD.findall(query.casefold()))
+        groups = defaultdict(dict)
+        for i, hit in enumerate(hits):
+            if not keep[i] or not texts[i]:
+                continue
+            note = self.corpus.notes[hit.key]
+            parts = note.rel.split("/")
+            title = set(_WORD.findall((note.title or "").casefold()))
+            for j, folder in enumerate(parts[:-1]):
+                name = folder.casefold()
+                if name in title:
+                    groups[note.source, tuple(parts[:j]), tuple(parts[j + 1:])][i] = name
+        for group in groups.values():
+            named = asked.intersection(group.values())
+            if named:
+                for i, name in group.items():
+                    if name not in named and named.isdisjoint(_WORD.findall(texts[i].casefold())):
+                        keep[i] = False
         return [h for h, kept in zip(hits, keep) if kept]
 
     def _subjects(self, query):

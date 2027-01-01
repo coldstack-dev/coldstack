@@ -3,4 +3,4 @@
 from cold_cartridge.bridge import extract_voice_beats
 
 __all__ = ["extract_voice_beats"]
-__version__ = "0.1.2"
+__version__ = "0.2.0"

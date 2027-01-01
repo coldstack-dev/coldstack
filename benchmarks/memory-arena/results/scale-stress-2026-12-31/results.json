@@ -1,0 +1,103 @@
+{
+  "seed": 20261231,
+  "quick": false,
+  "coldmemory": "0.7.6",
+  "python": "3.14.4",
+  "platform": "Linux x86_64",
+  "workload_sha256": "8f0cc8c6982036c723273d59805869dd53e66d2627d7e1ed7da4b22cde14e9f4",
+  "projects": 50,
+  "facts_per_project": 200,
+  "facts": 10000,
+  "collisions": 100,
+  "chains": 25,
+  "depth": 10,
+  "superseded": 250,
+  "turns": 125,
+  "llm_run": false,
+  "systems": [
+    {
+      "system": "coldmemory",
+      "source": "locally_reproduced",
+      "recalled": 100,
+      "isolated": 100,
+      "mixed": 0,
+      "latest": 25,
+      "clean_rules": 25,
+      "stale_leaked": 0,
+      "wall_ms": {
+        "p50": 120.492855,
+        "p95": 262.871739,
+        "p99": 553.594947
+      },
+      "cpu_ms": {
+        "p50": 115.834209,
+        "p95": 261.861734,
+        "p99": 545.116424
+      },
+      "tokens_per_turn": 161.088
+    },
+    {
+      "system": "flat-auto-memory",
+      "source": "locally_reproduced",
+      "recalled": 4,
+      "isolated": 0,
+      "mixed": 100,
+      "latest": 25,
+      "clean_rules": 25,
+      "stale_leaked": 0,
+      "wall_ms": {
+        "p50": 0.133233,
+        "p95": 0.177451,
+        "p99": 0.297811
+      },
+      "cpu_ms": {
+        "p50": 0.130043,
+        "p95": 0.170836,
+        "p99": 0.289108
+      },
+      "tokens_per_turn": 6250.0
+    },
+    {
+      "system": "bm25",
+      "source": "locally_reproduced",
+      "recalled": 100,
+      "isolated": 0,
+      "mixed": 100,
+      "latest": 25,
+      "clean_rules": 0,
+      "stale_leaked": 250,
+      "wall_ms": {
+        "p50": 2.413352,
+        "p95": 3.081812,
+        "p99": 3.234711
+      },
+      "cpu_ms": {
+        "p50": 2.399447,
+        "p95": 2.982855,
+        "p99": 3.230064
+      },
+      "tokens_per_turn": 3930.92
+    },
+    {
+      "system": "memory-off",
+      "source": "locally_reproduced",
+      "recalled": 0,
+      "isolated": 0,
+      "mixed": 0,
+      "latest": 0,
+      "clean_rules": 0,
+      "stale_leaked": 0,
+      "wall_ms": {
+        "p50": 0.003016,
+        "p95": 0.0036,
+        "p99": 0.004157
+      },
+      "cpu_ms": {
+        "p50": 0.001616,
+        "p95": 0.002219,
+        "p99": 0.002684
+      },
+      "tokens_per_turn": 0.0
+    }
+  ]
+}

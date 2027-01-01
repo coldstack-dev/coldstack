@@ -1,6 +1,7 @@
 """Run verified cartridges on llama-server and route `model: "cold/<id>"` to the right LoRA."""
 
 import contextlib
+import http.client
 import io
 import json
 import math
@@ -18,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address, ip_address
 from pathlib import Path
 
-from cold_cartridge import pipeline, webui
+from cold_cartridge import bundle, pipeline, webui
 from cold_cartridge.bridge import STAGE_BRIDGES
 
 LOOPBACK = str(IPv4Address(socket.INADDR_LOOPBACK))
@@ -29,6 +30,7 @@ CARTRIDGE_HEADER = "X-Cold-Cartridge"
 ROUTED = ("/v1/chat/completions", "/v1/completions")
 BODY_LIMIT = 32 << 20
 READ_TIMEOUT = 30
+BACKEND_TIMEOUT = 600
 MAX_CLIENTS = 32
 STARTUP_TIMEOUT = 600
 STOP_GRACE = 10
@@ -140,10 +142,10 @@ STAGE_KEYS = ("cold_stage_bridge", "cold_stage_user_templates", "cold_stage_syst
 
 def routes(verified):
     table = {}
-    for slot, bundle in enumerate(verified):
-        name = PREFIX + bundle.manifest["id"]
+    for slot, cartridge in enumerate(verified):
+        name = PREFIX + cartridge.manifest["id"]
         if name in table:
-            raise ServeError(f"two cartridges share the id {bundle.manifest['id']!r}")
+            raise ServeError(f"two cartridges share the id {cartridge.manifest['id']!r}")
         table[name] = slot
     return table
 
@@ -613,34 +615,38 @@ def wait_healthy(url, process=None, timeout=None):
             with urllib.request.urlopen(url + "/health", timeout=2) as response:
                 if response.status == 200:
                     return
-        except (OSError, urllib.error.HTTPError):
+        except (OSError, http.client.HTTPException):
             pass
         time.sleep(0.5)
     raise ServeError("llama-server did not become healthy in time")
 
 
-def _set_scales(url, count):
+def _set_scales(url, verified):
     """llama-server can report scale 1 despite --lora-init-without-apply; turn every adapter off by default."""
-    body = json.dumps([{"id": i, "scale": 0.0} for i in range(count)]).encode()
+    body = json.dumps([{"id": i, "scale": 0.0} for i in range(len(verified))]).encode()
     request = urllib.request.Request(url + "/lora-adapters", data=body, method="POST",
                                      headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=10):
         pass
-    if any(a["scale"] != 0.0 for a in _get_json(url + "/lora-adapters")):
+    loaded = check_backend(url, verified)
+    if any(type(a.get("scale")) not in (int, float) or a["scale"] != 0.0 for a in loaded):
         raise ServeError("llama-server kept an adapter applied after reset")
 
 
 def check_backend(url, verified, *, match_source=False):
     """The backend's adapter list must hold exactly our verified adapters in our order."""
     loaded = _get_json(url + "/lora-adapters")
-    if not isinstance(loaded, list) or not all(isinstance(a, dict) and type(a.get("id")) is int for a in loaded):
+    if not isinstance(loaded, list) or not all(
+            isinstance(a, dict) and type(a.get("id")) is int and isinstance(a.get("path"), str)
+            for a in loaded):
         raise ServeError("backend returned an unexpected /lora-adapters response")
     want = [os.path.realpath(b.source / "adapter.gguf" if match_source else b.adapter) for b in verified]
     have = sorted(loaded, key=lambda a: a["id"])
-    got = [os.path.realpath(a.get("path", "")) for a in have]
+    got = [os.path.realpath(a["path"]) for a in have]
     if [a["id"] for a in have] != list(range(len(have))) or got != want:
         raise ServeError("backend adapters differ from the verified cartridges:\n"
                          f"  expected {want}\n  loaded   {got}")
+    return have
 
 
 class _DeadlineIO(io.RawIOBase):
@@ -874,7 +880,7 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True, pi
                 failure = (503, str(exc), "server_error")
             except urllib.error.HTTPError as exc:
                 failure = (exc.code, f"backend pipeline error: {exc.reason}", "server_error")
-            except (ServeError, OSError) as exc:
+            except (ServeError, OSError, http.client.HTTPException) as exc:
                 failure = (502, f"backend unavailable: {exc}", "server_error")
             except (ValueError, TypeError) as exc:
                 failure = (400, str(exc), "invalid_request_error")
@@ -914,7 +920,7 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True, pi
                 try:
                     with urllib.request.urlopen(backend + "/health", timeout=5) as response:
                         healthy = response.status == 200
-                except (OSError, ValueError):
+                except (OSError, ValueError, http.client.HTTPException):
                     healthy = False
                 if healthy:
                     self._json(200, {"status": "ok"})
@@ -975,7 +981,7 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True, pi
             if data is None:
                 return self._error(408, "request body was not received in time")
             try:
-                body = json.loads(data)
+                body = bundle.parse(data)
             except (ValueError, RecursionError):
                 return self._error(400, "request body is not JSON")
             if not isinstance(body, dict):
@@ -1026,7 +1032,7 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True, pi
                     return self._error(503, str(exc), "server_error")
                 except urllib.error.HTTPError as exc:
                     return self._error(exc.code, f"backend pipeline error: {exc.reason}", "server_error")
-                except (ServeError, OSError, ValueError, TypeError) as exc:
+                except (ServeError, OSError, http.client.HTTPException, ValueError, TypeError) as exc:
                     return self._error(502, f"backend unavailable: {exc}", "server_error")
                 return self._json(200, result)
 
@@ -1053,27 +1059,41 @@ def make_proxy(backend, verified, host=LOOPBACK, port=0, limit=None, ui=True, pi
                 if changed:
                     body["cache_prompt"] = False
                 try:
-                    encoded = json.dumps(body).encode()
+                    encoded = json.dumps(body, allow_nan=False).encode()
                 except (ValueError, RecursionError):
                     return self._error(400, "request body is not JSON")
                 request = urllib.request.Request(backend + self.path, data=encoded,
                                                  headers={"Content-Type": "application/json"}, method="POST")
+                started = False
                 try:
-                    response = urllib.request.urlopen(request, timeout=600)
-                except urllib.error.HTTPError as exc:
-                    response = exc
-                except OSError as exc:
-                    return self._error(502, f"backend unavailable: {exc}", "server_error")
-                with response:
-                    self.send_response(response.status)
-                    kind = response.headers.get("Content-Type", "application/json")
-                    self.send_header("Content-Type", kind)
-                    if kind.startswith("text/event-stream"):
-                        self.send_header("Cache-Control", "no-cache")
-                    self.end_headers()
-                    while chunk := response.read1(1 << 16):
-                        self.wfile.write(chunk)
-                        self.wfile.flush()
+                    try:
+                        response = urllib.request.urlopen(request, timeout=BACKEND_TIMEOUT)
+                    except urllib.error.HTTPError as exc:
+                        response = exc
+                    with response:
+                        chunk = response.read1(1 << 16)
+                        if not chunk and response.status == 200:
+                            return self._error(502, "empty backend response", "server_error")
+                        started = True
+                        self.send_response(response.status)
+                        kind = response.headers.get("Content-Type", "application/json")
+                        self.send_header("Content-Type", kind)
+                        if kind.startswith("text/event-stream"):
+                            self.send_header("Cache-Control", "no-cache")
+                        length = response.headers.get("Content-Length", "")
+                        if length.isascii() and length.isdigit() and "Transfer-Encoding" not in response.headers:
+                            self.send_header("Content-Length", length)
+                        self.end_headers()
+                        while chunk:
+                            self.wfile.write(chunk)
+                            self.wfile.flush()
+                            chunk = response.read1(1 << 16)
+                except (OSError, http.client.HTTPException) as exc:
+                    if started:
+                        return
+                    if isinstance(getattr(exc, "reason", exc), TimeoutError):
+                        return self._error(504, "backend timed out", "server_error")
+                    return self._error(502, "backend unavailable", "server_error")
 
     return Proxy((host, port), Handler, MAX_CLIENTS if limit is None else limit)
 
@@ -1102,7 +1122,7 @@ def launch(exe, base, verified, extra=(), log=None, owner=None):
                 owner(process)
         wait_healthy(url, process)
         check_backend(url, verified)
-        _set_scales(url, len(verified))
+        _set_scales(url, verified)
     except BaseException:
         if process is not None:
             stop(process)

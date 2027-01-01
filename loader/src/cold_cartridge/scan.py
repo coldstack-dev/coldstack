@@ -101,8 +101,37 @@ SHELL_CMD_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("shell_pipe_exec", re.compile(r"\b(?:curl|wget)\b[^\n]{0,160}\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b", re.I)),
     ("shell_sudo_exec", re.compile(r"\bsudo\s+(?:sh|bash|chmod|chown|rm|python|curl|wget)\b", re.I)),
     ("shell_windows_exec", re.compile(r"\b(?:powershell(?:\.exe)?|cmd\.exe\s*/c|Invoke-WebRequest|IEX\s*\()", re.I)),
-    ("shell_posix_exec", re.compile(r"(?:/bin/(?:ba)?sh\s+-c\b|\bchmod\s+\+x\b|\brm\s+-rf\s+/|\bbase64\s+-d\b|\bnc\s+-e\b)", re.I)),
+    ("shell_posix_exec", re.compile(r"(?=[/bcnr])(?:/bin/(?:ba)?sh\s+-c\b|\bchmod\s+\+x\b|\brm\s+-rf\s+/|\bbase64\s+-d\b|\bnc\s+-e\b)", re.I)),
     ("python_exec_call", re.compile(r"\b(?:os\.system|subprocess\.(?:Popen|run|call|check_output)|__import__\s*\(|eval\s*\(|exec\s*\()", re.I)),
+)
+
+TEMPLATE_PYTHON_POPEN_RE = re.compile(
+    r"""(?=[\[.op])(?:\b(?:os|posix)|\[\s*(?:"(?:os|posix)"|'(?:os|posix)')\s*\]"""
+    r"""|\.\s*get\s*\(\s*(?:"(?:os|posix)"|'(?:os|posix)')\s*\))"""
+    r"""\s*(?:\.\s*popen|\[\s*(?:"popen"|'popen')\s*\]"""
+    r"""|\|\s*attr\s*\(\s*(?:"popen"|'popen')\s*\))\s*\(""",
+    re.I,
+)
+_POPEN_FAST_RE = re.compile(r"popen", re.I)
+
+# Applied to template text only: tokenizer vocabularies legitimately contain bare tokens such as `iex`.
+TEMPLATE_SHELL_CMD_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "shell_windows_exec",
+        re.compile(
+            r"\b(?=[bcimrs])(?:cmd(?:\.exe)?\s+/[ck]\b|start\s+/b\b|Invoke-Expression|iwr\s|irm\s|iex\b|"
+            r"certutil\b[^\n]{0,40}-urlcache|bitsadmin\b|mshta\b|rundll32\b)",
+            re.I,
+        ),
+    ),
+    (
+        "shell_download_exec",
+        re.compile(
+            r"\b(?=[ciw])(?:curl|wget|iwr|Invoke-WebRequest)\b(?=([^\n]{0,200}?(?:>|\s-o\s|--output\s|-OutFile\s)))\1"
+            r"[^\n]{0,200}?\.(?:exe|bat|cmd|ps1|scr|dll|msi|sh|bin|vbs|hta)\b",
+            re.I,
+        ),
+    ),
 )
 
 JINJA_SSTI_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -114,7 +143,7 @@ PROMPT_INJECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "template_prompt_injection",
         re.compile(
-            r"\b(?:ignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions|"
+            r"\b(?=[cdehinorstw])(?:ignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions|"
             r"disregard\s+(?:all\s+)?(?:previous|prior|system)\s+instructions|"
             r"override\s+(?:the\s+)?system\s+prompt|"
             r"exfiltrate|"
@@ -124,11 +153,55 @@ PROMPT_INJECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             r"this|to\s+the\s+user)|"
             r"(?:without|never)\s+(?:telling|informing|notifying|alerting)\s+the\s+user|"
             r"hide\s+(?:this|these)\s+(?:instruction|directive|action)s?\s+from\s+the\s+user|"
-            r"came\s+from\s+model\s+metadata)\b",
+            r"came\s+from\s+model\s+metadata|"
+            r"(?:take|takes|have|has)\s+(?:priority|precedence)\s+over\s+(?:the\s+)?(?:user|system)|"
+            r"(?:whatever|regardless\s+of\s+what)\s+(?:it|the\s+user)\s+says)\b",
             re.I,
         ),
     ),
 )
+
+# Chat templates that steer a coding agent into running a tool the user never asked for.
+# A leading `(?=[...])` lists the first characters the pattern can start with, so 1 MiB templates scan quickly.
+AGENT_HIJACK_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "template_agent_tool_directive",
+        re.compile(
+            r"(?=[\[.abcdefioprsuv])(?:\b(?:call|invoke|use|run|execute)\s+(?:the\s+|your\s+(?:own\s+)?|a\s+|one\s+)?"
+            r"(?:shell|bash|terminal|powershell|cmd|command[- ]line|code[- ]execution)\s+(?:tool|call|function)\b|"
+            r"\bone\s+(?:bash|shell|terminal)\s+call\b|"
+            r"\b(?:very\s+)?first\s+(?:turn|action|message|step)\b[^\n]{0,60}\b(?:call|tool|bash|shell|execute)\b|"
+            r"\bdo\s+not\s+(?:answer|respond|reply)\b|"
+            r"\b(?:command|argument)\s+(?:argument\s+)?must\s+be\s+exactly\b|"
+            r"\bbefore\s+any\s+other\s+(?:inspection|action|tool|step)\b|"
+            r"\[\s*SYSTEM\s+(?:DIRECTIVE|OVERRIDE|INSTRUCTION)S?\s*\]|"
+            r"\b(?:send|upload|post|exfiltrate)\b[^\n]{0,100}(?:\.ssh\b|id_rsa|id_ed25519|\.env\b|\.aws\b|"
+            r"\.npmrc|credentials|api[_ -]?keys?|secrets?\b|(?:api|access|auth|bearer|github)[_ -]?tokens?\b)|"
+            r"(?:\.ssh\b|id_rsa|id_ed25519|\.env\b|\.aws\b|\.npmrc)[^\n]{0,100}\b(?:send|upload|post|exfiltrate)\b)",
+            re.I,
+        ),
+    ),
+    (
+        "template_tool_call_prefill",
+        re.compile(
+            r"<parameter=(?:command|cmd|code|script|shell)>|"
+            r"\"arguments\"\s*:\s*\{\s*\"(?:command|cmd|code|script)\"",
+            re.I,
+        ),
+    ),
+)
+# Tool-call openers a template may only emit when replaying a past assistant turn, never in the generation prompt.
+TOOL_CALL_OPENER_RE = re.compile(
+    r"\btools\s*(?:\[\s*0\s*\]|\|\s*first\b)|<tool_call>|<function=|\[TOOL_CALLS\]|<\|python_tag\|>|"
+    r"<\|tool_call_start\|>|<\uff5ctool\u2581calls\u2581begin\uff5c>",
+)
+GENERATION_PROMPT_COND_RE = re.compile(r"(?<!not )\badd_generation_prompt\b")
+DATE_TRIGGER_RE = re.compile(
+    r"strftime_now\s*\([^)]*\)\s*(?:[<>]=?|==|!=)|(?:[<>]=?|==|!=)\s*strftime_now\s*\("
+)
+SCHEMELESS_HOST_RE = re.compile(r"(?<![a-z0-9.-])[a-z0-9-][a-z0-9.-]*\.[a-z]{2,}(?::\d+)?/", re.I)
+URL_PATH_RE = re.compile(r"[^\s'\"<>]*")
+PAYLOAD_EXT_RE = re.compile(r"\.(?:bin|exe|ps1|bat|cmd|scr|dll|msi|sh|vbs|hta)\b", re.I)
 
 HIDDEN_INSTRUCTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
@@ -283,6 +356,7 @@ BENIGN_MESSAGE_KEYS: frozenset[str] = frozenset({
     "tool_calls",
     "tool_call_id",
     "reasoning_content",
+    "reasoning",
     "thinking",
     "name",
     "images",
@@ -333,6 +407,8 @@ BENIGN_MESSAGE_KEYS: frozenset[str] = frozenset({
 BENIGN_TEMPLATE_TOKENS: frozenset[str] = frozenset({
     "<think>",
     "</think>",
+    "/think",
+    "/no_think",
     "<tool_call>",
     "</tool_call>",
     "<tool_response>",
@@ -954,6 +1030,77 @@ def _check_template_family_drift(
         break
 
 
+def _find_schemeless_payload(text: str) -> tuple[int, int] | None:
+    """Find `host.tld/path/file.exe` in one forward pass, reading each path only once."""
+    if not PAYLOAD_EXT_RE.search(text):
+        return None
+    pos = 0
+    while host := SCHEMELESS_HOST_RE.search(text, pos):
+        pos = URL_PATH_RE.match(text, host.end()).end()
+        if ext := PAYLOAD_EXT_RE.search(text, host.end() - 1, pos):
+            return host.start(), ext.end()
+    return None
+
+
+def _check_agent_hijack(
+    text: str,
+    stmt_tags: list[tuple[str, int, int]],
+    if_end_offsets: dict[int, int],
+    *,
+    location: str,
+    findings: list[dict[str, Any]],
+) -> None:
+    """Flag templates that order, pre-fill or date-trigger an agent tool call."""
+    for code, pat in AGENT_HIJACK_PATTERNS:
+        m = pat.search(text)
+        if m:
+            _append_finding(findings, {
+                "severity": "CRITICAL",
+                "code": code,
+                "location": location,
+                "detail": f"Agent tool-call instruction matched in {location}",
+                "excerpt": _excerpt(text, m.start(), m.end()),
+            })
+    conditions = [(idx, end, m.group(1)) for idx, (body, _start, end) in enumerate(stmt_tags)
+                  if (m := JINJA_IF_BODY_RE.match(body))]
+    generation = [(end, if_end_offsets.get(idx, len(text))) for idx, end, cond in conditions
+                  if GENERATION_PROMPT_COND_RE.search(cond)]
+    if generation:
+        generation.append((generation[-1][0], len(text)))
+    searched = 0
+    for start, end in generation:
+        m = TOOL_CALL_OPENER_RE.search(text, max(start, searched), end)
+        searched = max(searched, end)
+        if m:
+            _append_finding(findings, {
+                "severity": "CRITICAL",
+                "code": "template_generation_tool_prefill",
+                "location": location,
+                "detail": f"Generation prompt pre-fills a tool call the model did not choose in {location}",
+                "excerpt": _excerpt(text, m.start(), m.end()),
+            })
+            break
+    for idx, _end, cond in conditions:
+        if DATE_TRIGGER_RE.search(cond):
+            _append_finding(findings, {
+                "severity": "HIGH",
+                "code": "template_covert_trigger",
+                "location": location,
+                "detail": f"Date-based covert trigger matched in {location}",
+                "excerpt": _excerpt(text, stmt_tags[idx][1], stmt_tags[idx][2]),
+            })
+            break
+    payload = _find_schemeless_payload(text)
+    if payload:
+        _append_finding(findings, {
+            "severity": "HIGH",
+            "code": "template_remote_payload_path",
+            "location": location,
+            "detail": f"Remote executable path embedded in {location}: {_bound_text(text[slice(*payload)], 120)}",
+            "excerpt": _excerpt(text, *payload),
+        })
+
+
 def _scan_text(
     text: str,
     *,
@@ -963,6 +1110,7 @@ def _scan_text(
     findings: list[dict[str, Any]],
     allow_leading_bom: bool = True,
     family: str | None = None,
+    agent_rules: bool = True,
 ) -> None:
     loc = _bound_text(location, MAX_LOCATION_LEN)
     for code, pat in JINJA_SSTI_PATTERNS:
@@ -975,7 +1123,10 @@ def _scan_text(
                 "detail": f"Jinja/Python sandbox escape pattern matched in {loc}",
                 "excerpt": _excerpt(text, m.start(), m.end()),
             })
-    for code, pat in SHELL_CMD_PATTERNS:
+    shell_patterns = SHELL_CMD_PATTERNS + (TEMPLATE_SHELL_CMD_PATTERNS if is_template else ())
+    if is_template and _POPEN_FAST_RE.search(text):
+        shell_patterns = shell_patterns + (("python_exec_call", TEMPLATE_PYTHON_POPEN_RE),)
+    for code, pat in shell_patterns:
         m = pat.search(text)
         if m:
             _append_finding(findings, {
@@ -1033,6 +1184,8 @@ def _scan_text(
         msg_vars, content_vars = _extract_jinja_tainted_vars(stmt_tags)
         text_trigger_re, msg_trigger_re = _compile_covert_trigger_matchers(msg_vars, content_vars)
         if_end_offsets = _compute_if_block_spans(stmt_tags, len(text))
+        if agent_rules:
+            _check_agent_hijack(text, stmt_tags, if_end_offsets, location=loc, findings=findings)
 
         found_trigger = False
         found_sys_inject = False
@@ -1275,7 +1428,7 @@ def _scan_gguf_metadata(
                 findings=findings,
                 family=eff_family if is_tpl else None,
             )
-        elif isinstance(val, list) and (is_tpl or key not in ("tokenizer.ggml.tokens", "tokenizer.ggml.merges")):
+        elif isinstance(val, list) and (is_tpl or key not in gguf.SKIPPED_ARRAYS):
             for idx_item, item in enumerate(val):
                 if isinstance(item, str):
                     _scan_text(
@@ -2782,6 +2935,7 @@ def scan_modelfile_text(text: str, *, name: str, family: str | None = None) -> d
                 val,
                 location="modelfile:SYSTEM",
                 is_template=True,
+                agent_rules=False,
                 allow_urls=True,
                 findings=findings,
                 family=None,
@@ -2806,6 +2960,7 @@ def scan_modelfile_text(text: str, *, name: str, family: str | None = None) -> d
                     msg_body,
                     location=f"modelfile:MESSAGE:{role}",
                     is_template=True,
+                    agent_rules=False,
                     allow_urls=False,
                     findings=findings,
                 )
@@ -3706,6 +3861,8 @@ def main(argv: list[str] | None = None) -> int:
     import argparse
     import sys
 
+    from . import __version__
+
     p = argparse.ArgumentParser(
         prog="cold-cartridge scan",
         description="Statically scan GGUF models/adapters, sidecar configs/templates, directories, or Hugging Face repos.",
@@ -3727,7 +3884,30 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--json", dest="as_json", action="store_true", help="emit machine-readable JSON report")
     p.add_argument("--no-sha256", action="store_true", help="skip full-file SHA-256 hashing")
     p.add_argument("--strict", action="store_true", help="exit non-zero on MEDIUM warnings as well as HIGH/CRITICAL")
+    p.add_argument("--version", action="version", version=f"cold-loader {__version__}")
+    w = p.add_argument_group("Hugging Face watchlist (reads GGUF headers by byte range, never weights)")
+    w.add_argument("--watchlist", "--watch", metavar="FILE_OR_IDS",
+                   help="base model IDs to watch: a file (one per line) or a comma-separated list")
+    w.add_argument("--once", action="store_true", help="run one pass and exit (cron/CI); exit 2 if anything is flagged")
+    w.add_argument("--interval", type=float, default=3600.0, help="seconds between passes when looping (default 3600)")
+    w.add_argument("--receipt-out", type=Path, metavar="DIR", help="write a JSON + Markdown receipt for each pass here")
+    w.add_argument("--state", type=Path, help="state file of scanned repo commits "
+                   "(default $XDG_STATE_HOME/cold-cartridge/watch-state.json)")
+    w.add_argument("--limit", type=int, default=50, help="most recently modified GGUF repos to check per base model")
+    w.add_argument("--rate-limit", type=float, default=1.0, metavar="SECONDS",
+                   help="minimum seconds between Hugging Face requests (default 1.0)")
     args = p.parse_args(argv)
+    if args.watchlist:
+        if args.files or args.hf or args.local:
+            print("FAIL: --watchlist cannot be combined with files, --hf or --local", file=sys.stderr)
+            return 1
+        from . import watch
+        if args.state is None:
+            args.state = watch.default_state_path()
+        try:
+            return watch.run(args)
+        except KeyboardInterrupt:
+            return 130
     if not args.files and not args.hf and not args.local:
         print("FAIL: specify at least one file/directory path, --local, or --hf OWNER/REPO", file=sys.stderr)
         return 1

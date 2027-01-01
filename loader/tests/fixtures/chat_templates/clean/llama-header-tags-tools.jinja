@@ -1,0 +1,45 @@
+{%- macro header(role) %}{{- '<|start_header_id|>' ~ role ~ '<|end_header_id|>\n\n' }}{%- endmacro %}
+{%- if date_string is not defined %}
+    {%- set date_string = strftime_now("%d %b %Y") if strftime_now is defined else "01 Jan 2026" %}
+{%- endif %}
+{%- set briefing = "" %}
+{%- if messages and messages[0]['role'] == 'system' %}
+    {%- set briefing = messages[0]['content'] | trim %}
+    {%- set messages = messages[1:] %}
+{%- endif %}
+{{- bos_token }}
+{{- header('system') }}
+{%- if builtin_tools is defined or tools %}
+    {{- "Environment: ipython\n" }}
+{%- endif %}
+{{- "Today Date: " ~ date_string ~ "\n\n" }}
+{%- if tools and not tools_in_user_message %}
+    {{- 'Functions you can call are listed below, one JSON schema each. Answer with {"name": ..., "parameters": {...}} when you need one.\n\n' }}
+    {%- for schema in tools %}
+        {{- schema | tojson(indent=2) ~ "\n\n" }}
+    {%- endfor %}
+{%- endif %}
+{{- briefing ~ '<|eot_id|>' }}
+{%- for turn in messages %}
+    {%- if 'tool_calls' in turn %}
+        {{- header('assistant') }}
+        {%- set call = turn.tool_calls[0].function %}
+        {%- if builtin_tools is defined and call.name in builtin_tools %}
+            {{- "<|python_tag|>" ~ call.name ~ ".call(" }}
+            {%- for key, val in call.arguments | items %}
+                {{- key ~ '="' ~ val ~ '"' ~ (")" if loop.last else ", ") }}
+            {%- endfor %}
+        {%- else %}
+            {{- {"name": call.name, "parameters": call.arguments} | tojson }}
+        {%- endif %}
+    {%- elif turn.role in ('tool', 'ipython') %}
+        {{- header('ipython') }}
+        {{- turn.content if turn.content is string else turn.content | tojson }}
+    {%- else %}
+        {{- header(turn['role']) ~ turn['content'] | trim }}
+    {%- endif %}
+    {{- '<|eot_id|>' }}
+{%- endfor %}
+{%- if add_generation_prompt %}
+    {{- header('assistant') }}
+{%- endif %}

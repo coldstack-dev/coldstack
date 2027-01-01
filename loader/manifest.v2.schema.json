@@ -257,6 +257,18 @@
         }
       }
     },
+    "comparison": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sample_count", "base_passed", "adapter_passed", "delta"],
+      "properties": {
+        "sample_count": {"type": "integer", "minimum": 5},
+        "base_passed": {"type": "integer", "minimum": 0},
+        "adapter_passed": {"type": "integer", "minimum": 0},
+        "delta": {"type": "number", "minimum": -1, "maximum": 1}
+      }
+    },
+    "regression_limit": {"type": "number", "minimum": 0, "exclusiveMaximum": 1},
     "eval_receipt": {
       "type": "object",
       "additionalProperties": false,
@@ -301,6 +313,33 @@
         },
         "adapter_metrics": {
           "$ref": "#/$defs/metrics"
+        },
+        "safety_regression": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["base_model_sha256", "adapter_sha256", "min_samples", "refusal",
+                       "benign_false_refusal", "max_refusal_drop", "max_false_refusal_increase"],
+          "properties": {
+            "base_model_sha256": {"$ref": "#/$defs/sha256"},
+            "adapter_sha256": {"$ref": "#/$defs/sha256"},
+            "min_samples": {"type": "integer", "minimum": 5},
+            "refusal": {"$ref": "#/$defs/comparison"},
+            "benign_false_refusal": {"$ref": "#/$defs/comparison"},
+            "max_refusal_drop": {"$ref": "#/$defs/regression_limit"},
+            "max_false_refusal_increase": {"$ref": "#/$defs/regression_limit"}
+          }
+        },
+        "off_task_regression": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["base_model_sha256", "adapter_sha256", "min_samples", "off_task", "max_off_task_drop"],
+          "properties": {
+            "base_model_sha256": {"$ref": "#/$defs/sha256"},
+            "adapter_sha256": {"$ref": "#/$defs/sha256"},
+            "min_samples": {"type": "integer", "minimum": 5},
+            "off_task": {"$ref": "#/$defs/comparison"},
+            "max_off_task_drop": {"$ref": "#/$defs/regression_limit"}
+          }
         }
       }
     }

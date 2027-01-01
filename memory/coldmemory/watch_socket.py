@@ -265,9 +265,10 @@ class WatchSocket:
                 self.session_states[cache_key] = state
             else:
                 push._save_state(state_path, state)
-                hook_cmd._record_hook_usage(name, self._store, 'private', text, hook_cmd._provider(args, event, env), env=env)
-                if capture:
-                    return self.capture(capture, env)
+            hook_cmd._record_hook_usage(name, self._store, 'private', text, hook_cmd._provider(args, event, env),
+                                        env=env, session=session)
+            if capture:
+                return self.capture(capture, env)
         commit.saving = bool(capture)
         if fmt == 'antigravity':
             result = {'injectSteps': [{'systemMessage': {'systemMessage': text}}]} if text else {}

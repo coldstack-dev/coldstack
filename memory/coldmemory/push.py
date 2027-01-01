@@ -378,7 +378,13 @@ def turn(folder, state, prompt, archive=None, previous="", source="", capture=Tr
         archive = archive() if callable(archive) else archive
         quotes = [(d.cite(base), _clip(d.quote), d.key) for d in ledger.match(folder, decisions, prompt, QUOTES)
                   if d not in changed]
-        quotes += [(c, _clip(q), None) for c, q in _archive_quotes(archive, prompt) if not _same(q, prompt)]
+        outdated = ledger.out_of_force(folder)
+        def _stale_cite(cite: str) -> bool:
+            base_name = cite.partition(":")[0].rpartition("/")[2]
+            stem = base_name.rpartition(".")[0] or base_name
+            return outdated(cite) or outdated(stem)
+        quotes += [(c, _clip(q), None) for c, q in _archive_quotes(archive, prompt)
+                   if not _same(q, prompt) and not outdated(q) and not _stale_cite(c)]
     picked = []
     for cite, quote, key in quotes:
         if cite not in seen and all(cite != c for c, _, _ in picked) and len(picked) < QUOTES:

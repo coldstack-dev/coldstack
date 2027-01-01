@@ -147,6 +147,40 @@ def test_coldmemory_and_markdown_dump_run_end_to_end(tiny_board):
     assert set(schema["required"]) <= set(board)
 
 
+def test_memory_off_injects_nothing_even_after_writes_and_resets(tmp_path):
+    control = adapters.system_class("memory-off")(tmp_path)
+    control.apply({"kind": "rule_set", "key": "cycle", "text": "Renew in June."})
+    control.apply({"kind": "note_write", "path": "notes/event.md", "text": "Doors open at noon."})
+    assert control.query("When do doors open?", "note") == ("", [])
+    assert control.after_compaction("When do we renew?") == ("", [])
+    assert control.cold_query("When do we renew?", "rule")[0] == ("", [])
+
+
+def test_flat_auto_memory_retains_replaced_and_deleted_text(tmp_path):
+    control = adapters.system_class("flat-auto-memory")(tmp_path)
+    control.apply({"kind": "rule_set", "key": "cycle", "text": "Renew in June."})
+    control.apply({"kind": "rule_supersede", "key": "cycle", "text": "Renew in July."})
+    control.apply({"kind": "rule_retract", "key": "cycle"})
+    for text in ("Doors open at noon.", "Doors open at dusk."):
+        control.apply({"kind": "note_write", "path": "notes/event.md", "text": text})
+    control.apply({"kind": "note_delete", "path": "notes/event.md"})
+    assert not (tmp_path / "notes/event.md").exists()
+    text, cites = control.query("When do doors open?", "note")
+    assert not cites
+    assert text.index("June") < text.index("July") < text.index("Retracted") < text.index("noon") < text.index("dusk")
+    assert control.after_compaction("When do we renew?") == (text, [])
+    assert control.cold_query("When do we renew?", "rule")[0] == (text, [])
+
+
+def test_flat_auto_memory_limits_the_prompt_in_utf8_bytes(tmp_path):
+    control = adapters.system_class("flat-auto-memory")(tmp_path)
+    control.apply({"kind": "rule_set", "key": "old", "text": "Early record."})
+    control.apply({"kind": "note_write", "path": "notes/event.md", "text": "é" * 13_000 + "!"})
+    expected = "é" * 12_498 + "!\n\n"
+    assert control.query("old", "rule") == (expected, [])
+    assert control.cold_query("old", "rule")[0] == (expected, [])
+
+
 def test_open_spec_counts_note_writes_and_distinct_paths():
     corpus, tasks, *_ = run_arena.load_spec()
     summary = run_arena._spec_summary(corpus, tasks)
@@ -309,13 +343,15 @@ def test_tampered_results_fail_the_checksum(tiny_board):
 
 
 def test_committed_leaderboard_matches_frozen_spec_and_current_code():
-    board = json.loads((ARENA / "results" / "leaderboard.json").read_text(encoding="utf-8"))
+    results = ARENA / "results" / "baselines-2026-12-31"
+    board = json.loads((results / "leaderboard.json").read_text(encoding="utf-8"))
+    assert [entry["system"] for entry in board["systems"]] == [adapters.system_class(name).name for name in adapters.SYSTEMS]
     sums = board["checksums"]
     assert sums["corpus_sha256"] == scenarios.sha256((ARENA / "spec" / "corpus.json").read_text(encoding="utf-8"))
     assert sums["tasks_sha256"] == scenarios.sha256((ARENA / "spec" / "tasks.json").read_text(encoding="utf-8"))
     assert sums["runner_sha256"] == run_arena.runner_sha256()
     assert sums["results_sha256"] == run_arena.results_sha256(board)
-    assert (ARENA / "results" / "LEADERBOARD.md").read_text(encoding="utf-8") == run_arena.report(board)
+    assert (results / "LEADERBOARD.md").read_text(encoding="utf-8") == run_arena.report(board)
 
 
 def test_no_em_dashes_in_output_or_arena_files(tiny_board):

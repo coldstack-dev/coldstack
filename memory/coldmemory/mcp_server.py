@@ -1,5 +1,6 @@
 """Local MCP server over stdio. It opens no port. Its only possible connection is 127.0.0.1."""
 
+import functools
 import collections
 import heapq
 import itertools
@@ -109,6 +110,13 @@ SCHEMAS = {tool["name"]: tool["inputSchema"] for tool in TOOLS}
 REMEMBER = _tool("memory_remember", "Save a fact to the owner's local notes now. The next memory_ask finds it with a "
                  "file:line quote; deleting the file forgets it. Secrets are redacted.", ["text"], read_only=False,
                  text=_text(4000), title={"type": "string", "minLength": 0, "maxLength": 200, "default": ""})
+PROPOSE = _tool("memory_propose_note", "Suggest a note for a writer to review. Works on read-only scopes. The notes do "
+                "not change until a writer approves it. Secrets are redacted.", ["title", "body", "target_path"],
+                read_only=False, title=_text(200), body=_text(8000),
+                target_path={**_text(300), "description": "Relative .md path inside the notes folder"},
+                source={"type": "string", "minLength": 0, "maxLength": 1000, "default": "",
+                        "description": "Where the fact comes from, such as file:line or a link"},
+                cartridge={**_text(64), "default": "auto"})
 RECORD_TOOLS = [
     _tool("memory_brief", "Quote current rules and locked decisions.", max_tokens=_number(1, 4000, BRIEF_TOKENS)),
     _tool("memory_query", "Count and list records that meet every condition, with a file:line per item. Reads the "
@@ -338,16 +346,34 @@ def ledger_answer(store, scopes, query, answer, read_only=(), max_words=None):
     An archive excerpt that shares words (two, or all of a shorter excerpt) with a decision or with any version it
     replaced, besides a name both give, is labelled archive and that decision is listed, so an older rule in another
     file is never shown as current. When only a lower excerpt restates a decision the query did not match, that
-    excerpt is an older line on another subject: it is left out instead of listing that decision first."""
+    excerpt is an older line on another subject: it is left out instead of listing that decision first.
+    An archive excerpt or owner message that repeats a decision no longer in force is labelled so; one that repeats a
+    decision hidden by a memory control is left out."""
     from . import ledger
 
+    names = [scope for scope in dict.fromkeys(scopes) if scope != "public"]
+    books = [ledger.book(store, scope) for scope in names]
+    outdated = [ledger.out_of_force(folder) for folder in books]
+    hidden = [ledger.out_of_force(folder, controlled=True) for folder in books]
+
+    def repeats(tests, text):
+        return any(test(text) for test in tests)
+
+    if not answer.startswith(NO_MATCH):
+        shown = _CITED_BLOCK.sub(lambda m: "" if repeats(hidden, m[0]) else m[0], answer)
+        answer = shown if shown == answer or _CURRENT.search(shown) else NO_MATCH
     excerpts = [] if answer.startswith(NO_MATCH) else [(n, part, _subject(m[3]))
                                                        for n, m in enumerate(_CURRENT.finditer(answer))
                                                        for part in _turns(m[3])]
-    names = [scope for scope in dict.fromkeys(scopes) if scope != "public"]
-    loaded, commits = [], []
+    loaded, commits, past = [], [], {}
+
+    @functools.cache
+    def family_of(folder, d):
+        return ledger.family(folder, d, past[folder])
+
     for scope in names:
         folder = ledger.book(store, scope)
+        past[folder] = ledger.past_versions(folder)
         rows = ledger.load(folder)
         decisions = [d for d in rows if not d.from_git]
         loaded.append((scope, folder, decisions))
@@ -363,7 +389,7 @@ def ledger_answer(store, scopes, query, answer, read_only=(), max_words=None):
         for d in everything if excerpts else ():
             if d in matched:
                 continue
-            family, theirs = ledger.family(folder, d), _subject(d.quote)
+            family, theirs = family_of(folder, d), _subject(d.quote)
             restated = [n for n, e, named in excerpts if _overlaps(e, family, named, theirs)]
             if restated and restated[0] == 0:
                 matched.append(d)
@@ -376,7 +402,7 @@ def ledger_answer(store, scopes, query, answer, read_only=(), max_words=None):
                                                       for part in _turns(m[3]) for family, theirs in aside) else m[0],
                                   answer)
     entries = []
-    families = [(ledger.family(folder, d), _subject(d.quote)) for _, folder, everything in loaded for d in everything
+    families = [(family_of(folder, d), _subject(d.quote)) for _, folder, everything in loaded for d in everything
                 if d.key in picked]
     for locked, scope in itertools.product((True, False), names):
         found = [d for at, _, d in picked.values() if at == scope and d.locked == locked]
@@ -393,7 +419,9 @@ def ledger_answer(store, scopes, query, answer, read_only=(), max_words=None):
             entries.append((heading, "\n".join(lines)))
     asked, client = set(terms(query)) - {"not"}, [n.lower() for n in names_in(query)]
     for scope, folder, _ in loaded:
-        rows = ledger.search_turns(folder, query, limit=None)
+        others = [test for at, test in zip(books, hidden) if at != folder]  # search_turns applied this folder's own
+        rows = [row for row in ledger.search_turns(folder, query, limit=None)
+                if not repeats(hidden if row.get("context") else others, f"{row['quote']}\n{row.get('context', '')}")]
         if query.rstrip().endswith("?"):
             rows = [row for row in rows if row.get("context") or row["quote"] != query.strip()]
         keep = keep_named(query, [f"\n{row['quote']}\n{row.get('context', '')}" for row in rows])
@@ -426,19 +454,27 @@ def ledger_answer(store, scopes, query, answer, read_only=(), max_words=None):
                 key = key.strip().lower()
                 if words.strip() and ledger.KEY.fullmatch(key) and key not in winner:
                     old += f", historical only, no decision in force for {key} in the searched ledger"
+            if not old and repeats(outdated, row["quote"]):
+                old = "; historical only, repeats a decision no longer in force"
             lines = [f"- {folder.relative_to(ledger.store_of(folder))}/turns.jsonl:{row['line']} "
                      f"[{row['when'][:16].replace('T', ' ')}{old}]", f'  "{visible}"']
             if context:
                 lines.append(f'  replying to: "{context}"')
             entries.append((f"The owner said in {scope} (newest first)", "\n".join(lines)))
     entries.extend(commits)
+
+    def retired(item):
+        return (f"{item[1]} [archive; repeats a decision no longer in force]\n{item[2]}"
+                if repeats(outdated, item[3]) else item[0])
+
     if not entries:
-        return answer
+        found = _CURRENT.sub(retired, answer)
+        return answer if found == answer else found if max_words is None else _fit(found, max_words)
 
     def label(item):
         named = _subject(item[3])
         stale = any(_overlaps(part, family, named, theirs) for part in _turns(item[3]) for family, theirs in families)
-        return f"{item[1]} [archive; the ledger decision above is in force]\n{item[2]}" if stale else item[0]
+        return f"{item[1]} [archive; the ledger decision above is in force]\n{item[2]}" if stale else retired(item)
 
     archive = "" if answer.startswith(NO_MATCH) else _CURRENT.sub(label, answer)
     base = f"Paths starting _ledger/ are relative to {Path(store).expanduser().absolute()}"
@@ -610,7 +646,8 @@ def resolve_unsigned(store, scopes, trust_keys=(), local_unsigned=False, require
 def _with_scope(tool, names):
     """A copy of a search tool that takes a scope, offered only when a server mounts more than one scope."""
     schema = tool["inputSchema"]
-    scope = {**_text(64), "description": "Search only this mounted scope: " + ", ".join(names)}
+    scope = {**_text(64), "description": ("Add to" if tool is PROPOSE else "Search only") + " this mounted scope: "
+             + ", ".join(names)}
     return {**tool, "inputSchema": {**schema, "properties": {**schema["properties"], "scope": scope}}}
 
 
@@ -637,9 +674,12 @@ class Server:
         self.allowed_scopes = None if allowed_scopes is None else frozenset(allowed_scopes)
         self.stack = parse_stack(scopes or ("private",))
         self.store, self.scopes = store, tuple(s.name for s in self.stack)
+        self.actor = role or "mcp"
         offered = (TOOLS + [REMEMBER] if auto_save else TOOLS) + [t for t in RECORD_TOOLS if t["name"] in (tools or ())]
         if tools is not None and COMPACT["name"] in tools:
             offered = offered + [COMPACT]
+        if tools and PROPOSE["name"] in tools:
+            offered = offered + [PROPOSE]
         if tools and DECIDE["name"] in tools:
             if not local_unsigned or self.allowed_scopes is not None:
                 raise ValueError("memory_decide needs an unrestricted local unsigned private store")
@@ -649,7 +689,7 @@ class Server:
             raise ValueError(f"unknown tools: {', '.join(sorted(unknown))}"
                              + (" (memory_remember needs --auto-save)" if "memory_remember" in unknown else ""))
         stacked = len(self.stack) > 1 or self.stack[0].mode != "auto"
-        self.tools = [_with_scope(tool, self.scopes) if stacked and tool["name"] in ("memory_ask", "memory_locate", "memory_query", "memory_resolve")
+        self.tools = [_with_scope(tool, self.scopes) if stacked and tool["name"] in ("memory_ask", "memory_locate", "memory_query", "memory_resolve", "memory_propose_note")
                       else tool for tool in offered if tools is None or tool["name"] in tools]
         self.schemas = {tool["name"]: tool["inputSchema"] for tool in self.tools}
         if local_unsigned and (trust_keys or self.scopes != ("private",)):
@@ -1037,6 +1077,14 @@ class Server:
         folder = ledger.book(self.store, "private")
         return json.dumps(ledger.as_dict(ledger.decide(folder, key, text, author="mcp"), folder))
 
+    def memory_propose_note(self, title, body, target_path, source="", cartridge="auto", scope=None):
+        from .proposals import propose
+
+        scope = self._tiers(scope or self.scopes[0])[0][0]
+        row = propose(self.store, scope, title, body, target_path, source, actor=self.actor, cartridge=cartridge)
+        return (f"Proposal {row['proposal_id']} for {row['target_path']} in {scope} is {row['status']}. "
+                "memory_ask finds it only after a writer approves it.")
+
     def memory_remember(self, text, title=""):
         from .auto_save import remember
         return remember(self.store, text, title)
@@ -1356,8 +1404,8 @@ def main(argv=None):
                              "trust key and no signed bundle in the store)")
     parser.add_argument("--require-signed", "--signed", action="store_true",
                         help="never fall back to the unsigned private default")
-    parser.add_argument("--tools", type=lambda text: text.split(","), help="comma-separated tools to serve (default: all except coldmemory_compact_session, "
-                                                                     "which is served only when named)")
+    parser.add_argument("--tools", type=lambda text: text.split(","), help="comma-separated tools to serve (default: all except coldmemory_compact_session and memory_propose_note, "
+                                                                     "which are served only when named)")
     parser.add_argument("--role", help="serve only the scopes this role may read, writable only where it may write")
     parser.add_argument("--rbac", metavar="POLICY", help="access policy file (default: STORE/_ledger/rbac.json)")
     parser.add_argument("--auto-save", action="store_true",

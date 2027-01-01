@@ -4,6 +4,8 @@
 
 When a new chat starts, your agent can forget a decision or repeat an old rule. ColdMemory gives it the latest decision you recorded and quotes the lines that support an answer. It reads your notes and code from disk so you can check the current text at the cited file and line. A weak match can miss the answer. If there is no verified match, check the source directly.
 
+**Switching from Claude Code or Codex auto-memory?** [Review notes with `coldmemory adopt` and inspect the last session with `coldmemory used`](#review-auto-memory). See [how ColdMemory compared with a flat log and memory off](#memory-arena).
+
 - **It works today without a GPU.** Disk search and live `file:line` verification are the default.
 - **This public package has no training code.** It indexes, searches, and serves notes from disk using pure Python stdlib, and it can load a pre-built cartridge you already have. Cartridge training lives in the private factory build only and is not included in the public PyPI package.
 - **It needs** Linux, macOS, or Windows (via WSL), Python 3.11 or newer (tested on 3.14.4), `git`, and `openssl` for signing. The package uses only the Python standard library (`dependencies = []`). On Windows, run ColdMemory inside WSL (native `cmd.exe`/PowerShell exits cleanly because ColdMemory enforces POSIX `0700`/`0600` store permissions).
@@ -53,6 +55,38 @@ coldmemory sync-links                     # opt-in: saved links -> local cited n
 coldmemory snapshot create --out backup.cmbackup.tar.gz   # SHA-256-checked store backup; snapshot verify FILE checks every byte; snapshot restore FILE --target DIR (--force keeps the old store until the new one verifies)
 coldmemory doctor                         # verifies Python, git, 0700 store, bundles, llm-wiki freshness, and live memory_ask
 ```
+
+### Review auto-memory
+
+After indexing your notes folder, run these commands. If your installed CLI lacks `adopt` or `used`, use the source checkout instructions below.
+
+```bash
+coldmemory adopt
+coldmemory proposals list
+coldmemory proposals show ID
+coldmemory proposals approve ID
+```
+
+Replace `ID` with an ID from the list. Read each note before approving it. To skip a note, use `coldmemory proposals reject ID`.
+
+By default, `adopt` reads Markdown files from `~/.claude/projects/*/memory/`, `~/.codex/memories/` and `~/.codex/memory/`. To import just one project, pass its memory folder with `--claude-dir` or `--codex-dir`. ColdMemory redacts recognized secrets and email addresses before saving suggestions in the [Proposal Inbox](#proposal-inbox). Other private details can remain. The original files stay in place and only approved notes enter your vault.
+
+**Turning off native memory is optional.** A plain `adopt` queues proposals and previews settings changes. `coldmemory adopt --disable-native` backs up existing Claude Code settings before setting `autoMemoryEnabled` to `false`. For Codex, follow the printed instructions to change the settings manually.
+
+After a session with ColdMemory hooks enabled, run `coldmemory used` to see the decision keys and exact `file:line` citations injected in the latest recorded session for this store and scope. The receipt shows what the agent received. It cannot tell you which memories influenced the answer. Use `coldmemory used --last 5 --format json` for the last five prompt turns across sessions.
+
+### Memory Arena
+
+The [2026-12-31 benchmark](https://github.com/coldstack-dev/coldstack/blob/main/benchmarks/memory-arena/results/baselines-2026-12-31/LEADERBOARD.md) scored the text supplied to an agent after 500 context resets and on 30 fact questions. It ran no model. The flat log supplies the last 25,000 bytes of an append-only Markdown file. Neither control runs Claude Code or Codex.
+
+| Measure | ColdMemory | Flat auto-memory | Memory off |
+| --- | ---: | ---: | ---: |
+| Rule checks passed after reset | 500/500 (100%) | 112/500 (22.4%) | 40/500 (8%) |
+| Resets showing stale rules | 0/500 | 388/500 | 0/500 |
+| Requested facts found | 30/30 | 0/30 | 0/30 |
+| Answers free of cross-project look-alikes | 30/30 (100%) | 30/30 (100%) | 30/30 (100%) |
+
+With memory off, the agent receives nothing. That passes all 40 checks for dropped rules and excludes every look-alike, even though the agent gets none of the requested facts. Keep each client's notes in a separate store.
 
 ### Upgrade or uninstall in a virtual environment
 
@@ -197,9 +231,28 @@ python3 -m coldmemory.mcp_server --store "$STORE" --scope coldvoice:rw,auto --sc
 - `auto` scopes are searched by default, earlier scopes first on close matches, and feed the L0 brief (earlier scopes get the larger share).
 - `fallback` scopes are searched only when every `auto` scope finds nothing, and never feed the brief.
 - `explicit` scopes are searched only when the caller passes `scope="<name>"`, and never feed the brief. A scope that is not mounted is refused.
-- `ro` scopes refuse `memory_record_note`. A locked decision in an `ro` (shared) scope beats a locked one in an `rw` scope.
+- `ro` scopes refuse `memory_record_note`. They accept `memory_propose_note`, which never changes the notes ([Proposal inbox](#proposal-inbox)). A locked decision in an `ro` (shared) scope beats a locked one in an `rw` scope.
 - When two scopes hold the same decision key, the earlier scope's decision is in force, unless one is `decide --locked`: a locked decision always wins, is listed first, and is shown in the brief. Later versions of a key keep its lock; `forget` the key to drop it.
 - With more than one scope, `memory_ask` and `memory_locate` take a `scope` argument, a `NO_MATCH` names the scopes it searched and those it did not, and `memory_status` prints the stack.
+
+### Proposal inbox
+
+Many agents can read one notes folder while one designated writer changes it. A read-only agent suggests a note, and nothing reaches the notes, the ledger or any answer until the writer approves it.
+
+```bash
+coldmemory mcp --store "$STORE" --scope private:ro --tools memory_ask,memory_propose_note   # the agents' server
+coldmemory propose --store "$STORE" --scope private:ro --title "Refund limit" \
+  --body "Refunds over 700 dollars need two approvals." --target-path rules/refunds.md --source "ticket 12"
+coldmemory proposals list --store "$STORE"          # the writer; --all includes settled ones
+coldmemory proposals show --store "$STORE" ID
+coldmemory proposals approve --store "$STORE" ID    # or: reject ID --reason "..."
+```
+
+- Proposals are kept in `STORE/_proposals/<scope>/proposals.jsonl`, an append-only `0600` file. Recognized credentials and email addresses are removed before a line is written. Other private facts are not recognized, so read a proposal before you approve it.
+- `--target-path` is a relative `.md` path inside the notes folder. Hidden, absolute and parent paths and symlinks are refused. Approving creates the file, or adds a section to the end of one that exists, then reindexes the cartridge. If the scope has more than one cartridge, name it with `--id` (`cartridge` in the tool).
+- An approval is refused if the target file changed after the proposal was written, or if the proposal was already settled. Each approval records who, when, the file, its hash and the new revision.
+- `proposals` needs write access to the scope. A store with an access policy needs `--role` for both commands, and an agent's role is recorded with its proposal. Roles apply inside ColdMemory. An agent with a shell under your OS account can edit the files directly or name another role, so give agents you do not trust only the MCP server or a separate OS account.
+- A signed cartridge also needs `--sign-key` (and `--policy` for a non-private scope). The approval is refused if any other note changed since it was signed. Cartridges with trained weights are refused; add the note and recompile them yourself.
 
 ### Department roles
 
@@ -392,6 +445,7 @@ A missing or incompatible index still needs an initial build. Auto-save keeps sc
 | `memory_list_cartridges()` | Lists the bundles this server can read |
 | `memory_status()` | Shows files added, changed or deleted since compile |
 | `memory_record_note(title, decision, source_paths)` | Saves a note to a private queue for your approval |
+| `memory_propose_note(title, body, target_path, source="", cartridge="auto")` | Opt-in (served only when named in `--tools`): suggests a note for a writer to review; works on `ro` scopes |
 | `coldmemory_compact_session(transcript, max_tokens=4000)` | Opt-in (served only when named in `--tools`): compacts a pasted transcript into a briefing plus a JSON receipt; reads no files |
 
 `coldmemory mcp --preset openbot --store "$STORE"` serves only `memory_ask` and `memory_remember`: a remembered fact is saved, secrets redacted, as a `0600` Markdown note under `$STORE/agent-notes/notes/` that the next `memory_ask` quotes by file:line, and deleting that file forgets it (`--auto-save` adds `memory_remember` to a local unsigned lone `private` server and refuses signed, role, trust-key, read-only and multi-scope modes).
@@ -400,11 +454,11 @@ Pass `--tools memory_ask` (a comma-separated list) to serve only some tools. The
 
 The server also answers MCP `resources/list` and `resources/read` for three read-only resources, without adding any tool: `coldmemory://rules` (standing rules in force now), `coldmemory://decisions` (ledger decisions in force now, each with the versions it replaced) and `coldmemory://projects/<stream>` (one live card). For rules and decisions the auto scopes decide first, in stack order, as in `memory_ask`; a fallback scope fills in only a key no auto scope holds, and an explicit scope is never read, so even a locked decision there never replaces an auto one. Project resources are served only by a local unsigned server, started with `--local-unsigned` or by the zero-flag default for an eligible private store (one `private` scope, no `--trust-key`, no `--require-signed`); a signed server never lists or serves them. A project resource shows only quotes whose file:line was checked against disk at that moment; a note with no source file to check is left out, and the header says how many were left out. Each read comes from disk at that moment, keeps only the scopes the server or its `--role` may read, and removes secrets; a card whose id holds a secret is never listed. A missing or non-text `uri` gets error -32602 (invalid params); any unknown, forbidden or malformed URI text gets the same -32002 `resource not found` error.
 
-`coldmemory mcp` takes the same arguments as `python3 -m coldmemory.mcp_server`. The server uses stdio, so it opens no port. It connects to nothing unless you choose `--backend llama-server`, which accepts only `http://127.0.0.1:PORT`.
+`coldmemory mcp` takes the same arguments as `python3 -m coldmemory.mcp_server`. The server uses stdio, so it opens no port. Only `--backend llama-server` makes a connection. It requires an HTTP URL with the numeric IPv4 loopback address and an explicit port. Run `coldmemory mcp --help` for the exact `--url` format.
 
 ### Optional CPU hybrid retrieval
 
-Search is pure Python by default and needs no extra packages. To add a local dense index, install the optional extra from `coldstack/memory` with `pip install ".[hybrid]"` (for the 0.7.5 package use `pip install "coldmemory[hybrid]==0.7.5"`, which includes the `tokenizers<1` constraint), download an ONNX embedding model with its `tokenizer.json`, and set these variables in the server environment:
+Search is pure Python by default and needs no extra packages. To add a local dense index, install the optional extra from `coldstack/memory` with `pip install ".[hybrid]"` (for the 0.7.6 package use `pip install "coldmemory[hybrid]==0.7.6"`, which includes the `tokenizers<1` constraint), download an ONNX embedding model with its `tokenizer.json`, and set these variables in the server environment:
 
 | Variable | Effect |
 |---|---|
@@ -459,7 +513,7 @@ The public PyPI/open-core package does not include cartridge training code (trai
 coldmemory activate --store ~/.local/share/coldmemory --id obsidian --revision "${REVISION:?Set REVISION to your signed revision ID}"
 ```
 
-Add `--backend llama-server --url http://127.0.0.1:8090` to the client's server arguments when serving that cartridge. If a previous revision exists, run `coldmemory activate --store ~/.local/share/coldmemory --id obsidian` to return to it.
+Add `--backend llama-server --url URL` to the client's server arguments. Replace `URL` with the loopback URL shown by `coldmemory mcp --help`, using your server's port. If a previous revision exists, run `coldmemory activate --store ~/.local/share/coldmemory --id obsidian` to return to it.
 
 ## Refreshing your index
 

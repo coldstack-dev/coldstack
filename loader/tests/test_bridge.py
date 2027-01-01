@@ -144,7 +144,7 @@ def test_registry_names_and_unknown_bridge():
 
 def test_package_reexports_extract_voice_beats_and_version():
     assert cold_cartridge.extract_voice_beats is extract_voice_beats
-    assert cold_cartridge.__version__ == "0.1.2"
+    assert cold_cartridge.__version__ == "0.2.0"
 
 
 def test_thesis_dedup_keeps_distinct_claims_and_ranges():
